@@ -30,7 +30,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   18:00 before the week).
   shopping lists, stage 1 (personal lists: create, items, check off, rename,
   delete, Home card; each list in its own small root org; migrations
-  `20261028000001` and `20261028000002` not applied yet).
+  `20261028000001` and `20261028000002` applied) — stage 2 in progress: "My
+  lists" (every list the user is in, across their orgs; a list opens in place,
+  no org switch; items A–Z; also the Home card), a floating bar on the list
+  (☰ rename/type/delete, ＋ add row, 🔍 search, ✓ show/hide bought), and
+  personal list types with a colour and a filter (migration `20261123000001`
+  NOT applied yet — until then the lists show without types).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).
