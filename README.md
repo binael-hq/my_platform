@@ -63,6 +63,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   personal list types with a colour and a filter (migration `20261123000001`
   applied; creating a type fixed — it no longer sends `id`, which the column
   grants refuse).
+  "Clear bought items" in a list's ☰ menu (after a confirmation).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

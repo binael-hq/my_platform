@@ -8,7 +8,7 @@
  * ✕ is a two-tap delete.
  *
  * The floating bar (ShoppingBar) in the bottom dock is the screen's main place
- * for actions: ☰ (rename / delete list), ＋ (the bar becomes the add row),
+ * for actions: ☰ (rename / type / clear bought / delete list), ＋ (the bar becomes the add row),
  * 🔍 (filter the list by name or quantity) and ✓ (show / hide "Bought").
  *
  * Every write reconciles the shared items cache with `setQueryData`. Ticking is
@@ -24,7 +24,7 @@ import { SHOPPING_LISTS_KEY } from "@/lib/query/useShoppingList";
 import type { Item, List } from "../logic";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import { ShoppingBar } from "./ShoppingBar";
-import { DeleteListDialog, RenameListModal } from "./ListDialogs";
+import { ClearBoughtDialog, DeleteListDialog, RenameListModal } from "./ListDialogs";
 import { ListTypeDialog } from "./TypeViews";
 import { ItemForm } from "./ItemForm";
 import { EmptyCard, RowActions, SKELETON, WriteErrorBanner, type WriteErrorCode } from "./shared";
@@ -41,6 +41,7 @@ export function ListScreen({ list }: { list: List }) {
   const [showBought, setShowBought] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [clearingBought, setClearingBought] = useState(false);
   const [settingType, setSettingType] = useState(false);
   // "List type" is offered only while types are available (tables migrated).
   const typesAvailable = useShoppingTypes().available;
@@ -206,6 +207,7 @@ export function ListScreen({ list }: { list: List }) {
           onToggleBought={() => setShowBought((v) => !v)}
           onRename={() => setRenaming(true)}
           onDelete={() => setDeleting(true)}
+          onClearBought={() => setClearingBought(true)}
           onSetType={typesAvailable ? () => setSettingType(true) : undefined}
         />
       </div>
@@ -213,6 +215,13 @@ export function ListScreen({ list }: { list: List }) {
       {renaming ? <RenameListModal list={list} onClose={() => setRenaming(false)} /> : null}
       {settingType ? <ListTypeDialog listId={list.id} onClose={() => setSettingType(false)} /> : null}
       {deleting ? <DeleteListDialog list={list} onClose={() => setDeleting(false)} /> : null}
+      {clearingBought ? (
+        <ClearBoughtDialog
+          listId={list.id}
+          boughtCount={allBought.length}
+          onClose={() => setClearingBought(false)}
+        />
+      ) : null}
     </>
   );
 }

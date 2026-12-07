@@ -345,6 +345,10 @@ not the org's name. See ARCHITECTURE.md #38.
     checked on the server too, with its own message. "My lists" shows its bar
     even with no lists yet. The 🏷 filter row wraps its chips onto more lines
     instead of scrolling sideways (the last chip was cut off at the ＋).
+  - Clear bought: ☰ in a list → "Clear bought items" (disabled while nothing
+    is bought) → a confirmation with the count → every checked item of the
+    list is deleted (`shopping.clear_bought`, one DELETE under the same RLS as
+    deleting one item); the items to buy stay. No migration.
   - Open: renaming / removing a type; hiding list orgs from the org switcher (a
     shell change); sharing a list by invite.
 
