@@ -288,8 +288,15 @@ not the org's name. See ARCHITECTURE.md #38.
     checked on the server too, with its own message. "My lists" shows its bar
     even with no lists yet. The 🏷 filter row wraps its chips onto more lines
     instead of scrolling sideways (the last chip was cut off at the ＋).
-  - Open: renaming / removing a type; hiding list orgs from the org switcher (a
-    shell change); sharing a list by invite.
+  - Manage types: ☰ on the "My lists" bar → "Manage types" — every one of my
+    types, each with rename / recolour and delete (after a confirmation).
+    Deleting a type drops it from the lists that carried it (FK cascade on the
+    links); the lists stay, without a type. A name another type has → "You
+    already have a type with this name" (checked on the screen and the server).
+    No migration: the column grants of `20261123000001` already allow UPDATE of
+    (name, color, updated_at) and DELETE, owner-only by RLS.
+  - Open: hiding list orgs from the org switcher (a shell change); sharing a
+    list by invite.
 
 ### Personal training
 
