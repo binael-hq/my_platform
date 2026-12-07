@@ -16,7 +16,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
-import { pendingPasswordOrg } from "@/lib/pending-password";
+import { mustSetPassword } from "@/lib/pending-password";
 import { SetPasswordForm } from "./SetPasswordForm";
 
 export default async function SetPasswordPage({
@@ -41,6 +41,6 @@ export default async function SetPasswordPage({
   // Also forced for any account still flagged "pending password", whatever the URL
   // says — the skip would only bounce them back here (requireSession).
   return (
-    <SetPasswordForm next={next} required={required === "1" || pendingPasswordOrg(user) !== null} />
+    <SetPasswordForm next={next} required={required === "1" || mustSetPassword(user)} />
   );
 }

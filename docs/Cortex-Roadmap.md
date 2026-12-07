@@ -151,7 +151,13 @@ profile shows** (ARCHITECTURE.md #35).
     is done on EVERY save, so a retry still voids) → set the password. The flag
     is NEVER restored (a restore could race a parallel save); on any failure the
     employee stays signed in on the form and retries ("too weak" gets its own
-    message). `same_password` on `/set-password` = success (already saved). While set, `requireSession` sends every app
+    message). `same_password` on `/set-password` = success (already saved).
+  - TWO flags: the LINKS flag above (cleared BEFORE the save, for security) and
+    `app_metadata.cortex_must_set_password` (set with it, cleared only AFTER a
+    save succeeds). `requireSession` redirects on EITHER, so a rejected or
+    failed save keeps the employee on `/set-password` (which, when forced, shows
+    "Sign out" instead of "skip"). The must-set flag grants nothing — it only
+    redirects. While set, `requireSession` sends every app
     entry to `/set-password?required=1` (no skip).
   - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
     in the ACTIVE org; the employee is an active (not removed) member there, has

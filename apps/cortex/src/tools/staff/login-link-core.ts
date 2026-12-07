@@ -42,7 +42,11 @@
  */
 import type { SupabaseClient } from "@platform/db";
 import { getCurrentUser, hasPermission } from "@platform/auth";
-import { PENDING_PASSWORD_KEY, pendingPasswordOrg } from "@/lib/pending-password";
+import {
+  MUST_SET_PASSWORD_KEY,
+  PENDING_PASSWORD_KEY,
+  pendingPasswordOrg,
+} from "@/lib/pending-password";
 
 export interface StaffLoginLinkDeps {
   /** Actor-scoped (their JWT): identity + the members.manage gate + the org name. */
@@ -171,8 +175,8 @@ export async function markPendingPasswordCore(
   if (uRes.error || !user || user.last_sign_in_at) return false;
 
   const upd = await serviceDb.auth.admin.updateUserById(userId, {
-    // Only the flag key — GoTrue merges app_metadata per top-level key.
-    app_metadata: { [PENDING_PASSWORD_KEY]: orgId },
+    // Only the two flag keys — GoTrue merges app_metadata per top-level key.
+    app_metadata: { [PENDING_PASSWORD_KEY]: orgId, [MUST_SET_PASSWORD_KEY]: true },
   });
   return !upd.error;
 }

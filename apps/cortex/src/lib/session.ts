@@ -4,7 +4,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
-import { pendingPasswordOrg } from "@/lib/pending-password";
+import { mustSetPassword } from "@/lib/pending-password";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
 
@@ -80,7 +80,7 @@ export async function requireSession(): Promise<Session> {
   //       set-password screen on EVERY app entry, until it does. The flag comes
   //       from getUser() — a fresh server read — so clearing it takes effect on
   //       the next request. See lib/pending-password.ts.
-  if (pendingPasswordOrg(user)) {
+  if (mustSetPassword(user)) {
     redirect("/set-password?required=1");
   }
 

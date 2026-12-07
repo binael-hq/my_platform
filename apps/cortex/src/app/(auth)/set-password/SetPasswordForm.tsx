@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { signOutAction } from "@/app/(app)/profile/actions";
 import { setPasswordAction, type SetPasswordState } from "./actions";
 
 const initialState: SetPasswordState = { error: null };
@@ -109,7 +110,18 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
           so going straight to `next` keeps the existing (temporary) password and
           drops the candidate onto the tool they were invited to. A plain, muted
           secondary action, never competing with the primary submit. */}
-      {required ? null : (
+      {required ? (
+        // Forced mode: no skip — but the user can always sign out (the only other
+        // way off this screen; signOutAction does not go through requireSession).
+        <form action={signOutAction} className="flex justify-center">
+          <button
+            type="submit"
+            className="type-label text-muted underline-offset-4 hover:text-ink hover:underline interactive"
+          >
+            {t("session.signOut")}
+          </button>
+        </form>
+      ) : (
         <Link
           href={next}
           className="text-center type-label text-muted underline-offset-4 hover:text-ink hover:underline"

@@ -1215,7 +1215,9 @@ a one-time login link for the employee (only if they have no other membership an
 no admin role), and every app entry sends the employee to a mandatory
 `/set-password`. Choosing a password clears the flag first, then voids any
 outstanding link, then sets the password; the flag is never restored (a restore
-could race a parallel save), the employee just retries on the form;
+could race a parallel save). A second flag, `cortex_must_set_password`, is
+cleared only after a save succeeds and is what forces `/set-password`, so a
+rejected password keeps the employee there;
 after that no link can be minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
 only on a button tap (POST), and never while someone else is signed in there.
 
