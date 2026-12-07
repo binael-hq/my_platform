@@ -1214,8 +1214,8 @@ that flag is set, a manager with `members.manage` in that same active org can ge
 a one-time login link for the employee (only if they have no other membership and
 no admin role), and every app entry sends the employee to a mandatory
 `/set-password`. Choosing a password clears the flag first, then voids any
-outstanding link, then sets the password (restoring the flag only when the
-password was clearly rejected, never on an unclear error);
+outstanding link, then sets the password; the flag is never restored (a restore
+could race a parallel save), the employee just retries on the form;
 after that no link can be minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
 only on a button tap (POST), and never while someone else is signed in there.
 

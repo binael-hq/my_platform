@@ -147,11 +147,11 @@ profile shows** (ARCHITECTURE.md #35).
     CREATED (checked before the add + only membership + never signed in);
     cleared when a password is chosen (`/set-password` and My account, through
     `lib/pending-password-server.ts`), in a safe order: clear the flag → void any
-    outstanding link (mint and discard a recovery token) → set the password →
-    restore the flag ONLY if GoTrue clearly rejected the password (weak /
-    invalid); `same_password` = success (a parallel request set it); any unclear
-    error leaves the flag cleared (security over convenience — the employee
-    stays signed in on the form and retries). While set, `requireSession` sends every app
+    outstanding link (mint and discard a recovery token; on `/set-password` this
+    is done on EVERY save, so a retry still voids) → set the password. The flag
+    is NEVER restored (a restore could race a parallel save); on any failure the
+    employee stays signed in on the form and retries ("too weak" gets its own
+    message). `same_password` on `/set-password` = success (already saved). While set, `requireSession` sends every app
     entry to `/set-password?required=1` (no skip).
   - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
     in the ACTIVE org; the employee is an active (not removed) member there, has

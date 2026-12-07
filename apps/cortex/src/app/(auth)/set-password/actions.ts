@@ -47,10 +47,25 @@ export async function setPasswordAction(
   if (!user) redirect("/login");
 
   // Sets the password; for a staff account flagged "no password yet" it also
-  // clears the flag and voids any outstanding first-login link FIRST, restoring
-  // the flag if the password write then fails (lib/pending-password-server.ts).
-  const result = await setPasswordClearingPendingFlag(supabase, user, password);
-  if (!result.ok) return { error: "setPassword.failed" };
+  // clears the flag FIRST, and (always, on this screen) voids any outstanding
+  // link before the password is written — see lib/pending-password-server.ts.
+  // The flag is never restored; on failure the user stays here and retries.
+  const result = await setPasswordClearingPendingFlag(supabase, user, password, {
+    alwaysVoidLinks: true,
+  });
+  if (!result.ok) {
+    // The password already equals what they typed (e.g. an earlier attempt saved
+    // it but its answer was lost) — that IS success here: continue.
+    if (result.stage === "password" && result.code === "same_password") redirect(next);
+    // GoTrue refused this password (nothing saved) — say so; they pick another.
+    if (
+      result.stage === "password" &&
+      (result.code === "weak_password" || result.code === "validation_failed")
+    ) {
+      return { error: "setPassword.rejected" };
+    }
+    return { error: "setPassword.failed" };
+  }
 
   // Password set; the session is live. Land on `next` (the invite chain points it at
   // the questionnaire); default "/" behaves exactly as the old sign-in flows did.

@@ -102,6 +102,7 @@ const he = {
     mismatch: "הסיסמאות אינן תואמות",
     notConfigured: "המערכת אינה מחוברת לשרת",
     failed: "שמירת הסיסמה נכשלה, נסה שוב",
+    rejected: "הסיסמה הזאת נדחתה כי היא חלשה מדי. בחר סיסמה אחרת ונסה שוב.",
     skipToAccount: "יש לי חשבון, דלג לחשבון",
   },
   // /join — where a manager's first-login link (staff tool) lands. One button, so
@@ -479,6 +480,7 @@ const en: Messages = {
     mismatch: "The passwords don't match",
     notConfigured: "The app is not connected to a server",
     failed: "Saving the password failed, please try again",
+    rejected: "That password was rejected as too weak. Choose another one and try again.",
     skipToAccount: "I already have an account — skip",
   },
   join: {
