@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -30,6 +30,7 @@ export function SignupForm() {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(signupAction, initialState);
   const [password, setPassword] = useState("");
+  const rulesId = useId();
 
   const fieldClass =
     "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
@@ -54,12 +55,13 @@ export function SignupForm() {
           name="password"
           required
           autoComplete="new-password"
+          aria-describedby={rulesId}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className={`${fieldClass} text-start`}
         />
       </label>
-      <PasswordRules password={password} />
+      <PasswordRules id={rulesId} password={password} />
 
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("signup.displayName")}</span>

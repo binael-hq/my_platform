@@ -1230,7 +1230,8 @@ The tap-to-continue page stops chat-app link previews from using up the single-u
 ## 43. One Password Rule, Checked in the Form and on the Server
 
 **Decision:** The password rule (≥8 characters, an uppercase and a lowercase
-English letter, a digit) lives in one pure module, `apps/cortex/src/lib/password-rules.ts`.
+English letter, a digit, and at most 72 bytes — the bcrypt limit, shown in the
+checklist only when exceeded) lives in one pure module, `apps/cortex/src/lib/password-rules.ts`.
 Every form that sets a password shows it as a live checklist and gates its
 submit on it, and every server action that sets a password re-checks it before
 calling Supabase. Generated temp passwords are made policy-compliant with the

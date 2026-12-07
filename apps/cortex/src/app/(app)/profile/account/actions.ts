@@ -14,7 +14,6 @@ export interface ChangePasswordState {
   done: boolean;
 }
 
-
 /**
  * Change the signed-in user's password — only after proving the CURRENT one.
  *
@@ -69,7 +68,11 @@ export async function changePasswordAction(
   if (!result.ok) {
     if (result.stage === "password") {
       if (result.code === "same_password") return { error: "account.samePassword", done: false };
-      if (result.code === "weak_password") return { error: "password.weak", done: false };
+      // GoTrue refused this password (nothing saved) — the same mapping and the
+      // same message as /set-password, so both screens answer alike.
+      if (result.code === "weak_password" || result.code === "validation_failed") {
+        return { error: "password.weak", done: false };
+      }
     }
     console.error("changePasswordAction (update) failed", result.stage);
     return { error: "account.failed", done: false };

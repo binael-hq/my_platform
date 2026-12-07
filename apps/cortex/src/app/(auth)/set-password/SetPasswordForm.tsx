@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -31,6 +31,7 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const rulesId = useId();
 
   // Live client validation. The rule checklist shows progress; `mismatch` only
   // shows once the confirm field has input; `invalid` gates the submit.
@@ -57,12 +58,13 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
             name="password"
             required
             autoComplete="new-password"
+            aria-describedby={rulesId}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className={`${fieldClass} text-start`}
           />
         </label>
-        <PasswordRules password={password} />
+        <PasswordRules id={rulesId} password={password} />
 
         <label className="flex flex-col gap-2xs">
           <span className="type-label text-muted">{t("setPassword.confirm")}</span>
@@ -86,9 +88,7 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
             className="flex items-start gap-xs rounded-md bg-danger/10 px-sm py-xs type-label text-danger"
           >
             <InfoIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
-            <span>
-              {mismatch ? t("setPassword.mismatch") : state.error ? t(state.error) : ""}
-            </span>
+            <span>{mismatch ? t("setPassword.mismatch") : state.error ? t(state.error) : ""}</span>
           </p>
         ) : null}
 

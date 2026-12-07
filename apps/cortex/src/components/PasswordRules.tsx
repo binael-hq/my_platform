@@ -8,23 +8,30 @@
  *
  * Accessibility: a plain list with a visually-hidden "met / not met" word per
  * item, and `aria-live="polite"` so screen readers hear progress without being
- * interrupted on every keystroke.
+ * interrupted on every keystroke. Each item is `aria-atomic`, so a change is
+ * read as the whole line ("A digit (met)"), not just the word that flipped.
+ * Pass `id` and point the password input's `aria-describedby` at it, so the
+ * requirements are also read when the field gets focus.
+ *
+ * Rules marked `onlyWhenUnmet` (the 72 limit) appear only while they fail.
  */
 import { CheckIcon } from "@/components/icons";
 import { useI18n } from "@/i18n";
 import { PASSWORD_RULES, checkPasswordRules } from "@/lib/password-rules";
 
-export function PasswordRules({ password }: { password: string }) {
+export function PasswordRules({ password, id }: { password: string; id?: string }) {
   const { t } = useI18n();
   const met = checkPasswordRules(password);
 
   return (
-    <ul aria-live="polite" className="flex flex-col gap-2xs" data-testid="password-rules">
-      {PASSWORD_RULES.map(({ key }) => {
+    <ul id={id} aria-live="polite" className="flex flex-col gap-2xs" data-testid="password-rules">
+      {PASSWORD_RULES.map(({ key, onlyWhenUnmet }) => {
         const ok = met[key];
+        if (onlyWhenUnmet && ok) return null;
         return (
           <li
             key={key}
+            aria-atomic="true"
             data-met={ok ? "true" : "false"}
             className={`flex items-center gap-xs type-caption ${ok ? "text-success" : "text-muted"}`}
           >

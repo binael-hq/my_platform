@@ -11,7 +11,7 @@
  * the server re-checks all of them and verifies the current password before
  * updating. On success the three fields clear and a quiet status line appears.
  */
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { Screen } from "@/components/profile/Screen";
 import { ListSection, ListAction } from "@/components/profile/SettingsList";
 import { CheckIcon, InfoIcon } from "@/components/icons";
@@ -30,6 +30,7 @@ export function AccountView({ email }: { email: string }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const rulesId = useId();
 
   // Wrap the server action so a success clears the fields in the same update —
   // no effect needed, and a failure keeps what the user typed.
@@ -55,11 +56,7 @@ export function AccountView({ email }: { email: string }) {
     newPassword !== confirmPassword ||
     newPassword === currentPassword;
 
-  const clientError = mismatch
-    ? t("account.mismatch")
-    : same
-      ? t("account.samePassword")
-      : null;
+  const clientError = mismatch ? t("account.mismatch") : same ? t("account.samePassword") : null;
   const errorText = clientError ?? (state.error ? t(state.error) : null);
   // The success line belongs to the last submit; hide it once the user types again.
   const showSuccess = state.done && !currentPassword && !newPassword && !confirmPassword;
@@ -102,12 +99,13 @@ export function AccountView({ email }: { email: string }) {
               name="newPassword"
               required
               autoComplete="new-password"
+              aria-describedby={rulesId}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className={`${fieldClass} text-start`}
             />
           </label>
-          <PasswordRules password={newPassword} />
+          <PasswordRules id={rulesId} password={newPassword} />
 
           <label className="flex flex-col gap-2xs">
             <span className="type-label text-muted">{t("account.confirmPassword")}</span>
