@@ -1248,7 +1248,10 @@ means the form, the server and the policy can't drift apart.
 flags as a staff account (#42) when the invite provisions it; the recruiter's
 "send again" mints a link only while the links flag is set and the account's only
 membership is the child org it names, re-reads the flag after the mint, and mints
-for the linked account's own email, never the candidate record's editable one.
+for the linked account's own email, never the candidate record's editable one,
+and only for an account bound to that very record (`cortex_candidate_record`,
+written by the service role at provisioning — `candidate_user_id` itself is
+recruiter-writable, so it proves nothing).
 The data-layer replaces the values of an intent's `redactInLog` keys with
 `[redacted]` in the `ai_log` row (staff and candidate login links).
 `addMemberToOrg` returns `created`, and the staff tool flags an account only when

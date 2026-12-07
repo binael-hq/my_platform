@@ -52,8 +52,10 @@ import type { SupabaseClient } from "@platform/db";
 import { createChildOrgWithMember } from "@platform/auth";
 import { satisfyPasswordPolicy } from "../../lib/password-rules";
 import {
+  CANDIDATE_RECORD_KEY,
   MUST_SET_PASSWORD_KEY,
   PENDING_PASSWORD_KEY,
+  candidateRecordOf,
   pendingPasswordOrg,
 } from "../../lib/pending-password";
 import { QUESTION_BANK } from "./questions";
@@ -152,7 +154,7 @@ export async function inviteCandidateCore(
   //     chosen a password (the links flag, lib/pending-password.ts). Skip (c)–(e)
   //     entirely; nothing is created.
   if (row.candidate_user_id) {
-    const eligible = await resendEligibility(serviceDb, row.candidate_user_id);
+    const eligible = await resendEligibility(serviceDb, row.candidate_user_id, row.id);
     if (!eligible.ok) return { error: eligible.error };
     return issueLink(row.candidate_user_id, eligible.email);
   }
@@ -240,10 +242,16 @@ export async function inviteCandidateCore(
   //       cleared by the set-password action, so after that no link can ever be
   //       minted again. Part of provisioning, BEFORE the commit: a candidate
   //       account without them could never get a second link, so a failure here
-  //       compensates like (d)/(d.5). Only these two keys are written (GoTrue
-  //       merges app_metadata per top-level key).
+  //       compensates like (d)/(d.5). A third key BINDS the account to THIS
+  //       record (CANDIDATE_RECORD_KEY): a resend requires it to match, because
+  //       `candidate_user_id` itself is recruiter-writable. Only these three keys
+  //       are written (GoTrue merges app_metadata per top-level key).
   const flagRes = await serviceDb.auth.admin.updateUserById(userId, {
-    app_metadata: { [PENDING_PASSWORD_KEY]: childOrgId, [MUST_SET_PASSWORD_KEY]: true },
+    app_metadata: {
+      [PENDING_PASSWORD_KEY]: childOrgId,
+      [MUST_SET_PASSWORD_KEY]: true,
+      [CANDIDATE_RECORD_KEY]: candidateId,
+    },
   });
   if (flagRes.error) {
     await compensate();
@@ -274,8 +282,13 @@ export async function inviteCandidateCore(
 /**
  * May the recruiter get a NEW link for this already-provisioned candidate user?
  * Fail closed on every read error. Yes only when ALL hold:
+ *   - the account is BOUND to this very record (CANDIDATE_RECORD_KEY === the
+ *     record id) — written by the service role when THIS record's invite created
+ *     the account. `candidate_user_id` alone proves nothing: any recruiter can
+ *     write it, so it could point at someone else's account (a pending staff
+ *     member, another recruiter's candidate). A staff account is never bound.
  *   - the account still carries the LINKS flag (no password chosen yet). An
- *     account provisioned before the flags existed has none → no link (secure
+ *     account provisioned before the flags existed has neither → no link (secure
  *     default; the candidate can still use "forgot password").
  *   - its ONLY membership is the org the flag names (the isolated child org this
  *     invite created) — so the account was made by an invite and is not shared.
@@ -285,10 +298,12 @@ export async function inviteCandidateCore(
 async function resendEligibility(
   serviceDb: SupabaseClient,
   userId: string,
+  recordId: string,
 ): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
   const uRes = await serviceDb.auth.admin.getUserById(userId);
   const user = uRes.data?.user;
   if (uRes.error || !user || !user.email) return { ok: false, error: "linkFailed" };
+  if (candidateRecordOf(user) !== recordId) return { ok: false, error: "loginLinkNotEligible" };
   const flagOrg = pendingPasswordOrg(user);
   if (flagOrg === null) return { ok: false, error: "loginLinkNotEligible" };
 

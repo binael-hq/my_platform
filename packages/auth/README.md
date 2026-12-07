@@ -66,7 +66,8 @@ UTF-8 bytes (the bcrypt limit). Exports `PASSWORD_RULES`, `checkPasswordRules`,
 `isPasswordStrong`, `PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_BYTES` and
 `satisfyPasswordPolicy` (makes a random temp password policy-compliant). Used by
 `signUpWithNewOrganization`, and re-exported by the Cortex app for its forms and
-server actions.
+server actions. Also exported on its own as the `@platform/auth/password-policy`
+subpath — client code imports that, so the browser never bundles the server seams.
 
 ## addMemberToOrg
 

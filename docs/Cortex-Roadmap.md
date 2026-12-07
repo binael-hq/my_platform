@@ -148,6 +148,21 @@ profile shows** (ARCHITECTURE.md #35).
   - Resend mints the link for the linked ACCOUNT's own email, not the record's
     editable email (before, editing the card's email to someone else's address
     would have produced a login link to that person's account).
+  - The account is BOUND to its record: `app_metadata.cortex_candidate_record =
+    <record id>` (service role, at provisioning, never cleared). A resend needs
+    it to equal the record — `candidates.candidate_user_id` is writable by any
+    recruiter through PostgREST, so without the binding a recruiter could point a
+    record at a pending STAFF account (any org) and mint a link for it (found in
+    review). Staff accounts are never bound.
+  - Open (needs a migration — owner's call): a DB guard so `authenticated`
+    cannot set/change `candidate_user_id` (it also steers `candidates.answers`);
+    a trigger on `auth.users` that drops both flags when the password changes
+    outside the app (a signed-in user can call GoTrue's `PUT /user` directly);
+    redacting links in `ai_log` rows written before this PR.
+  - Open: a candidate who comes back later goes through `requireSession` →
+    `/set-password?required=1` without `next`, so after saving they land on Home,
+    not the questionnaire. The packages/db invite harness has no cases for the
+    new gate.
   - `ai_log`: an intent can list `redactInLog` keys; the data-layer stores
     `[redacted]` in their place (input and result). `staff.issue_login_link`
     and `candidates.invite` redact `link`. Rows written before this PR still
@@ -155,7 +170,9 @@ profile shows** (ARCHITECTURE.md #35).
   - `addMemberToOrg` returns `created: boolean`; staff `add_member` flags only
     when `created` (the earlier "does the email exist?" pre-check is gone).
   - The password rule moved to `packages/auth/src/password-policy.ts`
-    (re-exported by the app's `lib/password-rules.ts`); `signUpWithNewOrganization`
+    (re-exported by the app's `lib/password-rules.ts` from the
+    `@platform/auth/password-policy` subpath, so client bundles don't pull in the
+    server seams); `signUpWithNewOrganization`
     uses it instead of "≥6", and maps GoTrue's `weak_password` to
     `invalidPassword` → the app's single "too weak" message.
   - Not changed (out of scope): `createOrganizationWithFirstAdmin` and

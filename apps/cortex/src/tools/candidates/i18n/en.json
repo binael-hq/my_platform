@@ -72,7 +72,7 @@
   "inviteErrorEmailExists": "That email is already registered.",
   "inviteErrorProvisionFailed": "Setting up access failed. Please try again.",
   "inviteErrorFailed": "The invite failed. Please try again.",
-  "inviteErrorNotEligible": "This candidate has already chosen a password, so a new link can't be sent. They sign in with their email and password (or \"Forgot password\").",
+  "inviteErrorNotEligible": "A new link can't be sent: the candidate has already chosen a password (or was invited before the latest update). They sign in with their email and password, or via \"Forgot password\".",
   "answersTitle": "Questionnaire answers",
   "answersLoadFailed": "Couldn't load the answers"
 }
