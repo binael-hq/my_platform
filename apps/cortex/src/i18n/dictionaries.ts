@@ -102,7 +102,24 @@ const he = {
     mismatch: "הסיסמאות אינן תואמות",
     notConfigured: "המערכת אינה מחוברת לשרת",
     failed: "שמירת הסיסמה נכשלה, נסה שוב",
+    rejected: "הסיסמה הזאת נדחתה כי היא חלשה מדי. בחר סיסמה אחרת ונסה שוב.",
     skipToAccount: "יש לי חשבון, דלג לחשבון",
+  },
+  // /join — where a manager's first-login link (staff tool) lands. One button, so
+  // a chat app's link preview can't use up the one-time link.
+  join: {
+    title: "ברוך הבא ל-Cortex",
+    subtitle: "לחץ על המשך כדי להיכנס ולבחור סיסמה",
+    continue: "המשך",
+    continuing: "נכנס…",
+    invalid: "הקישור לא תקין. בקש מהמנהל קישור חדש.",
+    toLogin: "למסך הכניסה",
+    signedInTitle: "כבר יש מישהו מחובר",
+    signedInAs: "במכשיר הזה מחובר כרגע:",
+    signedInHint: "הקישור לא נוצל. אם הקישור נשלח אליך, התנתק והמשך.",
+    signOutAndContinue: "התנתק והמשך",
+    signingOut: "מתנתק…",
+    backToApp: "חזרה לאפליקציה",
   },
   // Self-service signup. Error keys ONLY for now (UI labels come later). Each maps
   // 1:1 from a `signUpWithNewOrganization` error key in @platform/auth, plus
@@ -463,7 +480,22 @@ const en: Messages = {
     mismatch: "The passwords don't match",
     notConfigured: "The app is not connected to a server",
     failed: "Saving the password failed, please try again",
+    rejected: "That password was rejected as too weak. Choose another one and try again.",
     skipToAccount: "I already have an account — skip",
+  },
+  join: {
+    title: "Welcome to Cortex",
+    subtitle: "Tap Continue to sign in and choose a password",
+    continue: "Continue",
+    continuing: "Signing in…",
+    invalid: "This link is not valid. Ask your manager for a new one.",
+    toLogin: "Go to sign in",
+    signedInTitle: "Someone is already signed in",
+    signedInAs: "Signed in on this device as:",
+    signedInHint: "The link was not used. If it was sent to you, sign out and continue.",
+    signOutAndContinue: "Sign out and continue",
+    signingOut: "Signing out…",
+    backToApp: "Back to the app",
   },
   signup: {
     title: "Sign up for Cortex",

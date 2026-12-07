@@ -22,6 +22,7 @@ import { manifest as staffManifest } from "@/tools/staff/manifest";
 import { createStaffLogic } from "@/tools/staff/logic";
 import { createStaffIntents } from "@/tools/staff/intents";
 import { listeners as staffListeners } from "@/tools/staff/events";
+import { createStaffLoginLinks } from "@/tools/staff/login-link-logic";
 import { manifest as notesManifest } from "@/tools/notes/manifest";
 import { createNotesLogic } from "@/tools/notes/logic";
 import { createNotesIntents } from "@/tools/notes/intents";
@@ -131,8 +132,8 @@ function build(): DataLayer {
   };
 
   // getBaseUrl (lib/base-url.ts) is resolved PER OPERATION, never frozen into the
-  // process-wide memo, because it reads request headers. Used here only by
-  // candidates.invite, to build the candidate's portal link.
+  // process-wide memo, because it reads request headers. Used by
+  // candidates.invite (portal link) and staff's first-login link.
 
   const db = createSupabaseCortexDb({ getRls, service });
 
@@ -157,7 +158,13 @@ function build(): DataLayer {
   // @platform/auth's multi-table getOrganizationMembers — see staff/logic.ts. It also
   // takes the `service` client for the privileged add_member writes (user/profile/
   // membership), while the role assignment inside addMemberToOrg runs on the RLS client.
-  const staffLogic = createStaffLogic({ getRls, service });
+  // loginLinks: the first-login link (service client mints the recovery token;
+  // the members.manage gate runs on the RLS client) — see staff/login-link-core.ts.
+  const staffLogic = createStaffLogic({
+    getRls,
+    service,
+    loginLinks: createStaffLoginLinks({ getRls, service, getBaseUrl }),
+  });
   if (!getApp(staffManifest.id)) {
     registerApp(staffManifest, createStaffIntents(staffLogic), staffListeners);
   }

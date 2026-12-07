@@ -1,0 +1,242 @@
+/**
+ * Staff — the FIRST-LOGIN LINK a manager sends a new employee (e.g. over WhatsApp).
+ *
+ * FRAMEWORK-FREE ON PURPOSE (same shape as candidates/invite-core.ts): no `next/*`,
+ * no `"server-only"`; both clients and the base URL are injected, so the server
+ * wiring (login-link-logic.ts) is a thin adapter.
+ *
+ * WHAT IT DOES: mints a one-time Supabase RECOVERY token for the employee and wraps
+ * it in OUR link — `/join?token_hash=…` — never GoTrue's raw action_link. /join is
+ * a click-to-continue page (a link preview bot fetching the URL must not burn the
+ * one-time token), which then verifies the token and lands on a MANDATORY
+ * /set-password screen.
+ *
+ * ═══ THE "PENDING PASSWORD" FLAG (lib/pending-password.ts) ═════════════════════
+ * When staff `add_member` CREATES an account (not when it links an existing one),
+ * {@link markPendingPasswordCore} stamps `app_metadata.cortex_pending_password_org
+ * = <org id>`. Only the service role can write app_metadata. The flag is cleared
+ * when the employee chooses a password (set-password action) — and from then on
+ * no link can be minted, because the account is now theirs.
+ *
+ * ═══ THE SECURITY RULE — WHO MAY GET A LINK ═══════════════════════════════════
+ * A login link IS a password reset: whoever holds it can sign in as that user. So
+ * a manager may get one ONLY when ALL hold:
+ *   1. The ACTOR holds `members.manage` in their ACTIVE org (ctx.orgId — never the
+ *      caller's claim). Checked on the actor's RLS client, like addMemberToOrg.
+ *   2. The TARGET is a member of THAT org.
+ *   3. The target has NO other membership (not a shared / pre-existing account).
+ *   4. The target carries the pending-password flag FOR THIS ORG — i.e. this org's
+ *      staff tool created the account, and they have not chosen a password yet.
+ *   5. The target holds NO admin role in this org (members.manage is not admin,
+ *      so this blocks a non-admin manager from stepping into a new admin).
+ * Anything else → "loginLinkNotEligible" (the UI says the employee signs in with
+ * their own details). A target outside the org, or an actor without the
+ * permission → "denied".
+ *
+ * RACE: the flag is re-read AFTER the token is minted; if the employee chose a
+ * password in between, the fresh token is discarded (only we ever saw it).
+ *
+ * LINK LIFETIME: the token is GoTrue's email OTP — single use, valid for the
+ * project's OTP expiry (Supabase default 3600s = 1 hour). Re-sending mints a fresh
+ * one (and invalidates the previous one).
+ */
+import type { SupabaseClient } from "@platform/db";
+import { getCurrentUser, hasPermission } from "@platform/auth";
+import {
+  MUST_SET_PASSWORD_KEY,
+  PENDING_PASSWORD_KEY,
+  pendingPasswordOrg,
+} from "@/lib/pending-password";
+
+export interface StaffLoginLinkDeps {
+  /** Actor-scoped (their JWT): identity + the members.manage gate + the org name. */
+  rlsDb: SupabaseClient;
+  /** Service-role: memberships/auth-user reads across RLS, the flag, the token mint. */
+  serviceDb: SupabaseClient;
+}
+
+/** How long a link works — mirrors the Supabase OTP expiry (default 1 hour).
+ * Informational only (shown in the UI); GoTrue is what enforces it. */
+export const LOGIN_LINK_TTL_MINUTES = 60;
+
+export interface StaffLoginLink {
+  link: string;
+  /** The active org's name, for the WhatsApp message ("…joined you to <org>…"). */
+  orgName: string;
+  expiresInMinutes: number;
+}
+
+type Eligibility = { ok: true; email: string } | { ok: false; error: string };
+
+/** Gate 1: the actor holds members.manage in the active org. */
+async function actorMayManage(rlsDb: SupabaseClient, orgId: string): Promise<boolean> {
+  const actor = await getCurrentUser(rlsDb);
+  if (!actor) return false;
+  try {
+    return await hasPermission(rlsDb, actor.id, orgId, "members.manage");
+  } catch {
+    return false; // fail closed
+  }
+}
+
+/** The target's only membership, if it is exactly one and it is in `orgId`. */
+async function soleMembershipIn(
+  serviceDb: SupabaseClient,
+  orgId: string,
+  userId: string,
+): Promise<{ id: string } | { error: string }> {
+  // Every membership of the target (service: the actor can't see other orgs').
+  const mRes = await serviceDb
+    .from("memberships")
+    .select("id, organization_id, deleted_at")
+    .eq("user_id", userId);
+  if (mRes.error) return { error: "failed" };
+  const memberships = (mRes.data ?? []) as Array<{
+    id: string;
+    organization_id: string;
+    deleted_at: string | null;
+  }>;
+  // Gate 2: an ACTIVE member of the actor's org (a removed — soft-deleted —
+  // membership doesn't count) → otherwise indistinguishable from "no such user".
+  const here = memberships.find((m) => m.organization_id === orgId && m.deleted_at === null);
+  if (!here) return { error: "denied" };
+  // Gate 3: ANY other membership row — removed ones included, to stay fail-closed
+  // — means a pre-existing / shared account.
+  if (memberships.length !== 1) return { error: "loginLinkNotEligible" };
+  return { id: here.id };
+}
+
+/** Gates 2–5 for ONE target user. Assumes gate 1 already passed. */
+async function checkTarget(
+  serviceDb: SupabaseClient,
+  orgId: string,
+  userId: string,
+): Promise<Eligibility> {
+  const membership = await soleMembershipIn(serviceDb, orgId, userId);
+  if ("error" in membership) return { ok: false, error: membership.error };
+
+  const uRes = await serviceDb.auth.admin.getUserById(userId);
+  const user = uRes.data?.user;
+  if (uRes.error || !user || !user.email) return { ok: false, error: "failed" };
+  // Gate 4: created by THIS org's staff tool and no password chosen yet.
+  if (pendingPasswordOrg(user) !== orgId) return { ok: false, error: "loginLinkNotEligible" };
+
+  // Gate 5: never for an ADMIN of this org.
+  const mrRes = await serviceDb
+    .from("membership_roles")
+    .select("role_id")
+    .eq("membership_id", membership.id);
+  if (mrRes.error) return { ok: false, error: "failed" };
+  const roleIds = ((mrRes.data ?? []) as Array<{ role_id: string }>).map((r) => r.role_id);
+  if (roleIds.length > 0) {
+    const adminRes = await serviceDb
+      .from("roles")
+      .select("id")
+      .in("id", roleIds)
+      .eq("is_admin", true);
+    if (adminRes.error) return { ok: false, error: "failed" };
+    if ((adminRes.data ?? []).length > 0) return { ok: false, error: "loginLinkNotEligible" };
+  }
+
+  return { ok: true, email: user.email };
+}
+
+/** Whether an identity with this email already exists (checked BEFORE the add, so
+ * a linked pre-existing account is never flagged). Fails closed (true). */
+export async function accountExistsCore(
+  serviceDb: SupabaseClient,
+  email: string,
+): Promise<boolean> {
+  const res = await serviceDb
+    .from("users")
+    .select("id")
+    .eq("email", email.trim().toLowerCase())
+    .maybeSingle();
+  if (res.error) return true;
+  return res.data !== null;
+}
+
+/**
+ * Stamp the pending-password flag on an account staff `add_member` just CREATED in
+ * `orgId`. Re-checks on the server side what "just created" means, so a mistaken
+ * call can't flag someone else's account: the user's ONLY membership is `orgId`
+ * and they have never signed in. Returns whether the flag was set.
+ */
+export async function markPendingPasswordCore(
+  serviceDb: SupabaseClient,
+  input: { userId: string; orgId: string },
+): Promise<boolean> {
+  const { userId, orgId } = input;
+  const membership = await soleMembershipIn(serviceDb, orgId, userId);
+  if ("error" in membership) return false;
+
+  const uRes = await serviceDb.auth.admin.getUserById(userId);
+  const user = uRes.data?.user;
+  if (uRes.error || !user || user.last_sign_in_at) return false;
+
+  const upd = await serviceDb.auth.admin.updateUserById(userId, {
+    // Only the two flag keys — GoTrue merges app_metadata per top-level key.
+    app_metadata: { [PENDING_PASSWORD_KEY]: orgId, [MUST_SET_PASSWORD_KEY]: true },
+  });
+  return !upd.error;
+}
+
+/** Mint a first-login link for one employee of the actor's active org. */
+export async function issueStaffLoginLinkCore(
+  deps: StaffLoginLinkDeps,
+  input: { userId: string; orgId: string; baseUrl: string },
+): Promise<StaffLoginLink | { error: string }> {
+  const { rlsDb, serviceDb } = deps;
+  const { userId, orgId, baseUrl } = input;
+  if (!userId || !orgId) return { error: "denied" };
+
+  if (!(await actorMayManage(rlsDb, orgId))) return { error: "denied" };
+
+  const target = await checkTarget(serviceDb, orgId, userId);
+  if (!target.ok) return { error: target.error };
+
+  // The org name through the ACTOR's client — they are a member, so RLS allows it.
+  const orgRes = await rlsDb.from("organizations").select("name").eq("id", orgId).maybeSingle();
+  const orgName = (orgRes.data as { name: string } | null)?.name ?? "";
+
+  // Admin generateLink does NOT send an email; we only take the hashed token.
+  const gen = await serviceDb.auth.admin.generateLink({ type: "recovery", email: target.email });
+  const hashed = gen.data?.properties?.hashed_token;
+  if (gen.error || !hashed) return { error: "failed" };
+
+  // Close the check→mint race: if the employee chose a password meanwhile (flag
+  // cleared), discard the fresh token — it never leaves this function.
+  const again = await serviceDb.auth.admin.getUserById(userId);
+  if (again.error || pendingPasswordOrg(again.data?.user) !== orgId) {
+    return { error: "loginLinkNotEligible" };
+  }
+
+  return {
+    link: `${baseUrl}/join?token_hash=${encodeURIComponent(hashed)}`,
+    orgName,
+    expiresInMinutes: LOGIN_LINK_TTL_MINUTES,
+  };
+}
+
+/** Which members of the actor's active org may still get a link (for the
+ * "send again" button). Empty for an actor without members.manage. */
+export async function listPendingLoginsCore(
+  deps: StaffLoginLinkDeps,
+  input: { orgId: string },
+): Promise<string[]> {
+  const { rlsDb, serviceDb } = deps;
+  if (!input.orgId || !(await actorMayManage(rlsDb, input.orgId))) return [];
+
+  const mRes = await serviceDb
+    .from("memberships")
+    .select("user_id")
+    .eq("organization_id", input.orgId)
+    .is("deleted_at", null);
+  if (mRes.error) return [];
+  const userIds = ((mRes.data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id);
+
+  const checks = await Promise.all(
+    userIds.map(async (id) => ((await checkTarget(serviceDb, input.orgId, id)).ok ? id : null)),
+  );
+  return checks.filter((id): id is string => id !== null);
+}

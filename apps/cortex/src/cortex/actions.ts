@@ -28,7 +28,10 @@ export type IntentResult<T = unknown> =
          * migration has not been applied) — not a bug in the tool. */
         | "schemaMissing"
         /** Shifts: the week's submission deadline has passed. */
-        | "weekClosed";
+        | "weekClosed"
+        /** Staff first-login link: the employee already signed in, or the account
+         * existed before they were added — they sign in with their own details. */
+        | "loginLinkNotEligible";
     };
 
 /**
@@ -101,6 +104,9 @@ export async function runIntentAction(
     }
     if (/provisionFailed/.test(message)) {
       return { ok: false, code: "provisionFailed" };
+    }
+    if (/loginLinkNotEligible/.test(message)) {
+      return { ok: false, code: "loginLinkNotEligible" };
     }
     if (/weekClosed/.test(message)) {
       return { ok: false, code: "weekClosed" };

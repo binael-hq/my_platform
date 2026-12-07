@@ -136,7 +136,52 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **PR 1 (forgot password + My account): in review.** No migration.
+- **PR 2 (staff login link over WhatsApp): in review.** No migration.
+  - Staff tool: after "add member", a panel with "Send on WhatsApp" (`wa.me`
+    with a ready Hebrew/English message) and "Copy link"; in the list, an
+    employee with no password yet gets a "no password yet" chip and a "send
+    login link again" button. Intents `staff.issue_login_link` and
+    `staff.list_pending_logins` (`tools/staff/login-link-core.ts`).
+  - "No password yet" flag: `app_metadata.cortex_pending_password_org = <org>`
+    (`lib/pending-password.ts`), set by `add_member` only for an account it
+    CREATED (checked before the add + only membership + never signed in);
+    cleared when a password is chosen (`/set-password` and My account, through
+    `lib/pending-password-server.ts`), in a safe order: clear the flag → void any
+    outstanding link (mint and discard a recovery token; on `/set-password` this
+    is done on EVERY save, so a retry still voids) → set the password. The flag
+    is NEVER restored (a restore could race a parallel save); on any failure the
+    employee stays signed in on the form and retries ("too weak" gets its own
+    message). `same_password` on `/set-password` = success (already saved).
+  - TWO flags: the LINKS flag above (cleared BEFORE the save, for security) and
+    `app_metadata.cortex_must_set_password` (set with it, cleared only AFTER a
+    save succeeds). `requireSession` redirects on EITHER, so a rejected or
+    failed save keeps the employee on `/set-password` (which, when forced, shows
+    "Sign out" instead of "skip"). The must-set flag grants nothing — it only
+    redirects. While set, `requireSession` sends every app
+    entry to `/set-password?required=1` (no skip).
+  - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
+    in the ACTIVE org; the employee is an active (not removed) member there, has
+    no other membership,
+    carries the flag for THIS org, and is not an admin. The flag is re-read after
+    the token is minted (race). Otherwise: "they sign in with their own details".
+  - The link is `/join?token_hash=…` (a recovery OTP; no email is sent). `/join`
+    only shows a Continue button — the token is redeemed on the tap, so a chat
+    app's link preview can't use it up. If someone is already signed in on the
+    device, it shows "signed in as X" with "sign out and continue" and does NOT
+    use the link. Valid once, for the project's OTP expiry (Supabase default
+    1 hour); "send again" makes a new one.
+  - Accounts added before this PR have no flag, so no link for them.
+  - Open (separate small PR): the link is stored in `ai_log` by the data-layer
+    (also the candidates invite link) — redact it; needs `packages/cortex-core`.
+  - Open: the candidates invite link goes straight to `/confirm` (GET) and has
+    the same link-preview risk; move it to `/join`-style later.
+  - Open: `staff.list_pending_logins` makes several calls per member; batch later.
+  - Open (needs `packages/auth`): `add_member` decides "created, not linked" by
+    checking the email BEFORE `addMemberToOrg`. If another flow creates the same
+    email in that millisecond gap, the linked account could be flagged. Tiny
+    window, and that other flow adds its own membership, which then blocks links
+    (gate 3). Real fix: `addMemberToOrg` returns `created: boolean`.
+- **PR 1 (forgot password + My account): done** (#20). No migration.
   - `/forgot-password` (public, `(auth)` layout), linked under the login
     password field. Calls `resetPasswordForEmail` with
     `redirectTo = <this deployment>/confirm`, and ALWAYS answers "if the email is

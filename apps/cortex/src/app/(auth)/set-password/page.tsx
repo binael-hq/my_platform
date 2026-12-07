@@ -16,12 +16,13 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
+import { mustSetPassword } from "@/lib/pending-password";
 import { SetPasswordForm } from "./SetPasswordForm";
 
 export default async function SetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; required?: string }>;
 }) {
   const supabase = await createSupabaseServerClient();
   const user = supabase ? await getCurrentUser(supabase) : null;
@@ -31,8 +32,15 @@ export default async function SetPasswordPage({
   // /confirm, default "/" — the invite chain passes "/tools/questionnaire". The
   // action re-sanitises the form's copy (never trust the client); this pre-sanitised
   // value seeds the hidden field and the skip link.
-  const { next: rawNext } = await searchParams;
+  const { next: rawNext, required } = await searchParams;
   const next = safeRelativePath(rawNext ?? null, "/");
 
-  return <SetPasswordForm next={next} />;
+  // `required=1` — the staff first-login link (/join): the employee has no known
+  // password yet, so the skip link is hidden. UX only, not a security gate: the
+  // session is the employee's own either way.
+  // Also forced for any account still flagged "pending password", whatever the URL
+  // says — the skip would only bounce them back here (requireSession).
+  return (
+    <SetPasswordForm next={next} required={required === "1" || mustSetPassword(user)} />
+  );
 }

@@ -1204,3 +1204,25 @@ it; and a shared list must not impose one person's categories on another.
 Storing token names keeps theming in the design system and lets the palette grow
 without a migration. The screens treat the types as optional: until the
 migration is applied they show the lists without types instead of failing.
+
+## 42. Staff First-Login Links Only for Accounts the Manager Created
+
+**Decision:** When the staff tool's add CREATES an account (it did not exist
+before, its only membership is this org, never signed in), it stamps
+`app_metadata.cortex_pending_password_org = <org>` (service role only). While
+that flag is set, a manager with `members.manage` in that same active org can get
+a one-time login link for the employee (only if they have no other membership and
+no admin role), and every app entry sends the employee to a mandatory
+`/set-password`. Choosing a password clears the flag first, then voids any
+outstanding link, then sets the password; the flag is never restored (a restore
+could race a parallel save). A second flag, `cortex_must_set_password`, is
+cleared only after a save succeeds and is what forces `/set-password`, so a
+rejected password keeps the employee there;
+after that no link can be minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
+only on a button tap (POST), and never while someone else is signed in there.
+
+**Reasoning:** A login link is a password reset, so it must only exist for an
+account the manager's own add created and nobody has claimed yet; a flag the user
+cannot write is exact where "never signed in" and time windows were guesses.
+`members.manage` is not admin, so a link to a new admin would be an escalation.
+The tap-to-continue page stops chat-app link previews from using up the single-use token.

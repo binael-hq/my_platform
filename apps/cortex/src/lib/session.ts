@@ -4,6 +4,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
+import { mustSetPassword } from "@/lib/pending-password";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
 
@@ -72,6 +73,15 @@ export async function requireSession(): Promise<Session> {
   const user = supabase ? await getCurrentUser(supabase) : null;
   if (!supabase || !user) {
     redirect("/login");
+  }
+
+  // (a.2) A staff account that has not chosen a password yet (created by a
+  //       manager, entered through a first-login link) is sent to the mandatory
+  //       set-password screen on EVERY app entry, until it does. The flag comes
+  //       from getUser() — a fresh server read — so clearing it takes effect on
+  //       the next request. See lib/pending-password.ts.
+  if (mustSetPassword(user)) {
+    redirect("/set-password?required=1");
   }
 
   // (b) Active organizations, through the SAME RLS-scoped client. Never the

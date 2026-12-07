@@ -1,8 +1,10 @@
 /**
- * Staff — the AI API ("the connection file", Standard §4). Four intents: the reads
+ * Staff — the AI API ("the connection file", Standard §4). Six intents: the reads
  * `staff.list_members` and `staff.list_roles` (roles + permission keys + who holds
  * what, read-only), and the writes `staff.set_member_role` (Member↔Admin) and
- * `staff.add_member` (add a new user to the org as a plain member).
+ * `staff.add_member` (add a new user to the org as a plain member), plus the
+ * first-login link pair `staff.issue_login_link` / `staff.list_pending_logins`
+ * (see login-link-core.ts for who may get a link).
  *
  * The handler delegates to `logic` (the only code that touches the client) and
  * receives `ctx` from the shell — it never fetches identity or writes SQL itself.
@@ -79,6 +81,27 @@ export function createStaffIntents(logic: StaffLogic) {
       input: z.object({ email: z.string(), displayName: z.string() }),
       output: z.object({ userId: z.string() }),
       handler: (input, ctx) => logic.addMember(input, ctx),
+    }),
+
+    defineIntent({
+      name: "staff.issue_login_link",
+      description:
+        "Create a one-time first-login link for a member of the current organization who has not chosen a password yet",
+      input: z.object({ userId: z.string() }),
+      output: z.object({
+        link: z.string(),
+        orgName: z.string(),
+        expiresInMinutes: z.number(),
+      }),
+      handler: (input, ctx) => logic.issueLoginLink(input, ctx),
+    }),
+
+    defineIntent({
+      name: "staff.list_pending_logins",
+      description: "List members of the current organization who have not chosen a password yet",
+      input: z.object({}),
+      output: z.object({ userIds: z.array(z.string()) }),
+      handler: (input, ctx) => logic.listPendingLogins(input, ctx),
     }),
   ];
 }

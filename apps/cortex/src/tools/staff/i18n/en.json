@@ -30,5 +30,18 @@
   "roleAdminBadge": "Admin role — all permissions",
   "permGroupPlatform": "Platform",
   "rolePermsExpand": "Show permissions",
-  "rolePermsCollapse": "Hide permissions"
+  "rolePermsCollapse": "Hide permissions",
+  "loginLinkTitle": "Login link for {name}",
+  "loginLinkHint": "Send the link to the employee. They sign in and choose a password. It works once, for {minutes} minutes. You can always send a new one.",
+  "loginLinkWhatsApp": "Send on WhatsApp",
+  "loginLinkCopy": "Copy link",
+  "loginLinkCopied": "Link copied",
+  "loginLinkCopyFailed": "Copying failed. Long-press the link to copy it.",
+  "loginLinkMessage": "Hi {name}, I added you to {org} on Cortex. Tap the link to sign in and choose a password: {link}",
+  "loginLinkResend": "Send login link again",
+  "loginLinkCreating": "Creating link…",
+  "loginLinkClose": "Close",
+  "loginLinkNotEligible": "A login link can't be sent to this employee (they already have an account, have already chosen a password, or are an admin). They'll sign in with their own details.",
+  "loginLinkFailed": "Creating the link failed, please try again",
+  "loginLinkPending": "No password yet"
 }

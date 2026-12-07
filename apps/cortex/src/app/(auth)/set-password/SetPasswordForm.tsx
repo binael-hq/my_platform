@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { signOutAction } from "@/app/(app)/profile/actions";
 import { setPasswordAction, type SetPasswordState } from "./actions";
 
 const initialState: SetPasswordState = { error: null };
@@ -21,7 +22,7 @@ const initialState: SetPasswordState = { error: null };
  * re-checks both regardless (never trust the client); its `state.error` covers
  * the cases the client cannot see (no session, a GoTrue failure, no env).
  */
-export function SetPasswordForm({ next }: { next: string }) {
+export function SetPasswordForm({ next, required = false }: { next: string; required?: boolean }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(setPasswordAction, initialState);
 
@@ -105,16 +106,29 @@ export function SetPasswordForm({ next }: { next: string }) {
         </button>
       </form>
 
-      {/* QUIET SKIP — the session is already live (confirm's verifyOtp wrote it),
+      {/* QUIET SKIP (hidden when `required` — the staff first-login link) — the session is already live (confirm's verifyOtp wrote it),
           so going straight to `next` keeps the existing (temporary) password and
           drops the candidate onto the tool they were invited to. A plain, muted
           secondary action, never competing with the primary submit. */}
-      <Link
-        href={next}
-        className="text-center type-label text-muted underline-offset-4 hover:text-ink hover:underline"
-      >
-        {t("setPassword.skipToAccount")}
-      </Link>
+      {required ? (
+        // Forced mode: no skip — but the user can always sign out (the only other
+        // way off this screen; signOutAction does not go through requireSession).
+        <form action={signOutAction} className="flex justify-center">
+          <button
+            type="submit"
+            className="type-label text-muted underline-offset-4 hover:text-ink hover:underline interactive"
+          >
+            {t("session.signOut")}
+          </button>
+        </form>
+      ) : (
+        <Link
+          href={next}
+          className="text-center type-label text-muted underline-offset-4 hover:text-ink hover:underline"
+        >
+          {t("setPassword.skipToAccount")}
+        </Link>
+      )}
     </div>
   );
 }

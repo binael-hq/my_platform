@@ -122,6 +122,20 @@ function build(): Runtime {
     service: (() => {
       throw new Error("staff.add_member runs server-side only");
     }) as unknown as SupabaseClient,
+    loginLinks: {
+      issue: () => {
+        throw new Error("staff.issue_login_link runs server-side only");
+      },
+      listPending: () => {
+        throw new Error("staff.list_pending_logins runs server-side only");
+      },
+      accountExists: () => {
+        throw new Error("staff.add_member runs server-side only");
+      },
+      markPendingPassword: () => {
+        throw new Error("staff.add_member runs server-side only");
+      },
+    },
   });
   if (!getApp(staffManifest.id)) {
     registerApp(staffManifest, createStaffIntents(staffLogic), staffListeners);

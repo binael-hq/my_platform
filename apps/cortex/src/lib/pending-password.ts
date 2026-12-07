@@ -1,0 +1,44 @@
+/**
+ * The "has not chosen a password yet" flags on a staff account (ARCHITECTURE.md #42).
+ *
+ * TWO flags, on purpose — they are cleared at DIFFERENT moments:
+ *   - LINKS flag (`cortex_pending_password_org`, below): allows first-login links.
+ *     Cleared BEFORE the password is written (security: no link may outlive it).
+ *   - MUST-SET flag (`cortex_must_set_password: true`): forces /set-password on
+ *     every app entry. Cleared only AFTER the password is actually saved — so a
+ *     rejected password (or any failure) keeps the employee on that screen. It
+ *     grants no power (it only redirects), so keeping it is always safe.
+ *
+ * Stored in the auth user's `app_metadata` — which ONLY the service role can write
+ * (a user cannot set or clear it themselves) — as the id of the org whose manager
+ * created the account through the staff tool:
+ *   app_metadata.cortex_pending_password_org = "<org id>"
+ *
+ * - SET by staff `add_member`, only for an account that add just CREATED
+ *   (tools/staff/login-link-core.ts → markPendingPasswordCore).
+ * - While set: that org's manager may mint first-login links.
+ * - CLEARED when they save a password (lib/pending-password-server.ts) — from
+ *   then on no link can ever be minted for the account.
+ *
+ * Read from `supabase.auth.getUser()` (a fresh server read, not the JWT), so a
+ * cleared flag takes effect on the very next request.
+ */
+export const PENDING_PASSWORD_KEY = "cortex_pending_password_org";
+
+/** Forces /set-password until a password is SAVED (see the header). */
+export const MUST_SET_PASSWORD_KEY = "cortex_must_set_password";
+
+/** The org id the flag names, or null when the user has no pending password. */
+export function pendingPasswordOrg(
+  user: { app_metadata?: Record<string, unknown> | null } | null | undefined,
+): string | null {
+  const value = user?.app_metadata?.[PENDING_PASSWORD_KEY];
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+/** Whether the user must be sent to /set-password (either flag is set). */
+export function mustSetPassword(
+  user: { app_metadata?: Record<string, unknown> | null } | null | undefined,
+): boolean {
+  return pendingPasswordOrg(user) !== null || user?.app_metadata?.[MUST_SET_PASSWORD_KEY] === true;
+}
