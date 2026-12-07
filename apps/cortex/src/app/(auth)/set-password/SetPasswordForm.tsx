@@ -5,6 +5,8 @@ import { useActionState, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { PasswordRules } from "@/components/PasswordRules";
+import { isPasswordStrong } from "@/lib/password-rules";
 import { signOutAction } from "@/app/(app)/profile/actions";
 import { setPasswordAction, type SetPasswordState } from "./actions";
 
@@ -16,11 +18,12 @@ const initialState: SetPasswordState = { error: null };
  * same announced error block). Two password fields; the password is `dir="ltr"`
  * inside the RTL page because a password is not Hebrew text.
  *
- * VALIDATION IS TWO-LAYERED. The fields are controlled so the two client checks —
- * at least 6 characters, and the two entries matching — can gate the submit
- * button and show a live message without a server round-trip. The server action
- * re-checks both regardless (never trust the client); its `state.error` covers
- * the cases the client cannot see (no session, a GoTrue failure, no env).
+ * VALIDATION IS TWO-LAYERED. The fields are controlled so the client checks —
+ * the shared password rule (lib/password-rules.ts, shown live as a checklist)
+ * and the two entries matching — gate the submit button without a server
+ * round-trip. The server action re-checks both regardless (never trust the
+ * client); its `state.error` covers what the client cannot see (no session, a
+ * GoTrue failure, no env).
  */
 export function SetPasswordForm({ next, required = false }: { next: string; required?: boolean }) {
   const { t } = useI18n();
@@ -29,11 +32,10 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  // Live client validation. `tooShort`/`mismatch` only show once the user has
-  // typed, so an untouched field is never pre-flagged; `invalid` gates the submit.
-  const tooShort = password.length > 0 && password.length < 6;
+  // Live client validation. The rule checklist shows progress; `mismatch` only
+  // shows once the confirm field has input; `invalid` gates the submit.
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
-  const invalid = password.length < 6 || password !== confirmPassword;
+  const invalid = !isPasswordStrong(password) || password !== confirmPassword;
 
   const fieldClass =
     "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
@@ -54,20 +56,19 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
           <PasswordInput
             name="password"
             required
-            minLength={6}
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className={`${fieldClass} text-start`}
           />
         </label>
+        <PasswordRules password={password} />
 
         <label className="flex flex-col gap-2xs">
           <span className="type-label text-muted">{t("setPassword.confirm")}</span>
           <PasswordInput
             name="confirmPassword"
             required
-            minLength={6}
             autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
@@ -79,20 +80,14 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
             what the user can act on right now); the server key fills in the rest.
             Same `role="alert"` + icon recipe as the login form, so the meaning
             survives colour-blindness and a greyscale screen. */}
-        {tooShort || mismatch || state.error ? (
+        {mismatch || state.error ? (
           <p
             role="alert"
             className="flex items-start gap-xs rounded-md bg-danger/10 px-sm py-xs type-label text-danger"
           >
             <InfoIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
             <span>
-              {tooShort
-                ? t("setPassword.tooShort")
-                : mismatch
-                  ? t("setPassword.mismatch")
-                  : state.error
-                    ? t(state.error)
-                    : ""}
+              {mismatch ? t("setPassword.mismatch") : state.error ? t(state.error) : ""}
             </span>
           </p>
         ) : null}

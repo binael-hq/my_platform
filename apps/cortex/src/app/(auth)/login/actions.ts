@@ -5,6 +5,7 @@ import { signIn, signUpWithNewOrganization } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import type { MessageKey } from "@/i18n";
+import { isPasswordStrong } from "@/lib/password-rules";
 
 export interface LoginState {
   /** A `login.*` i18n key, or null. NEVER a raw server message — see below. */
@@ -78,9 +79,9 @@ export interface SignupState {
 /**
  * Map a `signUpWithNewOrganization` error key onto a translated `signup.*` key.
  *
- * The seam already validated (email regex, password ≥ 6, non-empty org/display
- * name) and returns a short stable key; we never re-validate here, and we never
- * render the raw key. Anything unrecognized collapses to the generic `failed`.
+ * The seam validates (email regex, its own password ≥ 6, non-empty org/display
+ * name) and returns a short stable key; we never render the raw key. The app's
+ * stricter password rule is checked in signupAction BEFORE the seam. Anything unrecognized collapses to the generic `failed`.
  */
 function toSignupErrorKey(key: string): MessageKey {
   switch (key) {
@@ -91,7 +92,7 @@ function toSignupErrorKey(key: string): MessageKey {
     case "invalidOrgName":
       return "signup.invalidOrgName";
     case "invalidPassword":
-      return "signup.invalidPassword";
+      return "password.weak";
     case "emailExists":
       return "signup.emailExists";
     default:
@@ -120,6 +121,10 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   const emailTrim = email.trim();
   const finalDisplayName = displayName.trim() || emailTrim.split("@")[0] || emailTrim;
   const finalOrgName = organizationName.trim() || finalDisplayName;
+
+  // The app's password rule (lib/password-rules.ts) — the same one the form shows.
+  // Checked before anything is provisioned; never trust the client's gate.
+  if (!isPasswordStrong(password)) return { error: "password.weak" };
 
   // The admin client FAILS LOUD (throws) when the secret key is absent. Here we
   // want the login surface to degrade, not stack-trace, so we catch and report

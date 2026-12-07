@@ -14,7 +14,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Users (in progress, PR 2 — staff login link):** after a manager adds an
+- **Users (in progress, PR 3 — password rules):** one password rule in
+  `apps/cortex/src/lib/password-rules.ts` (≥8, uppercase + lowercase English
+  letter, digit — matching the Supabase policy), checked in the form and on the
+  server for signup, set-password and My account; a live ✓ checklist under the
+  field; one "weak password" message; the show/hide eye sits inside the field.
+- **Users (PR 2, done — staff login link):** after a manager adds an
   employee in the staff tool, they get a one-time personal login link to send on
   WhatsApp (or copy); the employee taps it (`/join` → Continue), must choose a
   password, and lands on Home. A new account is flagged "no password yet"

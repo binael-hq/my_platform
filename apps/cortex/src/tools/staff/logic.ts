@@ -35,6 +35,7 @@
 import type { SupabaseClient } from "@platform/db";
 import { getOrganizationMembers, addMemberToOrg } from "@platform/auth";
 import type { Ctx } from "@platform/cortex-core";
+import { satisfyPasswordPolicy } from "@/lib/password-rules";
 import type { StaffLoginLink } from "./login-link-core";
 import type { StaffLoginLinkOps } from "./login-link-logic";
 
@@ -50,7 +51,9 @@ import type { StaffLoginLinkOps } from "./login-link-logic";
  * same 24-byte base64url secret. This path only ever RUNS server-side (add_member is
  * server-only); the global just keeps the bundle clean.
  */
-const DEV_TEMP_PASSWORD = "123456";
+// Meets the project's password policy (≥8, upper, lower, digit) — the old
+// "123456" is now refused by Supabase. Dev only (NODE_ENV !== "production").
+const DEV_TEMP_PASSWORD = "Temp1234";
 function newUserPassword(): string {
   if (process.env.NODE_ENV !== "production") return DEV_TEMP_PASSWORD;
   const bytes = new Uint8Array(24);
@@ -58,7 +61,10 @@ function newUserPassword(): string {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   // base64url: base64 with +/ → -_ and no padding.
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // satisfyPasswordPolicy: guarantee every character class the policy requires.
+  return satisfyPasswordPolicy(
+    btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+  );
 }
 
 /** One org member as returned to the AI/views. `OrgMember.roles` is flattened to a

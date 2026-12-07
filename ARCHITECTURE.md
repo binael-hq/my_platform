@@ -1226,3 +1226,16 @@ account the manager's own add created and nobody has claimed yet; a flag the use
 cannot write is exact where "never signed in" and time windows were guesses.
 `members.manage` is not admin, so a link to a new admin would be an escalation.
 The tap-to-continue page stops chat-app link previews from using up the single-use token.
+
+## 43. One Password Rule, Checked in the Form and on the Server
+
+**Decision:** The password rule (≥8 characters, an uppercase and a lowercase
+English letter, a digit) lives in one pure module, `apps/cortex/src/lib/password-rules.ts`.
+Every form that sets a password shows it as a live checklist and gates its
+submit on it, and every server action that sets a password re-checks it before
+calling Supabase. Generated temp passwords are made policy-compliant with the
+same module.
+
+**Reasoning:** It mirrors the Supabase project policy, so users see the rule
+before GoTrue refuses them, with one message on every screen; one definition
+means the form, the server and the policy can't drift apart.
