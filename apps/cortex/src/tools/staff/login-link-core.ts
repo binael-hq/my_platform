@@ -12,7 +12,8 @@
  * /set-password screen.
  *
  * ═══ THE "PENDING PASSWORD" FLAG (lib/pending-password.ts) ═════════════════════
- * When staff `add_member` CREATES an account (not when it links an existing one),
+ * When staff `add_member` CREATES an account (addMemberToOrg's `created: true` —
+ * not when it links an existing one),
  * {@link markPendingPasswordCore} stamps `app_metadata.cortex_pending_password_org
  * = <org id>`. Only the service role can write app_metadata. The flag is cleared
  * when the employee chooses a password (set-password action) — and from then on
@@ -141,26 +142,13 @@ async function checkTarget(
   return { ok: true, email: user.email };
 }
 
-/** Whether an identity with this email already exists (checked BEFORE the add, so
- * a linked pre-existing account is never flagged). Fails closed (true). */
-export async function accountExistsCore(
-  serviceDb: SupabaseClient,
-  email: string,
-): Promise<boolean> {
-  const res = await serviceDb
-    .from("users")
-    .select("id")
-    .eq("email", email.trim().toLowerCase())
-    .maybeSingle();
-  if (res.error) return true;
-  return res.data !== null;
-}
-
 /**
  * Stamp the pending-password flag on an account staff `add_member` just CREATED in
- * `orgId`. Re-checks on the server side what "just created" means, so a mistaken
- * call can't flag someone else's account: the user's ONLY membership is `orgId`
- * and they have never signed in. Returns whether the flag was set.
+ * `orgId` — called only when addMemberToOrg reports `created: true` (decided by
+ * the path that actually ran, so no check-then-add race). Re-checks on the server
+ * side what "just created" means as a second line of defence, so a mistaken call
+ * can't flag someone else's account: the user's ONLY membership is `orgId` and
+ * they have never signed in. Returns whether the flag was set.
  */
 export async function markPendingPasswordCore(
   serviceDb: SupabaseClient,

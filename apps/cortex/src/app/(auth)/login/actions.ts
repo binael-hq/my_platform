@@ -79,9 +79,12 @@ export interface SignupState {
 /**
  * Map a `signUpWithNewOrganization` error key onto a translated `signup.*` key.
  *
- * The seam validates (email regex, its own password ≥ 6, non-empty org/display
- * name) and returns a short stable key; we never render the raw key. The app's
- * stricter password rule is checked in signupAction BEFORE the seam. Anything unrecognized collapses to the generic `failed`.
+ * The seam validates (email regex, the SAME platform password rule the forms
+ * show, non-empty org/display name) and returns a short stable key; we never
+ * render the raw key. `invalidPassword` covers both our rule and GoTrue refusing
+ * the password (e.g. its leaked-password check) — one "too weak" message either
+ * way. signupAction also checks the rule BEFORE the seam (no service client is
+ * even built for a weak password). Anything unrecognized collapses to `failed`.
  */
 function toSignupErrorKey(key: string): MessageKey {
   switch (key) {

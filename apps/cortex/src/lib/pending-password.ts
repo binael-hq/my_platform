@@ -1,5 +1,9 @@
 /**
- * The "has not chosen a password yet" flags on a staff account (ARCHITECTURE.md #42).
+ * The "has not chosen a password yet" flags on a staff account (ARCHITECTURE.md #42)
+ * — and, the same pair, on a candidate portal account (#44: set by
+ * tools/candidates/invite-core.ts at provisioning, with the candidate's isolated
+ * child org as the links-flag value; a recruiter's "send again" needs it).
+ * Pure, no imports — invite-core.ts reaches it by relative path from a harness.
  *
  * TWO flags, on purpose — they are cleared at DIFFERENT moments:
  *   - LINKS flag (`cortex_pending_password_org`, below): allows first-login links.
@@ -27,6 +31,25 @@ export const PENDING_PASSWORD_KEY = "cortex_pending_password_org";
 
 /** Forces /set-password until a password is SAVED (see the header). */
 export const MUST_SET_PASSWORD_KEY = "cortex_must_set_password";
+
+/**
+ * CANDIDATE accounts only: the id of the candidate RECORD (public.candidates.id)
+ * whose invite created the account. Written once by the service role at
+ * provisioning and never cleared. A recruiter's resend requires it to equal the
+ * record being resent — `candidates.candidate_user_id` is writable by any
+ * recruiter (RLS, no column guard), so without this binding a recruiter could
+ * point a record at ANY account still waiting for its first password (e.g. a new
+ * staff member elsewhere) and mint a link for it. A staff account never has it.
+ */
+export const CANDIDATE_RECORD_KEY = "cortex_candidate_record";
+
+/** The candidate record id an account is bound to, or null (not a candidate account). */
+export function candidateRecordOf(
+  user: { app_metadata?: Record<string, unknown> | null } | null | undefined,
+): string | null {
+  const value = user?.app_metadata?.[CANDIDATE_RECORD_KEY];
+  return typeof value === "string" && value !== "" ? value : null;
+}
 
 /** The org id the flag names, or null when the user has no pending password. */
 export function pendingPasswordOrg(
