@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
+import { PasswordInput } from "@/components/PasswordInput";
 import { signupAction, type SignupState } from "./actions";
 
 const initialState: SignupState = { error: null };
@@ -44,12 +45,10 @@ export function SignupForm() {
 
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.password")}</span>
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
           autoComplete="new-password"
-          dir="ltr"
           className={`${fieldClass} text-start`}
         />
       </label>

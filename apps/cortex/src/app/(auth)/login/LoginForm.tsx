@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
+import { PasswordInput } from "@/components/PasswordInput";
 import { loginAction, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -58,12 +59,10 @@ export function LoginForm() {
 
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.password")}</span>
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
           autoComplete="current-password"
-          dir="ltr"
           className={`${fieldClass} text-start`}
         />
       </label>

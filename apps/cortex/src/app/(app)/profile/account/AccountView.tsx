@@ -13,7 +13,8 @@
 import { useActionState, useState } from "react";
 import { Screen } from "@/components/profile/Screen";
 import { ListSection, ListAction } from "@/components/profile/SettingsList";
-import { InfoIcon } from "@/components/icons";
+import { CheckIcon, InfoIcon } from "@/components/icons";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useI18n } from "@/i18n";
 import { signOutAction } from "../actions";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
@@ -85,12 +86,10 @@ export function AccountView({ email }: { email: string }) {
 
           <label className="flex flex-col gap-2xs">
             <span className="type-label text-muted">{t("account.currentPassword")}</span>
-            <input
+            <PasswordInput
               name="currentPassword"
-              type="password"
               required
               autoComplete="current-password"
-              dir="ltr"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               className={`${fieldClass} text-start`}
@@ -99,13 +98,11 @@ export function AccountView({ email }: { email: string }) {
 
           <label className="flex flex-col gap-2xs">
             <span className="type-label text-muted">{t("account.newPassword")}</span>
-            <input
+            <PasswordInput
               name="newPassword"
-              type="password"
               required
               minLength={6}
               autoComplete="new-password"
-              dir="ltr"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className={`${fieldClass} text-start`}
@@ -114,13 +111,11 @@ export function AccountView({ email }: { email: string }) {
 
           <label className="flex flex-col gap-2xs">
             <span className="type-label text-muted">{t("account.confirmPassword")}</span>
-            <input
+            <PasswordInput
               name="confirmPassword"
-              type="password"
               required
               minLength={6}
               autoComplete="new-password"
-              dir="ltr"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className={`${fieldClass} text-start`}
@@ -137,12 +132,15 @@ export function AccountView({ email }: { email: string }) {
             </p>
           ) : null}
 
+          {/* Success mirrors the error block exactly — tinted surface, icon + text
+              — in the `success` token, so the ✓ carries the meaning without colour. */}
           {showSuccess ? (
             <p
               role="status"
-              className="rounded-md bg-card px-sm py-xs text-center type-caption text-muted"
+              className="flex items-start gap-xs rounded-md bg-success/10 px-sm py-xs type-label text-success"
             >
-              {t("account.success")}
+              <CheckIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
+              <span>{t("account.success")}</span>
             </p>
           ) : null}
 

@@ -144,6 +144,10 @@ profile shows** (ARCHITECTURE.md #35).
   - `/profile/account` (row "My account" in the profile's Account section):
     change password — the current password is verified with a real sign-in for
     the session's own email before `updateUser` — and sign out.
+  - Every password field (login, signup, set-password, My account) is the one
+    shared `components/PasswordInput.tsx`, with an eye button to show / hide.
+    Success lines (password updated, reset link sent) are green with a ✓,
+    the same recipe as the red error block.
   - **Dashboard setup needed (not in code):** the hosted project's *Reset
     Password* email template must link to
     `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery` (the default

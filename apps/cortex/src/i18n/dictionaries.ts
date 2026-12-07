@@ -150,6 +150,9 @@ const he = {
     settings: "הגדרות",
     back: "חזרה",
     savedLocally: "ההעדפות נשמרות במכשיר זה",
+    // The eye toggle on every password field (PasswordInput).
+    showPassword: "הצג סיסמה",
+    hidePassword: "הסתר סיסמה",
   },
   tabs: {
     home: "בית",
@@ -503,6 +506,8 @@ const en: Messages = {
     settings: "Settings",
     back: "Back",
     savedLocally: "Preferences are saved on this device",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
   },
   tabs: {
     home: "Home",

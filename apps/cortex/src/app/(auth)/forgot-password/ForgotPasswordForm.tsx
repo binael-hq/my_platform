@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { useI18n } from "@/i18n";
-import { InfoIcon } from "@/components/icons";
+import { CheckIcon, InfoIcon } from "@/components/icons";
 import { requestPasswordResetAction, type ForgotPasswordState } from "./actions";
 
 const initialState: ForgotPasswordState = { sent: false, error: null };
@@ -14,8 +14,8 @@ const initialState: ForgotPasswordState = { sent: false, error: null };
  *
  * After a submit the neutral "sent" line appears and the form stays, so a
  * mistyped address can simply be corrected and sent again. The line is a
- * `role="status"` on the muted card surface — information, not an error — the
- * same recipe as the login page's expired-link notice.
+ * `role="status"` in the `success` token with a ✓ — the error block's recipe
+ * (tinted surface, icon + text), so the meaning survives without colour.
  */
 export function ForgotPasswordForm() {
   const { t } = useI18n();
@@ -47,9 +47,10 @@ export function ForgotPasswordForm() {
         {state.sent ? (
           <p
             role="status"
-            className="rounded-md bg-card px-sm py-xs text-center type-caption text-muted"
+            className="flex items-start gap-xs rounded-md bg-success/10 px-sm py-xs type-label text-success"
           >
-            {t("forgotPassword.sent")}
+            <CheckIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
+            <span>{t("forgotPassword.sent")}</span>
           </p>
         ) : null}
 
