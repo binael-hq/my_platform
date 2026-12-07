@@ -21,7 +21,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ToolCategory } from "@platform/cortex-core";
 import { runIntentAction, type IntentResult } from "@/cortex/actions";
 import type { ToolViewProps } from "@/tools";
@@ -31,6 +31,7 @@ import { useRegisteredApps } from "@/cortex/apps";
 import { useStaffMembers, STAFF_MEMBERS_KEY } from "@/lib/query/useStaffMembers";
 import { useStaffRoles } from "@/lib/query/useStaffRoles";
 import type { Member, RoleWithPermissions } from "../logic";
+import type { StaffLoginLink } from "../login-link-core";
 
 /** The failure codes a write can come back with (from {@link IntentResult}). */
 type WriteErrorCode = Extract<IntentResult, { ok: false }>["code"];
@@ -41,6 +42,98 @@ const SKELETON = "rounded-md bg-hairline motion-safe:animate-pulse";
 /** A member's display name, falling back to the email's local part when unset. */
 function memberName(m: Member): string {
   return m.displayName ?? m.email.split("@")[0] ?? "";
+}
+
+/** Cache key for the userIds that may still get a first-login link. */
+const PENDING_LOGINS_KEY = ["staff", "pendingLogins"] as const;
+
+/** userIds in the active org who never signed in (empty for a non-manager — the
+ * server gates it on members.manage). Drives the "send login link again" button. */
+function usePendingLogins(): ReadonlySet<string> {
+  const query = useQuery({
+    queryKey: PENDING_LOGINS_KEY,
+    queryFn: async (): Promise<string[]> => {
+      const res = await runIntentAction("staff.list_pending_logins", {});
+      if (!res.ok) throw new Error(res.code);
+      return (res.data as { userIds: string[] }).userIds;
+    },
+  });
+  return useMemo(() => new Set(query.data ?? []), [query.data]);
+}
+
+/** The panel shown after a first-login link is created: WhatsApp + copy. */
+function LoginLinkPanel({
+  name,
+  result,
+  onClose,
+}: {
+  name: string;
+  result: StaffLoginLink;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+
+  const message = t("staff.loginLinkMessage")
+    .replace("{name}", name)
+    .replace("{org}", result.orgName)
+    .replace("{link}", result.link);
+  // wa.me with no number opens WhatsApp's contact picker with the text ready.
+  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(result.link);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
+      <p className="type-heading text-ink">{t("staff.loginLinkTitle").replace("{name}", name)}</p>
+      <p className="type-label text-muted">
+        {t("staff.loginLinkHint").replace("{minutes}", String(result.expiresInMinutes))}
+      </p>
+      <p className="break-all type-caption text-muted" dir="ltr">
+        {result.link}
+      </p>
+      <div className="flex flex-wrap gap-xs">
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-md bg-accent px-sm py-xs type-label text-on-fill interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("staff.loginLinkWhatsApp")}
+        </a>
+        <button
+          type="button"
+          onClick={copyLink}
+          className="rounded-md bg-accent/15 px-sm py-xs type-label text-accent interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("staff.loginLinkCopy")}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-md px-sm py-xs type-label text-muted interactive"
+        >
+          {t("staff.loginLinkClose")}
+        </button>
+      </div>
+      {copy === "copied" ? (
+        <p role="status" className="type-label text-success">
+          {t("staff.loginLinkCopied")}
+        </p>
+      ) : copy === "failed" ? (
+        <p role="alert" className="type-label text-danger">
+          {t("staff.loginLinkCopyFailed")}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** Category group order for a role's permission keys — the ToolCategory order, then
@@ -159,7 +252,10 @@ function RolesSection() {
   }, []);
 
   const countsLine = (role: RoleWithPermissions): string => {
-    const holders = t("staff.roleHolders").replace("{count}", String(holdersByRole.get(role.id) ?? 0));
+    const holders = t("staff.roleHolders").replace(
+      "{count}",
+      String(holdersByRole.get(role.id) ?? 0),
+    );
     const perms = role.isAdmin
       ? t("staff.allPermissions")
       : t("staff.rolePermissions").replace("{count}", String(role.permissionKeys.length));
@@ -208,7 +304,9 @@ function RolesSection() {
                       height={18}
                       aria-hidden
                       className="text-muted motion-safe:transition-transform"
-                      style={{ transform: isOpen ? "rotate(180deg)" : undefined }}
+                      style={{
+                        transform: isOpen ? "rotate(180deg)" : undefined,
+                      }}
                     />
                   )}
                 </span>
@@ -309,6 +407,69 @@ export function FullScreen(_props: ToolViewProps) {
   const [addError, setAddError] = useState<WriteErrorCode | null>(null);
   const [addedOk, setAddedOk] = useState(false);
 
+  // --- First-login link -----------------------------------------------------
+  // One panel at a time, anchored either under the add form ("new") or under a
+  // member row (its membershipId).
+  const pendingLogins = usePendingLogins();
+  const [linkAnchor, setLinkAnchor] = useState<string | null>(null);
+  const [linkName, setLinkName] = useState("");
+  const [linkResult, setLinkResult] = useState<StaffLoginLink | null>(null);
+  const [linkError, setLinkError] = useState<WriteErrorCode | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+
+  const issueLoginLink = useCallback(async (userId: string, anchor: string, name: string) => {
+    setLinkAnchor(anchor);
+    setLinkName(name);
+    setLinkResult(null);
+    setLinkError(null);
+    setLinkBusy(true);
+    try {
+      const res = await runIntentAction("staff.issue_login_link", { userId });
+      if (!mounted.current) return;
+      if (res.ok) setLinkResult(res.data as StaffLoginLink);
+      else setLinkError(res.code);
+    } finally {
+      if (mounted.current) setLinkBusy(false);
+    }
+  }, []);
+
+  const closeLinkPanel = useCallback(() => {
+    setLinkAnchor(null);
+    setLinkResult(null);
+    setLinkError(null);
+  }, []);
+
+  /** The panel (or its busy/error line) for one anchor; null for any other. */
+  const renderLinkPanel = (anchor: string) => {
+    if (linkAnchor !== anchor) return null;
+    if (linkBusy) {
+      return (
+        <p role="status" className="type-label text-muted">
+          {t("staff.loginLinkCreating")}
+        </p>
+      );
+    }
+    if (linkResult) {
+      return <LoginLinkPanel name={linkName} result={linkResult} onClose={closeLinkPanel} />;
+    }
+    if (linkError) {
+      return (
+        <p
+          role="alert"
+          className="flex items-start gap-xs rounded-md bg-danger/10 px-sm py-xs type-label text-danger"
+        >
+          <InfoIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
+          <span>
+            {linkError === "loginLinkNotEligible"
+              ? t("staff.loginLinkNotEligible")
+              : t("staff.loginLinkFailed")}
+          </span>
+        </p>
+      );
+    }
+    return null;
+  };
+
   const fieldClass =
     "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
 
@@ -338,7 +499,10 @@ export function FullScreen(_props: ToolViewProps) {
       patchMember(membershipId, (m) => ({ ...m, isAdmin: nextIsAdmin }));
 
       try {
-        const res = await runIntentAction("staff.set_member_role", { membershipId, targetRole });
+        const res = await runIntentAction("staff.set_member_role", {
+          membershipId,
+          targetRole,
+        });
         if (res.ok) {
           // 2. Reconcile to the server's AUTHORITATIVE isAdmin.
           const { membershipId: rid, isAdmin } = res.data as {
@@ -375,19 +539,32 @@ export function FullScreen(_props: ToolViewProps) {
         displayName: newDisplayName,
       });
       if (res.ok) {
+        // The name for the WhatsApp message — same fallback as the server's.
+        const email = newEmail.trim();
+        const name = newDisplayName.trim() || (email.split("@")[0] ?? "");
+        const { userId } = res.data as { userId: string };
         // Clear + close, then refresh the SHARED cache so the new member loads.
         setNewEmail("");
         setNewDisplayName("");
         setFormOpen(false);
-        await queryClient.invalidateQueries({ queryKey: STAFF_MEMBERS_KEY });
-        if (mounted.current) setAddedOk(true);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: STAFF_MEMBERS_KEY }),
+          queryClient.invalidateQueries({ queryKey: PENDING_LOGINS_KEY }),
+        ]);
+        if (mounted.current) {
+          setAddedOk(true);
+          // Straight to the login link. For an EXISTING account that was only
+          // linked, the server refuses ("loginLinkNotEligible") and the panel says
+          // they sign in with their own details.
+          void issueLoginLink(userId, "new", name);
+        }
       } else if (mounted.current) {
         setAddError(res.code);
       }
     } finally {
       if (mounted.current) setSubmitting(false);
     }
-  }, [submitting, newEmail, newDisplayName, queryClient]);
+  }, [submitting, newEmail, newDisplayName, queryClient, issueLoginLink]);
 
   return (
     <>
@@ -475,6 +652,8 @@ export function FullScreen(_props: ToolViewProps) {
             {t("staff.addMemberSuccess")}
           </p>
         ) : null}
+
+        {renderLinkPanel("new")}
       </div>
 
       {writeError ? (
@@ -515,47 +694,68 @@ export function FullScreen(_props: ToolViewProps) {
             // This row has a role write in flight — disable its toggle so a second
             // tap can't double-apply. Other rows are unaffected.
             const rowPending = pending.has(m.membershipId);
+            // Never signed in (and the account was created by the join) — the
+            // server decides; we only show the button for those it listed.
+            const neverSignedIn = pendingLogins.has(m.userId);
             return (
-              <li key={m.membershipId} className="flex items-center justify-between gap-sm py-sm">
-                <div className="flex min-w-0 flex-col gap-2xs">
-                  <span className="truncate type-heading text-ink">{memberName(m)}</span>
-                  <span className="truncate type-label text-muted" dir="ltr">
-                    {m.email}
-                  </span>
-                  {/* Role chips from membership_roles. A member holding no role row
+              <li key={m.membershipId} className="flex flex-col gap-xs py-sm">
+                <div className="flex items-center justify-between gap-sm">
+                  <div className="flex min-w-0 flex-col gap-2xs">
+                    <span className="truncate type-heading text-ink">{memberName(m)}</span>
+                    <span className="truncate type-label text-muted" dir="ltr">
+                      {m.email}
+                    </span>
+                    {/* Role chips from membership_roles. A member holding no role row
                       keeps the default Member label. The toggle pill (right) is
                       unchanged — it remains the admin's Member↔Admin control. */}
-                  <div className="flex flex-wrap gap-2xs pt-2xs">
-                    {(rolesByMembership.get(m.membershipId) ?? []).length > 0 ? (
-                      (rolesByMembership.get(m.membershipId) ?? []).map((r) => (
-                        <span
-                          key={r.id}
-                          className="rounded-pill bg-hairline px-xs py-2xs type-caption text-muted"
-                        >
-                          {r.name}
+                    <div className="flex flex-wrap gap-2xs pt-2xs">
+                      {(rolesByMembership.get(m.membershipId) ?? []).length > 0 ? (
+                        (rolesByMembership.get(m.membershipId) ?? []).map((r) => (
+                          <span
+                            key={r.id}
+                            className="rounded-pill bg-hairline px-xs py-2xs type-caption text-muted"
+                          >
+                            {r.name}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="rounded-pill bg-hairline px-xs py-2xs type-caption text-muted">
+                          {t("staff.roleMember")}
                         </span>
-                      ))
-                    ) : (
-                      <span className="rounded-pill bg-hairline px-xs py-2xs type-caption text-muted">
-                        {t("staff.roleMember")}
-                      </span>
-                    )}
+                      )}
+                      {neverSignedIn ? (
+                        <span className="rounded-pill bg-hairline px-xs py-2xs type-caption text-muted">
+                          {t("staff.loginLinkPending")}
+                        </span>
+                      ) : null}
+                    </div>
+                    {neverSignedIn ? (
+                      <button
+                        type="button"
+                        onClick={() => issueLoginLink(m.userId, m.membershipId, memberName(m))}
+                        disabled={linkBusy}
+                        className="self-start pt-2xs type-label text-accent underline-offset-4 hover:underline interactive"
+                      >
+                        {t("staff.loginLinkResend")}
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-                {/* The role pill IS the toggle — a single tap flips Member↔Admin (no
+                  {/* The role pill IS the toggle — a single tap flips Member↔Admin (no
                     confirm; it's reversible). aria-label names the ACTION; the label
                     shows the current role. Reuses the profile role-pill style. */}
-                <button
-                  type="button"
-                  onClick={() => setRole(m.membershipId, m.isAdmin ? "member" : "admin")}
-                  disabled={rowPending}
-                  aria-label={m.isAdmin ? t("staff.makeMember") : t("staff.makeAdmin")}
-                  className={`shrink-0 rounded-pill px-sm py-2xs type-caption interactive motion-safe:active:scale-[0.97] ${
-                    m.isAdmin ? "bg-accent/15 text-accent" : "bg-hairline text-muted"
-                  }`}
-                >
-                  {m.isAdmin ? t("staff.roleAdmin") : t("staff.roleMember")}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setRole(m.membershipId, m.isAdmin ? "member" : "admin")}
+                    disabled={rowPending}
+                    aria-label={m.isAdmin ? t("staff.makeMember") : t("staff.makeAdmin")}
+                    className={`shrink-0 rounded-pill px-sm py-2xs type-caption interactive motion-safe:active:scale-[0.97] ${
+                      m.isAdmin ? "bg-accent/15 text-accent" : "bg-hairline text-muted"
+                    }`}
+                  >
+                    {m.isAdmin ? t("staff.roleAdmin") : t("staff.roleMember")}
+                  </button>
+                </div>
+                {renderLinkPanel(m.membershipId)}
               </li>
             );
           })}

@@ -136,7 +136,25 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **PR 1 (forgot password + My account): in review.** No migration.
+- **PR 2 (staff login link over WhatsApp): in review.** No migration.
+  - Staff tool: after "add member", a panel with "Send on WhatsApp" (`wa.me`
+    with a ready Hebrew/English message) and "Copy link"; in the list, an
+    employee who never signed in gets a "not signed in yet" chip and a "send
+    login link again" button. Intents `staff.issue_login_link` and
+    `staff.list_pending_logins` (`tools/staff/login-link-core.ts`).
+  - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
+    in the ACTIVE org; the employee is a member there, has NEVER signed in, has
+    no other membership, the account was created by the join (not an
+    existing account that was linked), and they are not an admin. Otherwise: "they sign in with their own
+    details".
+  - The link is `/join?token_hash=…` (a recovery OTP; no email is sent). `/join`
+    only shows a Continue button — the token is redeemed on the tap, so a chat
+    app's link preview can't use it up. Then `/set-password?required=1` (no
+    skip) → Home. Valid once, for the project's OTP expiry (Supabase default
+    1 hour); "send again" makes a new one.
+  - Open: the candidates invite link goes straight to `/confirm` (GET) and has
+    the same link-preview risk; move it to `/join`-style later.
+- **PR 1 (forgot password + My account): done** (#20). No migration.
   - `/forgot-password` (public, `(auth)` layout), linked under the login
     password field. Calls `resetPasswordForEmail` with
     `redirectTo = <this deployment>/confirm`, and ALWAYS answers "if the email is

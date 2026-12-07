@@ -30,5 +30,18 @@
   "roleAdminBadge": "תפקיד ניהול — כל ההרשאות",
   "permGroupPlatform": "מערכת",
   "rolePermsExpand": "הצג הרשאות",
-  "rolePermsCollapse": "הסתר הרשאות"
+  "rolePermsCollapse": "הסתר הרשאות",
+  "loginLinkTitle": "קישור כניסה עבור {name}",
+  "loginLinkHint": "שלח לעובד את הקישור. הוא ייכנס ויבחר סיסמה. הקישור עובד פעם אחת, למשך {minutes} דקות. אפשר תמיד לשלוח קישור חדש.",
+  "loginLinkWhatsApp": "שלח בוואטסאפ",
+  "loginLinkCopy": "העתק קישור",
+  "loginLinkCopied": "הקישור הועתק",
+  "loginLinkCopyFailed": "ההעתקה נכשלה. לחץ על הקישור ארוכות כדי להעתיק.",
+  "loginLinkMessage": "היי {name}, צירפתי אותך ל-{org} ב-Cortex. לחץ על הקישור כדי להיכנס ולבחור סיסמה: {link}",
+  "loginLinkResend": "שלח קישור כניסה שוב",
+  "loginLinkCreating": "יוצר קישור…",
+  "loginLinkClose": "סגור",
+  "loginLinkNotEligible": "אי אפשר לשלוח קישור כניסה לעובד הזה (כבר יש לו חשבון, הוא כבר נכנס, או שהוא מנהל). הוא ייכנס עם הפרטים שלו.",
+  "loginLinkFailed": "יצירת הקישור נכשלה, נסה שוב",
+  "loginLinkPending": "עוד לא נכנס"
 }

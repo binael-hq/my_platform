@@ -35,6 +35,8 @@
 import type { SupabaseClient } from "@platform/db";
 import { getOrganizationMembers, addMemberToOrg } from "@platform/auth";
 import type { Ctx } from "@platform/cortex-core";
+import type { StaffLoginLink } from "./login-link-core";
+import type { StaffLoginLinkOps } from "./login-link-logic";
 
 /**
  * The temp password for a newly-added member — same policy as the web add-member
@@ -108,6 +110,9 @@ export interface SetMemberRoleInput {
   targetRole: "admin" | "member";
 }
 
+/** list_pending_logins takes no input — the org comes from ctx, not the caller. */
+export interface ListPendingLoginsInput {}
+
 /** Add a NEW user to the caller's active org as a plain member. Org is ctx, not input. */
 export interface AddMemberInput {
   email: string;
@@ -122,14 +127,21 @@ export interface StaffLogic {
     ctx: Ctx,
   ): Promise<{ membershipId: string; isAdmin: boolean }>;
   addMember(input: AddMemberInput, ctx: Ctx): Promise<{ userId: string }>;
+  /** First-login link for a never-signed-in employee (server-only, injected). */
+  issueLoginLink(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
+  /** userIds in the active org that may still get a first-login link. */
+  listPendingLogins(input: ListPendingLoginsInput, ctx: Ctx): Promise<{ userIds: string[] }>;
 }
 
 export function createStaffLogic({
   getRls,
   service,
+  loginLinks,
 }: {
   getRls: () => Promise<SupabaseClient>;
   service: SupabaseClient;
+  /** Server-only (service client + request headers); a throwing stub on the client. */
+  loginLinks: StaffLoginLinkOps;
 }): StaffLogic {
   return {
     async listMembers(_input, ctx) {
@@ -263,6 +275,16 @@ export function createStaffLogic({
       });
       if (result.error) throw new Error(result.error);
       return { userId: result.userId! };
+    },
+
+    async issueLoginLink(input, ctx) {
+      // All the security gates live in login-link-core.ts (members.manage in
+      // ctx.orgId, target in that org, never signed in, account created by the join).
+      return loginLinks.issue(input, ctx);
+    },
+
+    async listPendingLogins(_input, ctx) {
+      return { userIds: await loginLinks.listPending(ctx) };
     },
   };
 }

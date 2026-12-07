@@ -1204,3 +1204,18 @@ it; and a shared list must not impose one person's categories on another.
 Storing token names keeps theming in the design system and lets the palette grow
 without a migration. The screens treat the types as optional: until the
 migration is applied they show the lists without types instead of failing.
+
+## 42. Staff First-Login Links Only for Accounts the Manager Created
+
+**Decision:** A manager (`members.manage` in the active org) can get a one-time
+login link for an employee only when the employee is a member of that org, has
+never signed in (`auth.users.last_sign_in_at` is null), belongs to no other org,
+the account was created by the add itself (membership created within minutes
+of the auth user), and the employee holds no admin role. The link is a recovery OTP wrapped in our `/join` page, which
+redeems it only on a button tap (POST), then forces `/set-password`.
+
+**Reasoning:** A login link is a password reset, so handing one out for an
+account someone already uses, or one that existed before the add, would let a
+manager take it over; and since `members.manage` is not admin, a link to a new
+admin would be an escalation. The tap-to-continue page stops chat-app link previews from
+using up the single-use token.

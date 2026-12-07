@@ -21,7 +21,7 @@ const initialState: SetPasswordState = { error: null };
  * re-checks both regardless (never trust the client); its `state.error` covers
  * the cases the client cannot see (no session, a GoTrue failure, no env).
  */
-export function SetPasswordForm({ next }: { next: string }) {
+export function SetPasswordForm({ next, required = false }: { next: string; required?: boolean }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(setPasswordAction, initialState);
 
@@ -105,16 +105,18 @@ export function SetPasswordForm({ next }: { next: string }) {
         </button>
       </form>
 
-      {/* QUIET SKIP — the session is already live (confirm's verifyOtp wrote it),
+      {/* QUIET SKIP (hidden when `required` — the staff first-login link) — the session is already live (confirm's verifyOtp wrote it),
           so going straight to `next` keeps the existing (temporary) password and
           drops the candidate onto the tool they were invited to. A plain, muted
           secondary action, never competing with the primary submit. */}
-      <Link
-        href={next}
-        className="text-center type-label text-muted underline-offset-4 hover:text-ink hover:underline"
-      >
-        {t("setPassword.skipToAccount")}
-      </Link>
+      {required ? null : (
+        <Link
+          href={next}
+          className="text-center type-label text-muted underline-offset-4 hover:text-ink hover:underline"
+        >
+          {t("setPassword.skipToAccount")}
+        </Link>
+      )}
     </div>
   );
 }
