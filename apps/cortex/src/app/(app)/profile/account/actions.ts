@@ -4,6 +4,7 @@ import { getCurrentUser, signIn } from "@platform/auth";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
+import { isPasswordStrong } from "@/lib/password-rules";
 import type { MessageKey } from "@/i18n";
 
 export interface ChangePasswordState {
@@ -12,8 +13,6 @@ export interface ChangePasswordState {
   /** True after a successful change — the form shows the success line and clears. */
   done: boolean;
 }
-
-const MIN_PASSWORD = 6;
 
 /**
  * Change the signed-in user's password — only after proving the CURRENT one.
@@ -25,7 +24,8 @@ const MIN_PASSWORD = 6;
  * which satisfies GoTrue's "recently signed in" rule if "secure password
  * change" is ever switched on.
  *
- * Validation mirrors the form (≥6, the two new entries match, new ≠ current):
+ * Validation mirrors the form (the shared password rule, the two new entries
+ * match, new ≠ current):
  * the client gates the button for UX; the server never trusts that gate.
  */
 export async function changePasswordAction(
@@ -36,7 +36,7 @@ export async function changePasswordAction(
   const newPassword = String(formData.get("newPassword") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
 
-  if (newPassword.length < MIN_PASSWORD) return { error: "account.tooShort", done: false };
+  if (!isPasswordStrong(newPassword)) return { error: "password.weak", done: false };
   if (newPassword !== confirmPassword) return { error: "account.mismatch", done: false };
   if (currentPassword.length === 0) return { error: "account.wrongCurrent", done: false };
   if (newPassword === currentPassword) return { error: "account.samePassword", done: false };
@@ -68,7 +68,11 @@ export async function changePasswordAction(
   if (!result.ok) {
     if (result.stage === "password") {
       if (result.code === "same_password") return { error: "account.samePassword", done: false };
-      if (result.code === "weak_password") return { error: "account.tooShort", done: false };
+      // GoTrue refused this password (nothing saved) — the same mapping and the
+      // same message as /set-password, so both screens answer alike.
+      if (result.code === "weak_password" || result.code === "validation_failed") {
+        return { error: "password.weak", done: false };
+      }
     }
     console.error("changePasswordAction (update) failed", result.stage);
     return { error: "account.failed", done: false };

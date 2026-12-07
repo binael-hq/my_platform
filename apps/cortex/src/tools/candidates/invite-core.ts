@@ -6,7 +6,9 @@
  * places: the server intent seam (via candidates/invite-logic.ts) AND the
  * verification harness (packages/db/scripts/verify-invite-candidate.ts), which
  * imports it directly and drives it against the real local stack. The only runtime
- * dependency is `@platform/auth` (itself framework-free) and node's crypto.
+ * dependencies are `@platform/auth` (itself framework-free), node's crypto and
+ * the pure lib/password-rules.ts (imported by RELATIVE path so the harness,
+ * which has no `@/` alias, still resolves it).
  *
  * THE ORDER IS THE DESIGN — each step, and why it is where it is:
  *   (a) read the candidate through the RLS client: the candidates permission gate
@@ -38,6 +40,7 @@
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@platform/db";
 import { createChildOrgWithMember } from "@platform/auth";
+import { satisfyPasswordPolicy } from "../../lib/password-rules";
 import { QUESTION_BANK } from "./questions";
 
 /** The two clients, NOT interchangeable (same split as createChildOrgWithMember). */
@@ -125,7 +128,8 @@ export async function inviteCandidateCore(
   // (c) Provision the isolated child org + candidate user. Password is a random
   //     24-byte base64url secret (node crypto, NOT randomUUID) — never disclosed;
   //     the candidate sets their own via the recovery link.
-  const password = randomBytes(24).toString("base64url");
+  //     satisfyPasswordPolicy guarantees the classes the password policy requires.
+  const password = satisfyPasswordPolicy(randomBytes(24).toString("base64url"));
   const provisioned = await createChildOrgWithMember(rlsDb, serviceDb, {
     organizationName: row.name,
     parentOrganizationId: activeOrgId,

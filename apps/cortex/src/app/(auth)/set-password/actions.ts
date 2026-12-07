@@ -6,9 +6,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
 import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
 import type { MessageKey } from "@/i18n";
+import { isPasswordStrong } from "@/lib/password-rules";
 
 export interface SetPasswordState {
-  /** A `setPassword.*` i18n key, or null. NEVER a raw server message — same rule
+  /** A `setPassword.*` / `password.*` i18n key, or null. NEVER a raw server message — same rule
    * as login/signup: the raw GoTrue text is untranslated and developer-facing. */
   error: MessageKey | null;
 }
@@ -21,7 +22,7 @@ export interface SetPasswordState {
  * authenticated user. If there is somehow no user — the link never ran, or the
  * session lapsed — we redirect to /login rather than attempting the write.
  *
- * Server-side validation MIRRORS the form's (≥6 chars, the two fields match): the
+ * Server-side validation MIRRORS the form's (the shared password rule, the two fields match): the
  * client gates the submit for UX, and the server never trusts that gate. On a
  * GoTrue failure we return the generic key; the raw error never reaches the client.
  */
@@ -36,7 +37,7 @@ export async function setPasswordAction(
   const next = safeRelativePath(String(formData.get("next") ?? ""), "/");
 
   // Defence in depth — the form validates these too, but never trust the client.
-  if (password.length < 6) return { error: "setPassword.tooShort" };
+  if (!isPasswordStrong(password)) return { error: "password.weak" };
   if (password !== confirmPassword) return { error: "setPassword.mismatch" };
 
   const supabase = await createSupabaseServerClient();
@@ -62,7 +63,7 @@ export async function setPasswordAction(
       result.stage === "password" &&
       (result.code === "weak_password" || result.code === "validation_failed")
     ) {
-      return { error: "setPassword.rejected" };
+      return { error: "password.weak" };
     }
     return { error: "setPassword.failed" };
   }

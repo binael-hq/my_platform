@@ -6,15 +6,18 @@
  * uses the exact field / error / submit recipe of /set-password and the edit
  * profile screen (closed `.type-*` set, `.interactive`, tokens only).
  *
- * Live client checks (≥6, new entries match, new ≠ current) gate the submit;
+ * Live client checks (the shared password rule — lib/password-rules.ts, shown as
+ * a live checklist —, new entries match, new ≠ current) gate the submit;
  * the server re-checks all of them and verifies the current password before
  * updating. On success the three fields clear and a quiet status line appears.
  */
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { Screen } from "@/components/profile/Screen";
 import { ListSection, ListAction } from "@/components/profile/SettingsList";
 import { CheckIcon, InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { PasswordRules } from "@/components/PasswordRules";
+import { isPasswordStrong } from "@/lib/password-rules";
 import { useI18n } from "@/i18n";
 import { signOutAction } from "../actions";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
@@ -27,6 +30,7 @@ export function AccountView({ email }: { email: string }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const rulesId = useId();
 
   // Wrap the server action so a success clears the fields in the same update —
   // no effect needed, and a failure keeps what the user typed.
@@ -44,22 +48,15 @@ export function AccountView({ email }: { email: string }) {
   );
 
   // Shown only once the user has typed, so untouched fields are never pre-flagged.
-  const tooShort = newPassword.length > 0 && newPassword.length < 6;
   const mismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
   const same = newPassword.length > 0 && newPassword === currentPassword;
   const invalid =
     currentPassword.length === 0 ||
-    newPassword.length < 6 ||
+    !isPasswordStrong(newPassword) ||
     newPassword !== confirmPassword ||
     newPassword === currentPassword;
 
-  const clientError = tooShort
-    ? t("account.tooShort")
-    : mismatch
-      ? t("account.mismatch")
-      : same
-        ? t("account.samePassword")
-        : null;
+  const clientError = mismatch ? t("account.mismatch") : same ? t("account.samePassword") : null;
   const errorText = clientError ?? (state.error ? t(state.error) : null);
   // The success line belongs to the last submit; hide it once the user types again.
   const showSuccess = state.done && !currentPassword && !newPassword && !confirmPassword;
@@ -101,20 +98,20 @@ export function AccountView({ email }: { email: string }) {
             <PasswordInput
               name="newPassword"
               required
-              minLength={6}
               autoComplete="new-password"
+              aria-describedby={rulesId}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className={`${fieldClass} text-start`}
             />
           </label>
+          <PasswordRules id={rulesId} password={newPassword} />
 
           <label className="flex flex-col gap-2xs">
             <span className="type-label text-muted">{t("account.confirmPassword")}</span>
             <PasswordInput
               name="confirmPassword"
               required
-              minLength={6}
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}

@@ -37,15 +37,20 @@ export function PasswordInput({ className = "", ...inputProps }: PasswordInputPr
         dir="ltr"
         className={`${className} pe-11`}
       />
-      <button
-        type="button"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? t("common.hidePassword") : t("common.showPassword")}
-        aria-pressed={visible}
-        className="absolute inset-y-0 end-0 flex w-11 items-center justify-center rounded-md text-muted interactive touch-manipulation"
-      >
-        {visible ? <EyeOffIcon width={20} height={20} /> : <EyeIcon width={20} height={20} />}
-      </button>
+      {/* The POSITIONING lives on this wrapper, not on the button: `.interactive`
+          (globals.css, unlayered) sets `position: relative`, which beats the
+          `absolute` utility — that is what used to drop the eye BELOW the field. */}
+      <span className="absolute inset-y-0 end-0 flex w-11">
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? t("common.hidePassword") : t("common.showPassword")}
+          aria-pressed={visible}
+          className="flex w-full items-center justify-center rounded-md text-muted interactive touch-manipulation"
+        >
+          {visible ? <EyeOffIcon width={20} height={20} /> : <EyeIcon width={20} height={20} />}
+        </button>
+      </span>
     </div>
   );
 }

@@ -136,7 +136,25 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **PR 2 (staff login link over WhatsApp): in review.** No migration.
+- **PR 3 (password rules): in review.** No migration, no `packages/` change.
+  - One rule, `lib/password-rules.ts`: ≥8 chars, an uppercase and a lowercase
+    English letter, a digit (symbols optional) — the Supabase project policy.
+    Checked live in the form and again in the server action for signup,
+    `/set-password` (incl. the forced staff mode) and My account.
+  - `components/PasswordRules.tsx`: the live checklist (green ✓ per met rule).
+    Save is enabled only when every rule is met and the two fields match
+    (signup has a single field).
+  - One message for a weak password everywhere: `password.weak` (also for
+    GoTrue's `weak_password`). The old per-screen 6-character keys are gone.
+  - `PasswordInput`: the eye is inside the field again — `.interactive` sets
+    `position: relative` (unlayered CSS beats the `absolute` utility), so the
+    positioning moved to a wrapper span.
+  - Random temp passwords (staff add, candidate invite) get `Aa1` appended
+    (`satisfyPasswordPolicy`) so the policy never refuses them; the staff dev
+    temp password is now `Temp1234`.
+  - Note: the `@platform/auth` seams still check only ≥6 (unchanged, in
+    `packages/`); the app checks the stricter rule before calling them.
+- **PR 2 (staff login link over WhatsApp): done** (#21). No migration.
   - Staff tool: after "add member", a panel with "Send on WhatsApp" (`wa.me`
     with a ready Hebrew/English message) and "Copy link"; in the list, an
     employee with no password yet gets a "no password yet" chip and a "send
