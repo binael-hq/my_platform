@@ -101,12 +101,13 @@ export async function inviteCandidateCore(
   //     "notFound" to the caller — we never distinguish, on purpose.
   const readRes = await rlsDb
     .from("candidates")
-    .select("id, name, email, stage, candidate_user_id")
+    .select("id, org_id, name, email, stage, candidate_user_id")
     .eq("id", candidateId)
     .maybeSingle();
   if (readRes.error) return { error: "notFound" };
   const row = readRes.data as {
     id: string;
+    org_id: string;
     name: string;
     email: string | null;
     stage: string;
@@ -154,7 +155,10 @@ export async function inviteCandidateCore(
   //     chosen a password (the links flag, lib/pending-password.ts). Skip (c)–(e)
   //     entirely; nothing is created.
   if (row.candidate_user_id) {
-    const eligible = await resendEligibility(serviceDb, row.candidate_user_id, row.id);
+    const eligible = await resendEligibility(serviceDb, row.candidate_user_id, row.id, [
+      row.org_id,
+      activeOrgId,
+    ]);
     if (!eligible.ok) return { error: eligible.error };
     return issueLink(row.candidate_user_id, eligible.email);
   }
@@ -292,6 +296,11 @@ export async function inviteCandidateCore(
  *     default; the candidate can still use "forgot password").
  *   - its ONLY membership is the org the flag names (the isolated child org this
  *     invite created) — so the account was made by an invite and is not shared.
+ *   - that child org hangs DIRECTLY under the record's org or the recruiter's
+ *     active org (the invite created it under the active org). Closes a reused
+ *     record id: a deleted record's id could be re-inserted by a recruiter in
+ *     ANOTHER org (PK only blocks it while the original row exists), but their
+ *     orgs are not the child org's parent.
  * The recruiter's right to the candidate RECORD was already proven by the RLS read
  * in (a). Returns the ACCOUNT's own email to mint the link for.
  */
@@ -299,6 +308,7 @@ async function resendEligibility(
   serviceDb: SupabaseClient,
   userId: string,
   recordId: string,
+  allowedParentOrgIds: readonly string[],
 ): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
   const uRes = await serviceDb.auth.admin.getUserById(userId);
   const user = uRes.data?.user;
@@ -311,6 +321,17 @@ async function resendEligibility(
   if (mRes.error) return { ok: false, error: "linkFailed" };
   const memberships = (mRes.data ?? []) as Array<{ organization_id: string }>;
   if (memberships.length !== 1 || memberships[0]!.organization_id !== flagOrg) {
+    return { ok: false, error: "loginLinkNotEligible" };
+  }
+
+  const oRes = await serviceDb
+    .from("organizations")
+    .select("parent_id")
+    .eq("id", flagOrg)
+    .maybeSingle();
+  if (oRes.error) return { ok: false, error: "linkFailed" };
+  const parentId = (oRes.data as { parent_id: string | null } | null)?.parent_id ?? null;
+  if (parentId === null || !allowedParentOrgIds.includes(parentId)) {
     return { ok: false, error: "loginLinkNotEligible" };
   }
   return { ok: true, email: user.email };
