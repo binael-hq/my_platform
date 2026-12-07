@@ -33,8 +33,10 @@ import { NewTypeModal, TypeDot } from "./TypeViews";
 
 type Mode = "rest" | "add" | "search";
 
-const capsule =
-  "flex shrink-0 items-center gap-2xs rounded-pill border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
+/** The bar's chrome without shape or alignment (the types row sets its own). */
+const surface =
+  "flex shrink-0 gap-2xs border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
+const capsule = `${surface} items-center rounded-pill`;
 const iconButton =
   "flex h-8 w-8 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]";
 
@@ -351,7 +353,8 @@ export type TypeFilter = "all" | "none" | string;
 
 /**
  * ✕ · All · each type · No type · ＋ — the bar as the types filter row. The
- * chips scroll sideways when there are many; ＋ creates a type (NewTypeModal).
+ * chips wrap onto more lines when there are many (never cut off); ＋ creates a
+ * type (NewTypeModal).
  */
 function TypeFilterRow({
   types,
@@ -372,7 +375,11 @@ function TypeFilterRow({
     }`;
 
   return (
-    <div className={`${capsule} w-[min(100%,28rem)]`}>
+    // The chips WRAP onto more lines (a sideways scroll cut the last chip at
+    // the ＋). So the capsule is rounded-xl, not a pill: one line looks the
+    // same (40px tall), two lines still look like one floating surface.
+    // ✕ and ＋ stay on the first line (items-start).
+    <div className={`${surface} w-[min(100%,28rem)] items-start rounded-xl`}>
       <button
         type="button"
         aria-label={t("shopping.closeTypeFilter")}
@@ -381,7 +388,7 @@ function TypeFilterRow({
       >
         <CloseIcon width={14} height={14} />
       </button>
-      <div role="radiogroup" aria-label={t("shopping.filterByType")} className="flex min-w-0 flex-1 gap-2xs overflow-x-auto">
+      <div role="radiogroup" aria-label={t("shopping.filterByType")} className="flex min-w-0 flex-1 flex-wrap gap-2xs">
         <button
           type="button"
           role="radio"
