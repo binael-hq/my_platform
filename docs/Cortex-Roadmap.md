@@ -134,6 +134,25 @@ profile shows** (ARCHITECTURE.md #35).
   under the card id. Not linked from the profile screen yet (a small separate
   step after 1b). Migration `20261023000001` NOT applied yet.
 
+### Users
+
+- **PR 1 (forgot password + My account): in review.** No migration.
+  - `/forgot-password` (public, `(auth)` layout), linked under the login
+    password field. Calls `resetPasswordForEmail` with
+    `redirectTo = <this deployment>/confirm`, and ALWAYS answers "if the email is
+    registered, we sent a link" (no account enumeration).
+  - `/profile/account` (row "My account" in the profile's Account section):
+    change password — the current password is verified with a real sign-in for
+    the session's own email before `updateUser` — and sign out.
+  - **Dashboard setup needed (not in code):** the hosted project's *Reset
+    Password* email template must link to
+    `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery` (the default
+    `{{ .ConfirmationURL }}` goes through GoTrue's `/verify` and comes back
+    without a `token_hash`, which `/confirm` cannot use), and every deployment's
+    `/confirm` must be in *Redirect URLs* (production + the Vercel preview
+    pattern). Mail delivery still uses Supabase's built-in sender until SMTP
+    is wired.
+
 ### Shifts
 
 The `shifts` tool (`apps/cortex/src/tools/shifts/`). Stage 1: positions,

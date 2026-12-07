@@ -1,0 +1,167 @@
+"use client";
+
+/**
+ * "My account" — change password + sign out. The same full-bleed Screen frame
+ * and settings-list sections as the rest of the profile flow; the password form
+ * uses the exact field / error / submit recipe of /set-password and the edit
+ * profile screen (closed `.type-*` set, `.interactive`, tokens only).
+ *
+ * Live client checks (≥6, new entries match, new ≠ current) gate the submit;
+ * the server re-checks all of them and verifies the current password before
+ * updating. On success the three fields clear and a quiet status line appears.
+ */
+import { useActionState, useState } from "react";
+import { Screen } from "@/components/profile/Screen";
+import { ListSection, ListAction } from "@/components/profile/SettingsList";
+import { InfoIcon } from "@/components/icons";
+import { useI18n } from "@/i18n";
+import { signOutAction } from "../actions";
+import { changePasswordAction, type ChangePasswordState } from "./actions";
+
+const initialState: ChangePasswordState = { error: null, done: false };
+
+export function AccountView({ email }: { email: string }) {
+  const { t } = useI18n();
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  // Wrap the server action so a success clears the fields in the same update —
+  // no effect needed, and a failure keeps what the user typed.
+  const [state, formAction, pending] = useActionState(
+    async (prev: ChangePasswordState, formData: FormData) => {
+      const next = await changePasswordAction(prev, formData);
+      if (next.done) {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      }
+      return next;
+    },
+    initialState,
+  );
+
+  // Shown only once the user has typed, so untouched fields are never pre-flagged.
+  const tooShort = newPassword.length > 0 && newPassword.length < 6;
+  const mismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
+  const same = newPassword.length > 0 && newPassword === currentPassword;
+  const invalid =
+    currentPassword.length === 0 ||
+    newPassword.length < 6 ||
+    newPassword !== confirmPassword ||
+    newPassword === currentPassword;
+
+  const clientError = tooShort
+    ? t("account.tooShort")
+    : mismatch
+      ? t("account.mismatch")
+      : same
+        ? t("account.samePassword")
+        : null;
+  const errorText = clientError ?? (state.error ? t(state.error) : null);
+  // The success line belongs to the last submit; hide it once the user types again.
+  const showSuccess = state.done && !currentPassword && !newPassword && !confirmPassword;
+
+  const fieldClass =
+    "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
+
+  return (
+    <Screen center={<h1 className="truncate type-title text-ink">{t("account.title")}</h1>}>
+      {email ? (
+        <div className="flex flex-col items-center gap-2xs pt-lg">
+          <span className="type-label text-muted">{t("account.email")}</span>
+          {/* Email is LTR even under an RTL layout. */}
+          <span className="type-heading text-ink" dir="ltr">
+            {email}
+          </span>
+        </div>
+      ) : null}
+
+      <ListSection title={t("account.sectionPassword")}>
+        <form action={formAction} className="flex w-full flex-col gap-md px-2xs pt-xs">
+          {/* Lets password managers tie the new password to this account. */}
+          <input type="hidden" name="username" autoComplete="username" value={email} />
+
+          <label className="flex flex-col gap-2xs">
+            <span className="type-label text-muted">{t("account.currentPassword")}</span>
+            <input
+              name="currentPassword"
+              type="password"
+              required
+              autoComplete="current-password"
+              dir="ltr"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className={`${fieldClass} text-start`}
+            />
+          </label>
+
+          <label className="flex flex-col gap-2xs">
+            <span className="type-label text-muted">{t("account.newPassword")}</span>
+            <input
+              name="newPassword"
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              dir="ltr"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className={`${fieldClass} text-start`}
+            />
+          </label>
+
+          <label className="flex flex-col gap-2xs">
+            <span className="type-label text-muted">{t("account.confirmPassword")}</span>
+            <input
+              name="confirmPassword"
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              dir="ltr"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className={`${fieldClass} text-start`}
+            />
+          </label>
+
+          {errorText ? (
+            <p
+              role="alert"
+              className="flex items-start gap-xs rounded-md bg-danger/10 px-sm py-xs type-label text-danger"
+            >
+              <InfoIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
+              <span>{errorText}</span>
+            </p>
+          ) : null}
+
+          {showSuccess ? (
+            <p
+              role="status"
+              className="rounded-md bg-card px-sm py-xs text-center type-caption text-muted"
+            >
+              {t("account.success")}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={pending || invalid}
+            className="min-h-11 w-full rounded-md bg-accent px-md py-xs type-heading text-on-fill interactive touch-manipulation motion-safe:active:scale-[0.97]"
+          >
+            {pending ? t("account.saving") : t("account.submit")}
+          </button>
+        </form>
+      </ListSection>
+
+      {/* Sign-out — the same lone destructive row as on the profile screen. */}
+      <ListSection title={t("account.sectionSession")}>
+        <form action={signOutAction}>
+          <ListAction label={t("session.signOut")} destructive />
+        </form>
+      </ListSection>
+    </Screen>
+  );
+}

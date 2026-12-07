@@ -34,6 +34,7 @@ import {
   SparkIcon,
   GearIcon,
   PencilIcon,
+  LockIcon,
 } from "@/components/icons";
 import { useI18n, type MessageKey } from "@/i18n";
 
@@ -180,10 +181,12 @@ export function ProfileView({
         </ListSection>
       ))}
 
-      {/* Sign-out — its own section, a lone destructive action. The form posts to
-          the server action, which clears the session cookies and redirects to
-          /login. */}
+      {/* Account — "My account" (change password, sign out) leads the section,
+          followed by the quick sign-out row: a lone destructive action whose form
+          posts to the server action, which clears the session cookies and
+          redirects to /login. */}
       <ListSection title={t("profile.sectionSession")}>
+        <ListRow href="/profile/account" icon={<LockIcon />} label={t("profile.myAccount")} />
         <form action={signOutAction}>
           <ListAction label={t("session.signOut")} destructive />
         </form>

@@ -56,6 +56,38 @@ const he = {
     // Surfaced above the form (small, non-intrusive) when /confirm bounces back
     // with ?error=expired — the recovery/OTP link was expired or already used.
     linkExpired: "הקישור פג תוקף או כבר נוצל. בקש קישור חדש ונסה שוב.",
+    forgotLink: "שכחתי סיסמה?",
+  },
+  // Forgot-password screen. `sent` is shown after EVERY submit — whether or not
+  // the address is registered — so the screen never reveals who has an account.
+  forgotPassword: {
+    title: "איפוס סיסמה",
+    subtitle: "הזן את המייל שלך ונשלח אליו קישור לבחירת סיסמה חדשה",
+    submit: "שלח לי קישור",
+    sending: "שולח…",
+    sent: "אם המייל רשום אצלנו, שלחנו אליו קישור",
+    backToLogin: "חזרה לכניסה",
+    notConfigured: "המערכת אינה מחוברת לשרת",
+  },
+  // "My account" (inside the profile): change password + sign out. Same
+  // never-render-raw rule: every error is one of these keys.
+  account: {
+    title: "החשבון שלי",
+    email: "אימייל",
+    sectionPassword: "שינוי סיסמה",
+    currentPassword: "סיסמה נוכחית",
+    newPassword: "סיסמה חדשה",
+    confirmPassword: "אימות סיסמה חדשה",
+    submit: "עדכון סיסמה",
+    saving: "מעדכן…",
+    success: "הסיסמה עודכנה",
+    tooShort: "הסיסמה החדשה חייבת להכיל לפחות 6 תווים",
+    mismatch: "הסיסמאות החדשות אינן תואמות",
+    wrongCurrent: "הסיסמה הנוכחית שגויה",
+    samePassword: "הסיסמה החדשה זהה לנוכחית",
+    notConfigured: "המערכת אינה מחוברת לשרת",
+    failed: "עדכון הסיסמה נכשל, נסה שוב",
+    sectionSession: "התחברות",
   },
   // Set-password screen (the recovery link's destination, via /confirm). Same
   // never-render-raw rule as login: every error is one of these keys.
@@ -265,6 +297,7 @@ const he = {
     documents: "מסמכים",
     recentActivity: "פעילות אחרונה",
     aiActivity: "מה ה-AI עשה",
+    myAccount: "החשבון שלי",
     // Create a new organization (next to the org switcher). Error keys map 1:1 from
     // createOrganizationForCurrentUser in @platform/auth; same never-render-raw rule.
     createOrgTitle: "צור ארגון חדש",
@@ -387,6 +420,34 @@ const en: Messages = {
     notConfigured: "The app is not connected to a server",
     failed: "Sign-in failed, please try again",
     linkExpired: "That link has expired or was already used. Request a new one and try again.",
+    forgotLink: "Forgot password?",
+  },
+  forgotPassword: {
+    title: "Reset password",
+    subtitle: "Enter your email and we'll send you a link to choose a new password",
+    submit: "Send me a link",
+    sending: "Sending…",
+    sent: "If that email is registered with us, we've sent it a link",
+    backToLogin: "Back to sign in",
+    notConfigured: "The app is not connected to a server",
+  },
+  account: {
+    title: "My account",
+    email: "Email",
+    sectionPassword: "Change password",
+    currentPassword: "Current password",
+    newPassword: "New password",
+    confirmPassword: "Confirm new password",
+    submit: "Update password",
+    saving: "Updating…",
+    success: "Password updated",
+    tooShort: "The new password must be at least 6 characters",
+    mismatch: "The new passwords don't match",
+    wrongCurrent: "The current password is incorrect",
+    samePassword: "The new password is the same as the current one",
+    notConfigured: "The app is not connected to a server",
+    failed: "Updating the password failed, please try again",
+    sectionSession: "Session",
   },
   setPassword: {
     title: "Choose a password",
@@ -585,6 +646,7 @@ const en: Messages = {
     documents: "Documents",
     recentActivity: "Recent activity",
     aiActivity: "What the AI did",
+    myAccount: "My account",
     // Create a new organization (next to the org switcher). Error keys map 1:1 from
     // createOrganizationForCurrentUser in @platform/auth; same never-render-raw rule.
     createOrgTitle: "Create a new organization",
