@@ -21,7 +21,8 @@ import { runIntentAction } from "@/cortex/actions";
 import { CheckIcon } from "@/components/icons";
 import { listItemsKey, useListItems } from "@/lib/query/useShoppingItems";
 import { SHOPPING_LISTS_KEY } from "@/lib/query/useShoppingList";
-import type { Item, List } from "../logic";
+import { ITEM_SUGGESTIONS_KEY } from "@/lib/query/useItemSuggestions";
+import { rememberItem, type Item, type ItemSuggestion, type List } from "../logic";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import { ShoppingBar } from "./ShoppingBar";
 import { DeleteListDialog, RenameListModal } from "./ListDialogs";
@@ -69,6 +70,10 @@ export function ListScreen({ list }: { list: List }) {
     }
     const { id, createdAt } = res.data as { id: string; createdAt: string };
     patchCache((prev) => [...prev, { id, ...draft, checked: false, createdAt }]);
+    // The name joins the item memory at once (no re-read of every item).
+    queryClient.setQueryData<ItemSuggestion[]>(ITEM_SUGGESTIONS_KEY, (prev) =>
+      prev ? rememberItem(prev, draft.name, createdAt) : prev,
+    );
     return true;
   }
 
@@ -207,6 +212,7 @@ export function ListScreen({ list }: { list: List }) {
           onRename={() => setRenaming(true)}
           onDelete={() => setDeleting(true)}
           onSetType={typesAvailable ? () => setSettingType(true) : undefined}
+          toBuyNames={allToBuy.map((i) => i.name)}
         />
       </div>
 

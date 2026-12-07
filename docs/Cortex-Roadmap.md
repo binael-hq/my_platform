@@ -306,6 +306,14 @@ not the org's name. See ARCHITECTURE.md #38.
     checked on the server too, with its own message. "My lists" shows its bar
     even with no lists yet. The 🏷 filter row wraps its chips onto more lines
     instead of scrolling sideways (the last chip was cut off at the ＋).
+  - Stage 3, item memory: typing in the add row (2+ characters) offers up to 5
+    names the user already has on ANY of their lists, bought ones included,
+    above the row (the bar itself unchanged). Names that start with the text
+    first, then a later word that does; inside each, most used then most
+    recent. A pick fills the name only (quantity varies). Not offered: the
+    exact text typed, or an item still to buy on this list. NO migration —
+    read from the existing items (`shopping.item_suggestions`, under RLS), so a
+    DELETED item is forgotten; a lasting history would need its own table.
   - Open: renaming / removing a type; hiding list orgs from the org switcher (a
     shell change); sharing a list by invite.
 

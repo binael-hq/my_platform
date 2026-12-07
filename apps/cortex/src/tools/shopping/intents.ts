@@ -110,6 +110,14 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       output: id,
       handler: (input, ctx) => logic.deleteItem(input, ctx),
     }),
+    defineIntent({
+      name: "shopping.item_suggestions",
+      description:
+        "Item memory: every item name on any of the user's lists (bought or not), most used first",
+      input: z.object({}),
+      output: z.array(z.object({ name: z.string(), count: z.number(), lastUsed: z.string() })),
+      handler: (input, ctx) => logic.itemSuggestions(input, ctx),
+    }),
 
     // --- personal list types --------------------------------------------------
     defineIntent({

@@ -10,6 +10,10 @@
  *   ＋  add     — the bar itself turns into the add row: ✕ · name · quantity · +.
  *                It stays open until ✕, so items go in one after another (Enter
  *                adds too; the fields clear and focus returns to the name).
+ *                ITEM MEMORY (stage 3): from 2 typed characters, up to 5 names
+ *                from all my lists (bought ones too) open ABOVE the row — the
+ *                bar itself is unchanged. A pick fills the name only and moves
+ *                to the quantity; ↑/↓ + Enter pick by keyboard, Escape hides.
  *   🔍 search  — the bar turns into a search field filtering the list; ✕ clears
  *                it and folds back.
  *   ✓  bought  — shows / hides the "Bought" section, with how many are in it.
@@ -23,11 +27,18 @@
  * full-screen `fixed` scrim: backdrop-blur makes the bar the containing block
  * for fixed children, so such a scrim would cover only the bar.
  */
-import { useEffect, useRef, useState, type SVGProps } from "react";
+import { useEffect, useId, useRef, useState, type SVGProps } from "react";
 import { createPortal } from "react-dom";
 import { useI18n, type MessageKey } from "@/i18n";
 import { CheckIcon, CloseIcon, MenuIcon, PlusIcon, SearchIcon } from "@/components/icons";
-import { ITEM_NAME_MAX, QUANTITY_MAX, type ListType } from "../logic";
+import { useItemSuggestions } from "@/lib/query/useItemSuggestions";
+import {
+  ITEM_NAME_MAX,
+  QUANTITY_MAX,
+  matchItemSuggestions,
+  type ItemSuggestion,
+  type ListType,
+} from "../logic";
 import { typeColorClasses } from "../typeColors";
 import { NewTypeModal, TypeDot } from "./TypeViews";
 
@@ -50,6 +61,7 @@ export function ShoppingBar({
   onRename,
   onDelete,
   onSetType,
+  toBuyNames,
 }: {
   /** Resolves true when the item was added (the fields then clear). */
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
@@ -62,6 +74,8 @@ export function ShoppingBar({
   onDelete: () => void;
   /** "List type" in the menu — omitted while types are unavailable. */
   onSetType?: () => void;
+  /** The list's items still to buy — never suggested again while adding. */
+  toBuyNames: readonly string[];
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<Mode>(search !== "" ? "search" : "rest");
@@ -84,7 +98,9 @@ export function ShoppingBar({
     };
   }, [menuOpen]);
 
-  if (mode === "add") return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} />;
+  if (mode === "add") {
+    return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} />;
+  }
 
   if (mode === "search") {
     return (
@@ -198,15 +214,28 @@ export function ShoppingBar({
 function AddRow({
   onAdd,
   onClose,
+  toBuyNames,
 }: {
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
   onClose: () => void;
+  toBuyNames: readonly string[];
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nameRef = useRef<HTMLInputElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Item memory: names from all my lists, matched here while typing. Hidden
+  // after a pick / Escape until the name is typed again; `active` is the
+  // option the arrow keys are on (-1 = none).
+  const memory = useItemSuggestions(true);
+  const [dismissed, setDismissed] = useState(false);
+  const [active, setActive] = useState(-1);
+  const suggestions = dismissed ? [] : matchItemSuggestions(memory, name, toBuyNames, locale);
+  const open = suggestions.length > 0;
+  const listboxId = useId();
+  const optionId = (i: number) => `${listboxId}-${i}`;
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -222,12 +251,63 @@ function AddRow({
     if (added) {
       setName("");
       setQuantity("");
+      setDismissed(false);
+      setActive(-1);
     }
     nameRef.current?.focus();
   }
 
+  /** A suggestion fills the NAME only; the quantity is typed next (it varies). */
+  function pick(s: ItemSuggestion) {
+    setName(s.name);
+    setDismissed(true);
+    setActive(-1);
+    quantityRef.current?.focus();
+  }
+
+  function onNameKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = suggestions.length;
+      // Down: next, wrapping to the first. Up: previous, wrapping to the last.
+      setActive((i) => (e.key === "ArrowDown" ? (i + 1) % n : i <= 0 ? n - 1 : i - 1));
+    } else if (e.key === "Enter" && active >= 0 && active < suggestions.length) {
+      e.preventDefault(); // pick, don't add
+      pick(suggestions[active]!);
+    } else if (e.key === "Escape") {
+      setDismissed(true);
+      setActive(-1);
+    }
+  }
+
   return (
-    <form onSubmit={submit} className={`${capsule} w-[min(100%,28rem)]`}>
+    <form onSubmit={submit} className={`${capsule} relative w-[min(100%,28rem)]`}>
+      {open ? (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label={t("shopping.suggestions")}
+          className="absolute inset-x-0 bottom-full z-50 mb-xs flex flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
+        >
+          {suggestions.map((s, i) => (
+            <li
+              key={s.name}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === active}
+              // Keep the focus in the name field while tapping an option.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => pick(s)}
+              className={`cursor-pointer truncate rounded-md px-sm py-xs text-start type-label interactive ${
+                i === active ? "bg-app-amber/15 text-app-amber" : "text-ink"
+              }`}
+            >
+              {s.name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <button
         type="button"
         aria-label={t("shopping.closeAdd")}
@@ -239,8 +319,19 @@ function AddRow({
       <input
         ref={nameRef}
         type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
+        autoComplete="off"
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setDismissed(false);
+          setActive(-1);
+        }}
+        onKeyDown={onNameKeyDown}
         placeholder={t("shopping.addItemPlaceholder")}
         aria-label={t("shopping.itemName")}
         maxLength={ITEM_NAME_MAX}
@@ -248,6 +339,7 @@ function AddRow({
       />
       <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
       <input
+        ref={quantityRef}
         type="text"
         value={quantity}
         onChange={(e) => setQuantity(e.target.value)}
