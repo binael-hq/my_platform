@@ -55,7 +55,24 @@ user's identity, so there is nothing to authorize yet. Server-side only.
   the auth user + profile + membership + Admin role (the signup user owns the org
   they create), rolling everything back on any failure. `error` is `null` on
   success or one of `invalidEmail | invalidName | invalidOrgName |
-  invalidPassword | emailExists | createFailed`.
+  invalidPassword | emailExists | createFailed`. `invalidPassword` = the password
+  breaks the platform rule below, or GoTrue refused it (`weak_password`).
+
+## Password rule
+
+`src/password-policy.ts` — THE password rule of the platform (pure, no imports):
+≥8 characters, an uppercase and a lowercase English letter, a digit, at most 72
+UTF-8 bytes (the bcrypt limit). Exports `PASSWORD_RULES`, `checkPasswordRules`,
+`isPasswordStrong`, `PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_BYTES` and
+`satisfyPasswordPolicy` (makes a random temp password policy-compliant). Used by
+`signUpWithNewOrganization`, and re-exported by the Cortex app for its forms and
+server actions.
+
+## addMemberToOrg
+
+Returns `{ error, userId, created }`. `created` is `true` only when THIS call
+created the auth user (false when it linked an existing identity, and on any
+error) — decided by the path that ran, so callers need no racy pre-check.
 
 ## Self-service org membership (current user) — server-side
 

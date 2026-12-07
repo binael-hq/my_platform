@@ -273,10 +273,6 @@ export function createStaffLogic({
       // which never writes a profile.
       const email = input.email.trim();
       const displayName = input.displayName.trim() || (email.split("@")[0] ?? "");
-      // Checked BEFORE the add: addMemberToOrg LINKS an existing identity instead
-      // of creating one, and only an account this add CREATES may be flagged
-      // "pending password" (the flag is what allows first-login links).
-      const existedBefore = await loginLinks.accountExists(email);
       const result = await addMemberToOrg(rls, service, {
         email,
         displayName,
@@ -285,7 +281,12 @@ export function createStaffLogic({
       });
       if (result.error) throw new Error(result.error);
       const userId = result.userId!;
-      if (!existedBefore) {
+      // Only an account THIS add CREATED may be flagged "pending password" (the
+      // flag is what allows first-login links). addMemberToOrg LINKS an existing
+      // identity instead of creating one; `created` says which path actually ran,
+      // so there is no check-then-add race (an earlier "does it exist?" lookup
+      // could be stale by the time the add runs).
+      if (result.created) {
         // Best-effort: a failure here only means no login link for this
         // employee (they can still use "forgot password"); the add stands.
         await loginLinks.markPendingPassword(userId, ctx).catch(() => false);

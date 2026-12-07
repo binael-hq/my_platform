@@ -129,9 +129,6 @@ function build(): Runtime {
       listPending: () => {
         throw new Error("staff.list_pending_logins runs server-side only");
       },
-      accountExists: () => {
-        throw new Error("staff.add_member runs server-side only");
-      },
       markPendingPassword: () => {
         throw new Error("staff.add_member runs server-side only");
       },
@@ -211,7 +208,11 @@ function build(): Runtime {
   // registers identically here and in server-runtime.
   const ordersLogic = createOrdersLogic({ db, emit: eventBus.emit });
   if (!getApp(ordersManifest.id)) {
-    registerApp(ordersManifest, createOrdersIntents(ordersLogic), createOrdersListeners(ordersLogic));
+    registerApp(
+      ordersManifest,
+      createOrdersIntents(ordersLogic),
+      createOrdersListeners(ordersLogic),
+    );
   }
   // Shifts — CRUD through the injected db, plus the org member list, which runs
   // SERVER-SIDE ONLY (through runIntentAction) on the per-user RLS client. This
@@ -225,7 +226,11 @@ function build(): Runtime {
     },
   });
   if (!getApp(shiftsManifest.id)) {
-    registerApp(shiftsManifest, createShiftsIntents(shiftsLogic), createShiftsListeners(shiftsLogic));
+    registerApp(
+      shiftsManifest,
+      createShiftsIntents(shiftsLogic),
+      createShiftsListeners(shiftsLogic),
+    );
   }
   // Shopping — create_list provisions an org (service client), so it runs
   // SERVER-SIDE ONLY; this client runtime only registers the tool so it can be
@@ -241,7 +246,11 @@ function build(): Runtime {
     },
   });
   if (!getApp(shoppingManifest.id)) {
-    registerApp(shoppingManifest, createShoppingIntents(shoppingLogic), createShoppingListeners(shoppingLogic));
+    registerApp(
+      shoppingManifest,
+      createShoppingIntents(shoppingLogic),
+      createShoppingListeners(shoppingLogic),
+    );
   }
   // Training — create_plan provisions an org (service client) and list_plans
   // reads memberships (RLS client), so both run SERVER-SIDE ONLY; this client
@@ -260,7 +269,11 @@ function build(): Runtime {
     },
   });
   if (!getApp(trainingManifest.id)) {
-    registerApp(trainingManifest, createTrainingIntents(trainingLogic), createTrainingListeners(trainingLogic));
+    registerApp(
+      trainingManifest,
+      createTrainingIntents(trainingLogic),
+      createTrainingListeners(trainingLogic),
+    );
   }
 
   // TEMP: register the placeholder apps as real registry entries (no intents),

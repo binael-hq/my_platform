@@ -187,6 +187,14 @@ export interface Intent<TInput = unknown, TOutput = unknown> {
   /** Zod schema validating the handler's result before it is returned. */
   output: ZodType<TOutput>;
   /**
+   * Top-level keys whose VALUES must never reach the `ai_log` audit row — in the
+   * input or in the result. The data-layer stores {@link LOG_REDACTED} in their
+   * place; the caller still gets the real value. For secrets an intent hands
+   * back, e.g. a one-time login link: whoever holds one can sign in as that user,
+   * so it must not sit in a long-lived log.
+   */
+  redactInLog?: readonly string[];
+  /**
    * The tool's implementation. Declared as a method (not an arrow property) so
    * the heterogeneous registry can hold `Intent`s of differing input/output
    * types; type-safety is recovered at runtime by the zod `parse` calls.

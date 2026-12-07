@@ -72,6 +72,7 @@
   "inviteErrorEmailExists": "כתובת האימייל כבר רשומה במערכת.",
   "inviteErrorProvisionFailed": "יצירת הגישה למועמד/ת נכשלה. נסו שוב.",
   "inviteErrorFailed": "ההזמנה נכשלה. נסו שוב.",
+  "inviteErrorNotEligible": "המועמד/ת כבר בחר/ה סיסמה, ולכן אי אפשר לשלוח קישור חדש. הכניסה היא עם האימייל והסיסמה שלו/ה (או \"שכחתי סיסמה\").",
   "answersTitle": "תשובות לשאלון",
   "answersLoadFailed": "טעינת התשובות נכשלה"
 }

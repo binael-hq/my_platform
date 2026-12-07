@@ -1,5 +1,9 @@
 /**
- * The "has not chosen a password yet" flags on a staff account (ARCHITECTURE.md #42).
+ * The "has not chosen a password yet" flags on a staff account (ARCHITECTURE.md #42)
+ * — and, the same pair, on a candidate portal account (#44: set by
+ * tools/candidates/invite-core.ts at provisioning, with the candidate's isolated
+ * child org as the links-flag value; a recruiter's "send again" needs it).
+ * Pure, no imports — invite-core.ts reaches it by relative path from a harness.
  *
  * TWO flags, on purpose — they are cleared at DIFFERENT moments:
  *   - LINKS flag (`cortex_pending_password_org`, below): allows first-login links.

@@ -7,18 +7,26 @@
  * verification harness (packages/db/scripts/verify-invite-candidate.ts), which
  * imports it directly and drives it against the real local stack. The only runtime
  * dependencies are `@platform/auth` (itself framework-free), node's crypto and
- * the pure lib/password-rules.ts (imported by RELATIVE path so the harness,
- * which has no `@/` alias, still resolves it).
+ * the pure lib/password-rules.ts + lib/pending-password.ts (imported by RELATIVE
+ * path so the harness, which has no `@/` alias, still resolves them).
  *
  * THE ORDER IS THE DESIGN — each step, and why it is where it is:
  *   (a) read the candidate through the RLS client: the candidates permission gate
  *       (`candidates.access`) + RLS decide the caller's rights for free.
- *   (b) already linked → idempotent RESEND: "invite" and "resend link" are one
- *       action, so a second invite just re-issues a fresh link, creating nothing.
+ *   (b) already linked → RESEND: "invite" and "resend link" are one action, so a
+ *       second invite re-issues a fresh link, creating nothing — but ONLY while
+ *       the candidate has not chosen a password (the links flag, see (d.6)), and
+ *       always for the linked ACCOUNT's own email, never the record's editable
+ *       one (a recovery link signs in whoever owns the address). Otherwise
+ *       "loginLinkNotEligible": the candidate signs in with their own password.
  *   (c) provision the isolated child org + candidate user (createChildOrgWithMember).
  *   (d) snapshot the questionnaire into the child org, owned by the candidate user.
  *   (d.5) INSTALL the questionnaire tool for the new user in the child org (one
  *       app_instances row) so it appears — and opens — the moment they land.
+ *   (d.6) FLAG the account "no password yet" (lib/pending-password.ts — the same
+ *       two flags as a staff account, ARCHITECTURE.md #42/#44): the links flag
+ *       allows resends; must-set makes /set-password mandatory. The set-password
+ *       action clears both, which ends resends for good.
  *   (e) THE COMMIT POINT, deliberately LAST: link the record to its new user. A
  *       failure at (d), (d.5) or (e) compensates (best-effort) and reports
  *       provisionFailed, so a failed invite never leaves an orphan org / user /
@@ -26,6 +34,8 @@
  *   (f) mint OUR OWN portal link from the recovery `hashed_token` — never GoTrue's
  *       action_link (which points at /auth/v1/verify, not our /set-password flow).
  *       The link's `next` nests the onward target: /set-password?next=/tools/questionnaire.
+ *       The flag is re-read AFTER the mint (as in staff): if the candidate chose a
+ *       password meanwhile, the fresh token is discarded unseen.
  *
  * COMPENSATION ORDER — org FIRST, then user — AND WHY IT DIFFERS FROM @platform/auth.
  * The auth package's own rollback deletes the auth user THEN the org, because in its
@@ -41,6 +51,11 @@ import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@platform/db";
 import { createChildOrgWithMember } from "@platform/auth";
 import { satisfyPasswordPolicy } from "../../lib/password-rules";
+import {
+  MUST_SET_PASSWORD_KEY,
+  PENDING_PASSWORD_KEY,
+  pendingPasswordOrg,
+} from "../../lib/pending-password";
 import { QUESTION_BANK } from "./questions";
 
 /** The two clients, NOT interchangeable (same split as createChildOrgWithMember). */
@@ -104,14 +119,28 @@ export async function inviteCandidateCore(
   // (f) — factored out because both the resend path (b) and the provisioning tail
   //     use it. Builds OUR portal link from the recovery hashed_token; the raw
   //     action_link is never handed out.
-  const issueLink = async (): Promise<InviteCandidateResult> => {
-    const gen = await serviceDb.auth.admin.generateLink({ type: "recovery", email });
+  //     `accountEmail` is the CANDIDATE ACCOUNT's own email — never the record's
+  //     (editable) email: a recovery link signs in whoever owns that address, so
+  //     on resend we take it from the linked auth user itself (see (b)).
+  const issueLink = async (
+    userId: string,
+    accountEmail: string,
+  ): Promise<InviteCandidateResult> => {
+    const gen = await serviceDb.auth.admin.generateLink({ type: "recovery", email: accountEmail });
     const hashed = gen.data?.properties?.hashed_token;
     if (gen.error || !hashed) return { error: "linkFailed" };
+    // Close the check→mint race (same as staff): if the candidate chose a
+    // password meanwhile (the links flag was cleared), DISCARD the fresh token —
+    // it never leaves this function. Fail closed on a read error.
+    const again = await serviceDb.auth.admin.getUserById(userId);
+    if (again.error || pendingPasswordOrg(again.data?.user) === null) {
+      return { error: "loginLinkNotEligible" };
+    }
     // Nested onward target: /confirm verifies the OTP then forwards to
-    // /set-password, which after the password (or a skip) forwards to the
-    // questionnaire — so a fresh candidate lands straight on the tool they were
-    // invited to fill. The inner value is urlencoded as ONE `next` param.
+    // /set-password (mandatory — the must-set flag hides the skip), which after
+    // the password forwards to the questionnaire — so a fresh candidate lands
+    // straight on the tool they were invited to fill. The inner value is
+    // urlencoded as ONE `next` param.
     const innerNext = "/set-password?next=/tools/questionnaire";
     const link =
       `${baseUrl}/confirm?token_hash=${encodeURIComponent(hashed)}` +
@@ -119,10 +148,13 @@ export async function inviteCandidateCore(
     return { link };
   };
 
-  // (b) Already provisioned → RESEND only. Skip (c)–(e) entirely; invite is
-  //     idempotent, so a second call just re-issues a fresh link.
+  // (b) Already provisioned → RESEND only — and ONLY while the candidate has not
+  //     chosen a password (the links flag, lib/pending-password.ts). Skip (c)–(e)
+  //     entirely; nothing is created.
   if (row.candidate_user_id) {
-    return issueLink();
+    const eligible = await resendEligibility(serviceDb, row.candidate_user_id);
+    if (!eligible.ok) return { error: eligible.error };
+    return issueLink(row.candidate_user_id, eligible.email);
   }
 
   // (c) Provision the isolated child org + candidate user. Password is a random
@@ -140,7 +172,10 @@ export async function inviteCandidateCore(
   if (provisioned.error || !provisioned.organizationId || !provisioned.userId) {
     // emailExists maps to its own key; every other seam error surfaces as-is.
     return {
-      error: provisioned.error === "emailExists" ? "emailExists" : provisioned.error ?? "provisionFailed",
+      error:
+        provisioned.error === "emailExists"
+          ? "emailExists"
+          : (provisioned.error ?? "provisionFailed"),
     };
   }
   const childOrgId = provisioned.organizationId;
@@ -198,6 +233,23 @@ export async function inviteCandidateCore(
     return { error: "provisionFailed" };
   }
 
+  // (d.6) The two "no password yet" flags (lib/pending-password.ts — the same pair
+  //       the staff tool uses): the LINKS flag (= the child org id) is what lets
+  //       the recruiter re-send a link, and MUST-SET sends the candidate to the
+  //       mandatory /set-password screen until a password is saved. Both are
+  //       cleared by the set-password action, so after that no link can ever be
+  //       minted again. Part of provisioning, BEFORE the commit: a candidate
+  //       account without them could never get a second link, so a failure here
+  //       compensates like (d)/(d.5). Only these two keys are written (GoTrue
+  //       merges app_metadata per top-level key).
+  const flagRes = await serviceDb.auth.admin.updateUserById(userId, {
+    app_metadata: { [PENDING_PASSWORD_KEY]: childOrgId, [MUST_SET_PASSWORD_KEY]: true },
+  });
+  if (flagRes.error) {
+    await compensate();
+    return { error: "provisionFailed" };
+  }
+
   // (e) THE COMMIT POINT. Link the record to its new user, through the RLS client so
   //     the DB re-decides the write against the real actor. Zero rows updated means
   //     RLS refused — a failure, same as an error, and it triggers compensation.
@@ -214,7 +266,37 @@ export async function inviteCandidateCore(
   // (f)/(g) Mint the link. Note: a link failure here does NOT roll back — the
   //     account is committed and valid, and the idempotent resend path can mint a
   //     fresh link any time. We surface the link error without undoing (c)–(e).
-  const linkResult = await issueLink();
+  const linkResult = await issueLink(userId, email);
   if ("error" in linkResult) return linkResult;
   return { link: linkResult.link, organizationId: childOrgId, userId };
+}
+
+/**
+ * May the recruiter get a NEW link for this already-provisioned candidate user?
+ * Fail closed on every read error. Yes only when ALL hold:
+ *   - the account still carries the LINKS flag (no password chosen yet). An
+ *     account provisioned before the flags existed has none → no link (secure
+ *     default; the candidate can still use "forgot password").
+ *   - its ONLY membership is the org the flag names (the isolated child org this
+ *     invite created) — so the account was made by an invite and is not shared.
+ * The recruiter's right to the candidate RECORD was already proven by the RLS read
+ * in (a). Returns the ACCOUNT's own email to mint the link for.
+ */
+async function resendEligibility(
+  serviceDb: SupabaseClient,
+  userId: string,
+): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const uRes = await serviceDb.auth.admin.getUserById(userId);
+  const user = uRes.data?.user;
+  if (uRes.error || !user || !user.email) return { ok: false, error: "linkFailed" };
+  const flagOrg = pendingPasswordOrg(user);
+  if (flagOrg === null) return { ok: false, error: "loginLinkNotEligible" };
+
+  const mRes = await serviceDb.from("memberships").select("organization_id").eq("user_id", userId);
+  if (mRes.error) return { ok: false, error: "linkFailed" };
+  const memberships = (mRes.data ?? []) as Array<{ organization_id: string }>;
+  if (memberships.length !== 1 || memberships[0]!.organization_id !== flagOrg) {
+    return { ok: false, error: "loginLinkNotEligible" };
+  }
+  return { ok: true, email: user.email };
 }

@@ -50,6 +50,8 @@ export {
   defaultAssertPermissions,
   IntentNotFoundError,
   PermissionDeniedError,
+  LOG_REDACTED,
+  redactForLog,
 } from "./data-layer";
 export type { DataLayer, DataLayerOptions, PermissionChecker } from "./data-layer";
 

@@ -13,8 +13,20 @@
  * helpers run as the current user, so they only ever see that user's data.
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { isPasswordStrong } from "./password-policy";
 
 export const authVersion = "0.1.0";
+
+// --- The password rule (one definition for the platform) --------------------
+export {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_BYTES,
+  PASSWORD_RULES,
+  checkPasswordRules,
+  isPasswordStrong,
+  satisfyPasswordPolicy,
+} from "./password-policy";
+export type { PasswordRuleKey } from "./password-policy";
 
 export interface SignInResult {
   user: User | null;
@@ -383,6 +395,18 @@ function isDuplicateEmail(message: string | undefined): boolean {
 }
 
 /**
+ * Does this GoTrue error code mean "the PASSWORD was refused" (nothing created)?
+ * `weak_password` = the project's password policy (incl. the leaked-password
+ * check). Matched on the stable `code`, never on the human-readable message.
+ * NOT `validation_failed`: on createUser it can also mean a malformed EMAIL, and
+ * the one password case it covers (over 72 bytes) is already refused by our own
+ * rule before GoTrue is called.
+ */
+function isRejectedPassword(code: string | undefined): boolean {
+  return code === "weak_password";
+}
+
+/**
  * Create a brand-new organization and its first admin — the platform-owner
  * onboarding action. SERVER-SIDE ONLY.
  *
@@ -454,7 +478,9 @@ export async function signUpWithNewOrganization(
   if (organizationName.length === 0) return fail("invalidOrgName");
   if (!ORG_ADMIN_EMAIL_RE.test(email)) return fail("invalidEmail");
   if (displayName.length === 0) return fail("invalidName");
-  if (input.password.length < 6) return fail("invalidPassword");
+  // The platform password rule (./password-policy.ts) — the same one the app's
+  // forms show. Checked before anything is provisioned.
+  if (!isPasswordStrong(input.password)) return fail("invalidPassword");
 
   // --- Privileged provisioning (service role) --------------------------------
   // Track what we created so we can roll back on any later failure.
@@ -529,7 +555,12 @@ export async function signUpWithNewOrganization(
   });
   if (created.error || !created.data.user) {
     await rollback();
-    return fail(isDuplicateEmail(created.error?.message) ? "emailExists" : "createFailed");
+    if (isDuplicateEmail(created.error?.message)) return fail("emailExists");
+    // GoTrue refused the PASSWORD itself (e.g. the project's leaked-password
+    // check, or a policy stricter than ours): the same "invalidPassword" key as
+    // our own rule above, so the user sees one "too weak" message either way.
+    if (isRejectedPassword(created.error?.code)) return fail("invalidPassword");
+    return fail("createFailed");
   }
   createdAuthId = created.data.user.id;
   const normalizedEmail = created.data.user.email ?? email.toLowerCase();
@@ -721,6 +752,15 @@ export interface AddMemberResult {
   error: string | null;
   /** The new user's id on success; null otherwise. */
   userId: string | null;
+  /**
+   * True ONLY when THIS call created the auth user (the new-user path). False on
+   * the existing-identity LINK path and on every failure. Decided by which path
+   * actually ran — not by a lookup the caller made earlier — so there is no
+   * check-then-act race: a caller may treat `created: true` as "this account is
+   * brand new and nobody else has ever used it" (e.g. the staff tool's
+   * first-login-link flag, ARCHITECTURE.md #42).
+   */
+  created: boolean;
 }
 
 /** DB CHECK caps display names at 200 raw chars (see SCHEMA.md). Reject before the DB. */
@@ -762,7 +802,7 @@ export async function addMemberToOrg(
   const displayName = input.displayName.trim();
   const { organizationId } = input;
 
-  const fail = (error: string): AddMemberResult => ({ error, userId: null });
+  const fail = (error: string): AddMemberResult => ({ error, userId: null, created: false });
 
   // --- Input validation (before touching the DB / admin client) -------------
   if (!ORG_ADMIN_EMAIL_RE.test(email)) return fail("invalidEmail");
@@ -844,7 +884,8 @@ export async function addMemberToOrg(
       return fail(/Not allowed to assign the role/.test(mrRes.error.message) ? "notAllowed" : "addFailed");
     }
 
-    return { error: null, userId: existingUserId };
+    // LINKED, not created: the identity pre-existed this call.
+    return { error: null, userId: existingUserId, created: false };
   }
 
   // --- Privileged writes (service role) — only after the check above passed --
@@ -900,7 +941,9 @@ export async function addMemberToOrg(
     return fail(/Not allowed to assign the role/.test(mrRes.error.message) ? "notAllowed" : "addFailed");
   }
 
-  return { error: null, userId: authId };
+  // CREATED by this call: createUser above succeeded, so the email had no auth
+  // user a moment ago (a concurrent creator would have made it fail instead).
+  return { error: null, userId: authId, created: true };
 }
 
 export interface CreateChildOrgWithMemberInput {
