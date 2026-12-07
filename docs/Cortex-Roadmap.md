@@ -145,10 +145,14 @@ profile shows** (ARCHITECTURE.md #35).
   - "No password yet" flag: `app_metadata.cortex_pending_password_org = <org>`
     (`lib/pending-password.ts`), set by `add_member` only for an account it
     CREATED (checked before the add + only membership + never signed in);
-    cleared by `setPasswordAction`. While set, `requireSession` sends every app
+    cleared when a password is chosen (`/set-password` and My account, through
+    `lib/pending-password-server.ts`), in a safe order: clear the flag → void any
+    outstanding link (mint and discard a recovery token) → set the password →
+    if that fails, restore the flag. While set, `requireSession` sends every app
     entry to `/set-password?required=1` (no skip).
   - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
-    in the ACTIVE org; the employee is a member there, has no other membership,
+    in the ACTIVE org; the employee is an active (not removed) member there, has
+    no other membership,
     carries the flag for THIS org, and is not an admin. The flag is re-read after
     the token is minted (race). Otherwise: "they sign in with their own details".
   - The link is `/join?token_hash=…` (a recovery OTP; no email is sent). `/join`
@@ -163,6 +167,11 @@ profile shows** (ARCHITECTURE.md #35).
   - Open: the candidates invite link goes straight to `/confirm` (GET) and has
     the same link-preview risk; move it to `/join`-style later.
   - Open: `staff.list_pending_logins` makes several calls per member; batch later.
+  - Open (needs `packages/auth`): `add_member` decides "created, not linked" by
+    checking the email BEFORE `addMemberToOrg`. If another flow creates the same
+    email in that millisecond gap, the linked account could be flagged. Tiny
+    window, and that other flow adds its own membership, which then blocks links
+    (gate 3). Real fix: `addMemberToOrg` returns `created: boolean`.
 - **PR 1 (forgot password + My account): done** (#20). No migration.
   - `/forgot-password` (public, `(auth)` layout), linked under the login
     password field. Calls `resetPasswordForEmail` with

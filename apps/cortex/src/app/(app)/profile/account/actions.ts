@@ -3,6 +3,7 @@
 import { getCurrentUser, signIn } from "@platform/auth";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
 import type { MessageKey } from "@/i18n";
 
 export interface ChangePasswordState {
@@ -48,7 +49,7 @@ export async function changePasswordAction(
 
   const user = await getCurrentUser(supabase);
   const email = user?.email;
-  if (!email) return { error: "account.failed", done: false };
+  if (!user || !email) return { error: "account.failed", done: false };
 
   // Step 1 — prove the current password.
   const check = await signIn(supabase, email, currentPassword);
@@ -60,11 +61,16 @@ export async function changePasswordAction(
   }
 
   // Step 2 — only now, set the new one.
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-  if (error) {
-    if (error.code === "same_password") return { error: "account.samePassword", done: false };
-    if (error.code === "weak_password") return { error: "account.tooShort", done: false };
-    console.error("changePasswordAction (update) failed", error.message);
+  //   Same helper as /set-password, so a (normally unreachable — requireSession
+  //   sends flagged users to /set-password) staff "no password yet" flag is also
+  //   cleared here, in the safe order.
+  const result = await setPasswordClearingPendingFlag(supabase, user, newPassword);
+  if (!result.ok) {
+    if (result.stage === "password") {
+      if (result.code === "same_password") return { error: "account.samePassword", done: false };
+      if (result.code === "weak_password") return { error: "account.tooShort", done: false };
+    }
+    console.error("changePasswordAction (update) failed", result.stage);
     return { error: "account.failed", done: false };
   }
 

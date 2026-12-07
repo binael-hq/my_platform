@@ -1213,8 +1213,9 @@ before, its only membership is this org, never signed in), it stamps
 that flag is set, a manager with `members.manage` in that same active org can get
 a one-time login link for the employee (only if they have no other membership and
 no admin role), and every app entry sends the employee to a mandatory
-`/set-password`. Choosing a password clears the flag; after that no link can be
-minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
+`/set-password`. Choosing a password clears the flag first, then voids any
+outstanding link, then sets the password (restoring the flag if that fails);
+after that no link can be minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
 only on a button tap (POST), and never while someone else is signed in there.
 
 **Reasoning:** A login link is a password reset, so it must only exist for an

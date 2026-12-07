@@ -84,14 +84,20 @@ async function soleMembershipIn(
   // Every membership of the target (service: the actor can't see other orgs').
   const mRes = await serviceDb
     .from("memberships")
-    .select("id, organization_id")
+    .select("id, organization_id, deleted_at")
     .eq("user_id", userId);
   if (mRes.error) return { error: "failed" };
-  const memberships = (mRes.data ?? []) as Array<{ id: string; organization_id: string }>;
-  const here = memberships.find((m) => m.organization_id === orgId);
-  // Gate 2: not in the actor's org → indistinguishable from "no such user".
+  const memberships = (mRes.data ?? []) as Array<{
+    id: string;
+    organization_id: string;
+    deleted_at: string | null;
+  }>;
+  // Gate 2: an ACTIVE member of the actor's org (a removed — soft-deleted —
+  // membership doesn't count) → otherwise indistinguishable from "no such user".
+  const here = memberships.find((m) => m.organization_id === orgId && m.deleted_at === null);
   if (!here) return { error: "denied" };
-  // Gate 3: belongs to any other org → a pre-existing / shared account.
+  // Gate 3: ANY other membership row — removed ones included, to stay fail-closed
+  // — means a pre-existing / shared account.
   if (memberships.length !== 1) return { error: "loginLinkNotEligible" };
   return { id: here.id };
 }
@@ -219,7 +225,8 @@ export async function listPendingLoginsCore(
   const mRes = await serviceDb
     .from("memberships")
     .select("user_id")
-    .eq("organization_id", input.orgId);
+    .eq("organization_id", input.orgId)
+    .is("deleted_at", null);
   if (mRes.error) return [];
   const userIds = ((mRes.data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id);
 
