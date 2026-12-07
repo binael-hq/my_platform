@@ -171,7 +171,8 @@ export async function markPendingPasswordCore(
   if (uRes.error || !user || user.last_sign_in_at) return false;
 
   const upd = await serviceDb.auth.admin.updateUserById(userId, {
-    app_metadata: { ...(user.app_metadata ?? {}), [PENDING_PASSWORD_KEY]: orgId },
+    // Only the flag key — GoTrue merges app_metadata per top-level key.
+    app_metadata: { [PENDING_PASSWORD_KEY]: orgId },
   });
   return !upd.error;
 }

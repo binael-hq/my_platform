@@ -148,7 +148,10 @@ profile shows** (ARCHITECTURE.md #35).
     cleared when a password is chosen (`/set-password` and My account, through
     `lib/pending-password-server.ts`), in a safe order: clear the flag → void any
     outstanding link (mint and discard a recovery token) → set the password →
-    if that fails, restore the flag. While set, `requireSession` sends every app
+    restore the flag ONLY if GoTrue clearly rejected the password (weak /
+    invalid); `same_password` = success (a parallel request set it); any unclear
+    error leaves the flag cleared (security over convenience — the employee
+    stays signed in on the form and retries). While set, `requireSession` sends every app
     entry to `/set-password?required=1` (no skip).
   - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
     in the ACTIVE org; the employee is an active (not removed) member there, has

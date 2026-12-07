@@ -11,11 +11,18 @@ type UserLike = {
   app_metadata?: Record<string, unknown> | null;
 };
 
+/** GoTrue error codes that mean "the password was refused, nothing was saved". */
+const REJECTED_PASSWORD_CODES: ReadonlySet<string> = new Set([
+  "weak_password",
+  "validation_failed",
+]);
+
 export type SetPasswordOutcome =
   | { ok: true }
   /** Our own failure (flag/token step) — nothing was changed. */
   | { ok: false; stage: "flag" }
-  /** GoTrue refused the password; the flag was restored. */
+  /** The password write failed. The flag was restored only for a definite
+   * rejection (REJECTED_PASSWORD_CODES); on an unclear error it stays cleared. */
   | { ok: false; stage: "password"; code: string | undefined };
 
 /**
@@ -30,8 +37,15 @@ export type SetPasswordOutcome =
  *      away. GoTrue keeps ONE recovery token per user, so this replaces whatever a
  *      manager may already hold. If this fails, restore the flag and stop.
  *   3. SET the password (through the user's own session).
- *   4. If step 3 fails, RESTORE the flag (best effort), so the employee is not
- *      left with no known password and no way to get a new link.
+ *   4. If step 3 fails, RESTORE the flag ONLY when GoTrue clearly REJECTED the
+ *      password (nothing was saved) — so the employee can still get a new link.
+ *      SECURITY OVER CONVENIENCE: on any unclear error (timeout, 5xx — the
+ *      password may have been saved) the flag stays cleared, because restoring
+ *      it on an account that HAS a password would let a manager mint a working
+ *      link again. The employee stays on the form, signed in, and can retry.
+ *      `same_password` counts as SUCCESS here: nobody can type the random temp
+ *      password, so it means a parallel request (second tab / retry) already set
+ *      this very password.
  *
  * A user with no flag just gets step 3.
  */
@@ -53,9 +67,11 @@ export async function setPasswordClearingPendingFlag(
   } catch {
     return { ok: false, stage: "flag" };
   }
+  // Writes ONLY the flag key — GoTrue merges app_metadata per top-level key (and
+  // drops a key sent as null), so no stale copy of other keys is written back.
   const writeFlag = (value: string | null) =>
     admin.auth.admin.updateUserById(user.id, {
-      app_metadata: { ...(user.app_metadata ?? {}), [PENDING_PASSWORD_KEY]: value },
+      app_metadata: { [PENDING_PASSWORD_KEY]: value },
     });
   const restore = async () => {
     try {
@@ -92,8 +108,9 @@ export async function setPasswordClearingPendingFlag(
   // 3. Set the password.
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
-    // 4. Put the flag back so the manager can still send a new link.
-    await restore();
+    if (error.code === "same_password") return { ok: true };
+    // 4. Restore only on a definite rejection; otherwise fail closed (see above).
+    if (error.code !== undefined && REJECTED_PASSWORD_CODES.has(error.code)) await restore();
     return { ok: false, stage: "password", code: error.code };
   }
   return { ok: true };
