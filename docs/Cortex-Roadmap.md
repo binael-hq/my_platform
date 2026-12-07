@@ -234,9 +234,14 @@ not the org's name. See ARCHITECTURE.md #38.
   - Home card = "My lists" in small: up to 4 lists (most left to buy first), a
     row opens its list, ＋ creates one.
   - Personal list types (name + colour token), a list's type, filter by type.
-    Migration `20261123000001` written and checked on a local Postgres, NOT
-    applied; until it is, the screens show the lists without types.
-    ARCHITECTURE.md #41.
+    Migration `20261123000001` applied. ARCHITECTURE.md #41.
+    Fixed after it went live: creating a type failed with "no permission" — the
+    code sent `id`, but `authenticated` may INSERT only (owner_id, name, color,
+    position); the DB now makes the id and the code reads it back. The local
+    check missed it (most likely its stand-in for Supabase's default grants
+    gave more than production). A duplicate name is now
+    checked on the server too, with its own message. "My lists" shows its bar
+    even with no lists yet.
   - Open: renaming / removing a type; hiding list orgs from the org switcher (a
     shell change); sharing a list by invite.
 

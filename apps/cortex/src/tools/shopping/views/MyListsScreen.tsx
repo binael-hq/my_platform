@@ -11,6 +11,7 @@
  * floating bar (ListsBar) has 🔍 (search by name) and 🏷 (filter by type, or
  * "No type"). While types are unavailable (tables not migrated, or a read
  * error) the rows have no stripe and the bar no 🏷 — the lists always show.
+ * The bar shows even with no lists yet (under the empty card).
  */
 import { useState } from "react";
 import { useI18n } from "@/i18n";
@@ -55,19 +56,17 @@ export function MyListsScreen({
     );
   }
   if (isError) return <EmptyCard titleKey="shopping.loadFailed" />;
-  if (lists.length === 0) {
-    return (
-      <EmptyCard
-        titleKey="shopping.noListsTitle"
-        hintKey="shopping.noListsHint"
-        action={<AddButton label={t("shopping.newList")} onClick={onCreate} />}
-      />
-    );
-  }
 
   return (
     <>
-      {visible.length === 0 ? (
+      {lists.length === 0 ? (
+        // No lists yet — the bar below still shows (🏷 can create types now).
+        <EmptyCard
+          titleKey="shopping.noListsTitle"
+          hintKey="shopping.noListsHint"
+          action={<AddButton label={t("shopping.newList")} onClick={onCreate} />}
+        />
+      ) : visible.length === 0 ? (
         <p className="py-sm type-label text-muted">
           {t(needle === "" && typeFilter !== "all" ? "shopping.noListsOfType" : "shopping.noListMatches")}
         </p>
@@ -86,7 +85,8 @@ export function MyListsScreen({
         </ul>
       )}
 
-      {/* The bottom dock — the list screen's `sticky bottom-sm` + `mt-auto`. */}
+      {/* The bottom dock — the list screen's `sticky bottom-sm` + `mt-auto`.
+          Always there once loaded, even with no lists yet. */}
       <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
         <ListsBar
           search={search}

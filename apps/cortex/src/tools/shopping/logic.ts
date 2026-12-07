@@ -73,6 +73,13 @@ export interface CreateTypeInput {
   name: string;
   color: string;
 }
+/** The new type, or a refusal the screen explains (the user already has one by that name). */
+export type CreateTypeResult = ListType | { error: "nameExists" };
+
+/** Mirrors shopping_list_types_owner_name_key: lower(btrim(name)). */
+export function sameTypeName(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+}
 /** typeId null = the list has no type (for this user). */
 export interface SetListTypeInput {
   listId: string;
@@ -153,7 +160,7 @@ export interface ShoppingLogic {
   /** The user's own types + their list→type links; `available` false when the
    *  tables are not migrated yet. */
   listTypes(input: Record<string, never>, ctx: Ctx): Promise<ListTypes>;
-  createType(input: CreateTypeInput, ctx: Ctx): Promise<ListType>;
+  createType(input: CreateTypeInput, ctx: Ctx): Promise<CreateTypeResult>;
   setListType(input: SetListTypeInput, ctx: Ctx): Promise<{ listId: string }>;
 }
 
@@ -300,19 +307,28 @@ export function createShoppingLogic({
     },
 
     async createType(input, ctx) {
-      // Appended after the user's last type. A duplicate name is refused by the
-      // DB (unique per user, ignoring case); the screen checks first.
+      // Appended after the user's last type. A duplicate name (unique per user,
+      // ignoring case) is checked HERE against the DB, not only on the screen
+      // whose cache can be stale; the DB index still backs it up.
       const existing = await db.select(TYPES_TABLE, { owner_id: ctx.userId });
+      if (existing.some((r) => sameTypeName(String(r.name), input.name))) {
+        return { error: "nameExists" };
+      }
       const position = existing.reduce((max, r) => Math.max(max, Number(r.position ?? 0) + 1), 0);
-      const id = safeRandomUUID();
+      // NO `id`: authenticated holds INSERT on (owner_id, name, color, position)
+      // only (20261123000001) — naming `id` makes Postgres refuse the whole row
+      // ("permission denied"). The DB generates it; read it back by name.
       await db.insert(TYPES_TABLE, {
-        id,
         owner_id: ctx.userId,
         name: input.name,
         color: input.color,
         position,
       });
-      return { id, name: input.name, color: input.color, position };
+      const created = (await db.select(TYPES_TABLE, { owner_id: ctx.userId })).find((r) =>
+        sameTypeName(String(r.name), input.name),
+      );
+      if (!created) throw new Error("shopping: createdTypeNotFound");
+      return toType(created);
     },
 
     async setListType(input, ctx) {

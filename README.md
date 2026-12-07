@@ -40,7 +40,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   no org switch; items A–Z; also the Home card), a floating bar on the list
   (☰ rename/type/delete, ＋ add row, 🔍 search, ✓ show/hide bought), and
   personal list types with a colour and a filter (migration `20261123000001`
-  NOT applied yet — until then the lists show without types).
+  applied; creating a type fixed — it no longer sends `id`, which the column
+  grants refuse).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).
