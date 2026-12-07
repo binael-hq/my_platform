@@ -86,7 +86,7 @@ export function createStaffIntents(logic: StaffLogic) {
     defineIntent({
       name: "staff.issue_login_link",
       description:
-        "Create a one-time first-login link for a member of the current organization who has never signed in",
+        "Create a one-time first-login link for a member of the current organization who has not chosen a password yet",
       input: z.object({ userId: z.string() }),
       output: z.object({
         link: z.string(),
@@ -98,7 +98,7 @@ export function createStaffIntents(logic: StaffLogic) {
 
     defineIntent({
       name: "staff.list_pending_logins",
-      description: "List members of the current organization who have never signed in",
+      description: "List members of the current organization who have not chosen a password yet",
       input: z.object({}),
       output: z.object({ userIds: z.array(z.string()) }),
       handler: (input, ctx) => logic.listPendingLogins(input, ctx),

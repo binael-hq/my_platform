@@ -47,7 +47,7 @@ function memberName(m: Member): string {
 /** Cache key for the userIds that may still get a first-login link. */
 const PENDING_LOGINS_KEY = ["staff", "pendingLogins"] as const;
 
-/** userIds in the active org who never signed in (empty for a non-manager — the
+/** userIds in the active org still flagged "no password yet" (empty for a non-manager — the
  * server gates it on members.manage). Drives the "send login link again" button. */
 function usePendingLogins(): ReadonlySet<string> {
   const query = useQuery({
@@ -694,9 +694,9 @@ export function FullScreen(_props: ToolViewProps) {
             // This row has a role write in flight — disable its toggle so a second
             // tap can't double-apply. Other rows are unaffected.
             const rowPending = pending.has(m.membershipId);
-            // Never signed in (and the account was created by the join) — the
+            // Still flagged "no password yet" (created by this org's add) — the
             // server decides; we only show the button for those it listed.
-            const neverSignedIn = pendingLogins.has(m.userId);
+            const noPasswordYet = pendingLogins.has(m.userId);
             return (
               <li key={m.membershipId} className="flex flex-col gap-xs py-sm">
                 <div className="flex items-center justify-between gap-sm">
@@ -723,13 +723,13 @@ export function FullScreen(_props: ToolViewProps) {
                           {t("staff.roleMember")}
                         </span>
                       )}
-                      {neverSignedIn ? (
+                      {noPasswordYet ? (
                         <span className="rounded-pill bg-hairline px-xs py-2xs type-caption text-muted">
                           {t("staff.loginLinkPending")}
                         </span>
                       ) : null}
                     </div>
-                    {neverSignedIn ? (
+                    {noPasswordYet ? (
                       <button
                         type="button"
                         onClick={() => issueLoginLink(m.userId, m.membershipId, memberName(m))}

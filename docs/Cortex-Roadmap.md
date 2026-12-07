@@ -139,21 +139,30 @@ profile shows** (ARCHITECTURE.md #35).
 - **PR 2 (staff login link over WhatsApp): in review.** No migration.
   - Staff tool: after "add member", a panel with "Send on WhatsApp" (`wa.me`
     with a ready Hebrew/English message) and "Copy link"; in the list, an
-    employee who never signed in gets a "not signed in yet" chip and a "send
+    employee with no password yet gets a "no password yet" chip and a "send
     login link again" button. Intents `staff.issue_login_link` and
     `staff.list_pending_logins` (`tools/staff/login-link-core.ts`).
+  - "No password yet" flag: `app_metadata.cortex_pending_password_org = <org>`
+    (`lib/pending-password.ts`), set by `add_member` only for an account it
+    CREATED (checked before the add + only membership + never signed in);
+    cleared by `setPasswordAction`. While set, `requireSession` sends every app
+    entry to `/set-password?required=1` (no skip).
   - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
-    in the ACTIVE org; the employee is a member there, has NEVER signed in, has
-    no other membership, the account was created by the join (not an
-    existing account that was linked), and they are not an admin. Otherwise: "they sign in with their own
-    details".
+    in the ACTIVE org; the employee is a member there, has no other membership,
+    carries the flag for THIS org, and is not an admin. The flag is re-read after
+    the token is minted (race). Otherwise: "they sign in with their own details".
   - The link is `/join?token_hash=…` (a recovery OTP; no email is sent). `/join`
     only shows a Continue button — the token is redeemed on the tap, so a chat
-    app's link preview can't use it up. Then `/set-password?required=1` (no
-    skip) → Home. Valid once, for the project's OTP expiry (Supabase default
+    app's link preview can't use it up. If someone is already signed in on the
+    device, it shows "signed in as X" with "sign out and continue" and does NOT
+    use the link. Valid once, for the project's OTP expiry (Supabase default
     1 hour); "send again" makes a new one.
+  - Accounts added before this PR have no flag, so no link for them.
+  - Open (separate small PR): the link is stored in `ai_log` by the data-layer
+    (also the candidates invite link) — redact it; needs `packages/cortex-core`.
   - Open: the candidates invite link goes straight to `/confirm` (GET) and has
     the same link-preview risk; move it to `/join`-style later.
+  - Open: `staff.list_pending_logins` makes several calls per member; batch later.
 - **PR 1 (forgot password + My account): done** (#20). No migration.
   - `/forgot-password` (public, `(auth)` layout), linked under the login
     password field. Calls `resetPasswordForEmail` with

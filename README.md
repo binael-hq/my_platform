@@ -17,9 +17,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **Users (in progress, PR 2 — staff login link):** after a manager adds an
   employee in the staff tool, they get a one-time personal login link to send on
   WhatsApp (or copy); the employee taps it (`/join` → Continue), must choose a
-  password, and lands on Home. A "send login link again" button sits next to
-  every employee who has never signed in. Only for accounts created by that
-  add and never signed in (ARCHITECTURE.md #42). No migration.
+  password, and lands on Home. A new account is flagged "no password yet"
+  (`app_metadata`); while flagged, the manager can resend a link and every app
+  entry goes to the mandatory set-password screen (ARCHITECTURE.md #42). No
+  migration.
 - **Users (PR 1, done):** "forgot password?" on the login screen
   (`/forgot-password` → emailed link → `/confirm` → `/set-password`; needs the
   Supabase reset-password email template to send a `token_hash` link — see the

@@ -127,7 +127,7 @@ export interface StaffLogic {
     ctx: Ctx,
   ): Promise<{ membershipId: string; isAdmin: boolean }>;
   addMember(input: AddMemberInput, ctx: Ctx): Promise<{ userId: string }>;
-  /** First-login link for a never-signed-in employee (server-only, injected). */
+  /** First-login link for an employee with no password yet (server-only, injected). */
   issueLoginLink(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
   /** userIds in the active org that may still get a first-login link. */
   listPendingLogins(input: ListPendingLoginsInput, ctx: Ctx): Promise<{ userIds: string[] }>;
@@ -267,6 +267,10 @@ export function createStaffLogic({
       // which never writes a profile.
       const email = input.email.trim();
       const displayName = input.displayName.trim() || (email.split("@")[0] ?? "");
+      // Checked BEFORE the add: addMemberToOrg LINKS an existing identity instead
+      // of creating one, and only an account this add CREATES may be flagged
+      // "pending password" (the flag is what allows first-login links).
+      const existedBefore = await loginLinks.accountExists(email);
       const result = await addMemberToOrg(rls, service, {
         email,
         displayName,
@@ -274,12 +278,18 @@ export function createStaffLogic({
         password,
       });
       if (result.error) throw new Error(result.error);
-      return { userId: result.userId! };
+      const userId = result.userId!;
+      if (!existedBefore) {
+        // Best-effort: a failure here only means no login link for this
+        // employee (they can still use "forgot password"); the add stands.
+        await loginLinks.markPendingPassword(userId, ctx).catch(() => false);
+      }
+      return { userId };
     },
 
     async issueLoginLink(input, ctx) {
       // All the security gates live in login-link-core.ts (members.manage in
-      // ctx.orgId, target in that org, never signed in, account created by the join).
+      // ctx.orgId, target only in that org, "no password yet" flag for it, not admin).
       return loginLinks.issue(input, ctx);
     },
 

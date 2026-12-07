@@ -113,6 +113,12 @@ const he = {
     continuing: "נכנס…",
     invalid: "הקישור לא תקין. בקש מהמנהל קישור חדש.",
     toLogin: "למסך הכניסה",
+    signedInTitle: "כבר יש מישהו מחובר",
+    signedInAs: "במכשיר הזה מחובר כרגע:",
+    signedInHint: "הקישור לא נוצל. אם הקישור נשלח אליך, התנתק והמשך.",
+    signOutAndContinue: "התנתק והמשך",
+    signingOut: "מתנתק…",
+    backToApp: "חזרה לאפליקציה",
   },
   // Self-service signup. Error keys ONLY for now (UI labels come later). Each maps
   // 1:1 from a `signUpWithNewOrganization` error key in @platform/auth, plus
@@ -482,6 +488,12 @@ const en: Messages = {
     continuing: "Signing in…",
     invalid: "This link is not valid. Ask your manager for a new one.",
     toLogin: "Go to sign in",
+    signedInTitle: "Someone is already signed in",
+    signedInAs: "Signed in on this device as:",
+    signedInHint: "The link was not used. If it was sent to you, sign out and continue.",
+    signOutAndContinue: "Sign out and continue",
+    signingOut: "Signing out…",
+    backToApp: "Back to the app",
   },
   signup: {
     title: "Sign up for Cortex",

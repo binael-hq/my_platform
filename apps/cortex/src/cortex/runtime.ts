@@ -129,6 +129,12 @@ function build(): Runtime {
       listPending: () => {
         throw new Error("staff.list_pending_logins runs server-side only");
       },
+      accountExists: () => {
+        throw new Error("staff.add_member runs server-side only");
+      },
+      markPendingPassword: () => {
+        throw new Error("staff.add_member runs server-side only");
+      },
     },
   });
   if (!getApp(staffManifest.id)) {

@@ -1207,15 +1207,18 @@ migration is applied they show the lists without types instead of failing.
 
 ## 42. Staff First-Login Links Only for Accounts the Manager Created
 
-**Decision:** A manager (`members.manage` in the active org) can get a one-time
-login link for an employee only when the employee is a member of that org, has
-never signed in (`auth.users.last_sign_in_at` is null), belongs to no other org,
-the account was created by the add itself (membership created within minutes
-of the auth user), and the employee holds no admin role. The link is a recovery OTP wrapped in our `/join` page, which
-redeems it only on a button tap (POST), then forces `/set-password`.
+**Decision:** When the staff tool's add CREATES an account (it did not exist
+before, its only membership is this org, never signed in), it stamps
+`app_metadata.cortex_pending_password_org = <org>` (service role only). While
+that flag is set, a manager with `members.manage` in that same active org can get
+a one-time login link for the employee (only if they have no other membership and
+no admin role), and every app entry sends the employee to a mandatory
+`/set-password`. Choosing a password clears the flag; after that no link can be
+minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
+only on a button tap (POST), and never while someone else is signed in there.
 
-**Reasoning:** A login link is a password reset, so handing one out for an
-account someone already uses, or one that existed before the add, would let a
-manager take it over; and since `members.manage` is not admin, a link to a new
-admin would be an escalation. The tap-to-continue page stops chat-app link previews from
-using up the single-use token.
+**Reasoning:** A login link is a password reset, so it must only exist for an
+account the manager's own add created and nobody has claimed yet; a flag the user
+cannot write is exact where "never signed in" and time windows were guesses.
+`members.manage` is not admin, so a link to a new admin would be an escalation.
+The tap-to-continue page stops chat-app link previews from using up the single-use token.

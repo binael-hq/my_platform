@@ -41,7 +41,7 @@
   "loginLinkResend": "Send login link again",
   "loginLinkCreating": "Creating link…",
   "loginLinkClose": "Close",
-  "loginLinkNotEligible": "A login link can't be sent to this employee (they already have an account, have already signed in, or are an admin). They'll sign in with their own details.",
+  "loginLinkNotEligible": "A login link can't be sent to this employee (they already have an account, have already chosen a password, or are an admin). They'll sign in with their own details.",
   "loginLinkFailed": "Creating the link failed, please try again",
-  "loginLinkPending": "Hasn't signed in yet"
+  "loginLinkPending": "No password yet"
 }

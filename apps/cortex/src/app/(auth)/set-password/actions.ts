@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
+import { PENDING_PASSWORD_KEY, pendingPasswordOrg } from "@/lib/pending-password";
+import { createCortexAdminClient } from "@/lib/supabase/admin";
 import type { MessageKey } from "@/i18n";
 
 export interface SetPasswordState {
@@ -47,6 +49,22 @@ export async function setPasswordAction(
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: "setPassword.failed" };
+
+  // A password is chosen — clear the staff "pending password" flag (service role:
+  // only it can write app_metadata). From now on no first-login link can be minted
+  // for this account, and requireSession stops sending it here. If the clear
+  // fails, say so: the next attempt re-sets the password and retries the clear.
+  if (pendingPasswordOrg(user)) {
+    try {
+      const admin = createCortexAdminClient();
+      const clear = await admin.auth.admin.updateUserById(user.id, {
+        app_metadata: { ...(user.app_metadata ?? {}), [PENDING_PASSWORD_KEY]: null },
+      });
+      if (clear.error) return { error: "setPassword.failed" };
+    } catch {
+      return { error: "setPassword.failed" };
+    }
+  }
 
   // Password set; the session is live. Land on `next` (the invite chain points it at
   // the questionnaire); default "/" behaves exactly as the old sign-in flows did.
