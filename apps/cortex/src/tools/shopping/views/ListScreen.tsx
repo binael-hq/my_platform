@@ -21,7 +21,7 @@ import { runIntentAction } from "@/cortex/actions";
 import { CheckIcon } from "@/components/icons";
 import { listItemsKey, useListItems } from "@/lib/query/useShoppingItems";
 import { SHOPPING_LISTS_KEY } from "@/lib/query/useShoppingList";
-import { ITEM_SUGGESTIONS_KEY } from "@/lib/query/useItemSuggestions";
+import { ITEM_SUGGESTIONS_KEY, useItemSuggestions } from "@/lib/query/useItemSuggestions";
 import { rememberItem, type Item, type ItemSuggestion, type List } from "../logic";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import { ShoppingBar } from "./ShoppingBar";
@@ -45,6 +45,9 @@ export function ListScreen({ list }: { list: List }) {
   const [settingType, setSettingType] = useState(false);
   // "List type" is offered only while types are available (tables migrated).
   const typesAvailable = useShoppingTypes().available;
+  // Item memory: read as the list opens, so the add row's suggestions are
+  // ready by the time ＋ is tapped (on a slow link the read takes seconds).
+  useItemSuggestions(true);
 
   // The search filters both sections, by name or quantity, ignoring case.
   const needle = search.trim().toLocaleLowerCase(locale);
