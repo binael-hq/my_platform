@@ -14,6 +14,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Users (in progress, PR 1):** "forgot password?" on the login screen
+  (`/forgot-password` → emailed link → `/confirm` → `/set-password`; needs the
+  Supabase reset-password email template to send a `token_hash` link — see the
+  roadmap), and a "My account" screen in the profile (`/profile/account`:
+  change password after checking the current one, sign out).
 - **Auth & tenancy:** Supabase login, multi-org with org switching, RBAC
   (roles → permissions), row-level access (`visibility` + `record_grants`)
   enforced by Postgres RLS.

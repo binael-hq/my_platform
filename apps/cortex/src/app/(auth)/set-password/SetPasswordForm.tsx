@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
+import { PasswordInput } from "@/components/PasswordInput";
 import { setPasswordAction, type SetPasswordState } from "./actions";
 
 const initialState: SetPasswordState = { error: null };
@@ -49,13 +50,11 @@ export function SetPasswordForm({ next }: { next: string }) {
         <input type="hidden" name="next" value={next} />
         <label className="flex flex-col gap-2xs">
           <span className="type-label text-muted">{t("setPassword.password")}</span>
-          <input
+          <PasswordInput
             name="password"
-            type="password"
             required
             minLength={6}
             autoComplete="new-password"
-            dir="ltr"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className={`${fieldClass} text-start`}
@@ -64,13 +63,11 @@ export function SetPasswordForm({ next }: { next: string }) {
 
         <label className="flex flex-col gap-2xs">
           <span className="type-label text-muted">{t("setPassword.confirm")}</span>
-          <input
+          <PasswordInput
             name="confirmPassword"
-            type="password"
             required
             minLength={6}
             autoComplete="new-password"
-            dir="ltr"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             className={`${fieldClass} text-start`}

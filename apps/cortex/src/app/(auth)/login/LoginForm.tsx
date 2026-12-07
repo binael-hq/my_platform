@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
+import { PasswordInput } from "@/components/PasswordInput";
 import { loginAction, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -57,15 +59,22 @@ export function LoginForm() {
 
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.password")}</span>
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
           autoComplete="current-password"
-          dir="ltr"
           className={`${fieldClass} text-start`}
         />
       </label>
+
+      {/* Quiet secondary link under the password field, at the inline-end edge
+          (left in RTL), never competing with the submit button. */}
+      <Link
+        href="/forgot-password"
+        className="-mt-xs self-end type-caption text-muted underline-offset-4 hover:text-ink hover:underline"
+      >
+        {t("login.forgotLink")}
+      </Link>
 
       {/*
        * The error is ANNOUNCED, not just coloured. `role="alert"` (an implicit
