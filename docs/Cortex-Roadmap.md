@@ -136,7 +136,23 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **PR 4 (auth security): in review.** No migration. Touches `packages/auth` and
+- **Security 2 (branch `feat/auth-security-2`): built, NOT pushed as a PR yet;
+  migrations written, NOT applied.** ARCHITECTURE.md #45.
+  - `20261208000001`: trigger on `auth.users` — a password change (any path,
+    incl. GoTrue `PUT /user`) drops `cortex_pending_password_org` and
+    `cortex_must_set_password`.
+  - `20261208000002`: guard on `candidates.candidate_user_id` — API roles may
+    only set it NULL → the account bound to the row; no re-point, no clear.
+  - `20261208000003`: one-off redaction of old login links in `ai_log`.
+  - `createOrganizationWithFirstAdmin` / `createChildOrgWithMember` use the
+    password rule (no more "≥6").
+  - `verify-invite-candidate.ts` gains cases f–i (flags + binding, email edit,
+    steering guard, password-change trigger); needs the migrations locally.
+  - Known: `verify-child-org.ts`, `verify-admin-private-read.ts` and
+    `verify-platform-owner.ts` still pass the old "123456" as a NEW user's
+    password, so they now get `invalidPassword` — a one-line fix each, not done
+    (outside the approved scope).
+- **PR 4 (auth security): done** (#25). No migration. Touches `packages/auth` and
   `packages/cortex-core` (approved by the lead maintainer, for these items only).
   ARCHITECTURE.md #44.
   - Candidates "send again": the candidate account gets the SAME two flags as a

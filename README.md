@@ -14,7 +14,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Users (in progress, PR 4 — auth security):** a recruiter can re-send a
+- **Users (in progress, security 2):** DB triggers so a password change by any
+  path ends first-login links, and so a recruiter can't re-point a candidate
+  record's account; old links redacted in `ai_log` (migrations written, not
+  applied — ARCHITECTURE.md #45).
+- **Users (PR 4, done — auth security):** a recruiter can re-send a
   candidate's login link only until the candidate chooses a password (same two
   flags as staff; choosing a password is now mandatory for candidates), and the
   link always goes to the candidate account's own email; login links are never

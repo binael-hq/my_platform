@@ -1262,3 +1262,18 @@ mapping GoTrue's `weak_password` to the same "too weak" key.
 has a password, must go only to the account's real address, and must not sit in a
 long-lived log; deciding "created" from the path that ran removes a check-then-act
 race, and one rule in the seam means no screen can accept what another refuses.
+
+## 45. The Database Backs the Link Rules (Password Trigger, candidate_user_id Guard)
+
+**Decision:** A `BEFORE UPDATE` trigger on `auth.users` drops the two "no password
+yet" flags whenever `encrypted_password` changes, by any path (migration
+`20261208000001`). A guard on `public.candidates` lets API roles set
+`candidate_user_id` only from NULL to the account bound to that row
+(`cortex_candidate_record`), never re-point or clear it (`20261208000002`). Old
+login links in `ai_log` are redacted once (`20261208000003`). The remaining
+`@platform/auth` provisioning seams use the platform password rule.
+
+**Reasoning:** A signed-in user can change their password straight against
+GoTrue, so only the database sees every password change; and a column the app
+trusts for a privileged action must not be writable by the very role it protects
+against.
