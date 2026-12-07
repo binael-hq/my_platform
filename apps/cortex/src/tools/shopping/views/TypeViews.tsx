@@ -23,7 +23,13 @@ import { useI18n, type MessageKey } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
 import { CheckIcon, PlusIcon } from "@/components/icons";
 import { SHOPPING_TYPES_KEY, useShoppingTypes } from "@/lib/query/useShoppingTypes";
-import { TYPE_NAME_MAX, type ListType, type ListTypes } from "../logic";
+import {
+  TYPE_NAME_MAX,
+  sameTypeName,
+  type CreateTypeResult,
+  type ListType,
+  type ListTypes,
+} from "../logic";
 import { TYPE_COLORS, typeColorClasses, type TypeColor } from "../typeColors";
 import {
   Dialog,
@@ -49,9 +55,6 @@ const COLOR_LABEL: Record<TypeColor, MessageKey> = {
   blue: "shopping.colorBlue",
   teal: "shopping.colorTeal",
 };
-
-const sameName = (a: string, b: string) =>
-  a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
 /** "New type": name + colour. Hands the created type back. */
 export function NewTypeModal({
@@ -90,7 +93,7 @@ export function NewTypeModal({
       setFieldError(t("shopping.typeNameRequired"));
       return;
     }
-    if (types.some((ty) => sameName(ty.name, trimmed))) {
+    if (types.some((ty) => sameTypeName(ty.name, trimmed))) {
       setFieldError(t("shopping.typeNameExists"));
       return;
     }
@@ -103,7 +106,14 @@ export function NewTypeModal({
       setWriteError(res.code);
       return;
     }
-    const created = res.data as ListType;
+    const result = res.data as CreateTypeResult;
+    if ("error" in result) {
+      // The server's own check (this screen's list of types can be stale).
+      setFieldError(t("shopping.typeNameExists"));
+      inputRef.current?.focus();
+      return;
+    }
+    const created = result;
     queryClient.setQueryData<ListTypes>(SHOPPING_TYPES_KEY, (prev) =>
       prev ? { ...prev, types: [...prev.types, created] } : prev,
     );

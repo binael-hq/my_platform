@@ -128,7 +128,8 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       name: "shopping.create_type",
       description: "Create one of the user's own list types (home, work…) with a colour",
       input: z.object({ name: z.string().trim().min(1).max(TYPE_NAME_MAX), color: colorToken }),
-      output: listType,
+      // The new type, or "nameExists" (the user already has a type by that name).
+      output: z.union([listType, z.object({ error: z.literal("nameExists") })]),
       handler: (input, ctx) => logic.createType(input, ctx),
     }),
     defineIntent({
