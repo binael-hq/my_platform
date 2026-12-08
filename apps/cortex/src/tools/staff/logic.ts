@@ -36,6 +36,7 @@ import type { SupabaseClient } from "@platform/db";
 import { getOrganizationMembers, addMemberToOrg } from "@platform/auth";
 import type { Ctx } from "@platform/cortex-core";
 import { satisfyPasswordPolicy } from "@/lib/password-rules";
+import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
 import type { StaffLoginLink } from "./login-link-core";
 import type { StaffLoginLinkOps } from "./login-link-logic";
 
@@ -123,6 +124,8 @@ export interface ListPendingLoginsInput {}
 export interface AddMemberInput {
   email: string;
   displayName: string;
+  /** Optional Israeli mobile, for WhatsApp. Invalid → "invalidPhone". */
+  phone?: string;
 }
 
 export interface StaffLogic {
@@ -265,6 +268,10 @@ export function createStaffLogic({
       // service client (creates the auth user/profile/membership). The org is
       // ALWAYS ctx.orgId — never the caller's claim. On any seam error we throw its
       // stable key so the action maps it (emailExists/notAllowed/... → IntentResult).
+      // The phone is checked FIRST, so a bad number creates nothing.
+      const rawPhone = (input.phone ?? "").trim();
+      const phone = rawPhone ? normalizeIsraeliMobile(rawPhone) : null;
+      if (rawPhone && !phone) throw new Error("invalidPhone");
       const password = newUserPassword();
       const rls = await getRls();
       // The form labels the name optional, but the seam rejects an empty name with
@@ -289,7 +296,8 @@ export function createStaffLogic({
       if (result.created) {
         // Best-effort: a failure here only means no login link for this
         // employee (they can still use "forgot password"); the add stands.
-        await loginLinks.markPendingPassword(userId, ctx).catch(() => false);
+        // The phone (if any) is stamped in the same write, on this new account only.
+        await loginLinks.markPendingPassword(userId, ctx, phone).catch(() => false);
       }
       return { userId };
     },

@@ -48,6 +48,21 @@ import {
   PENDING_PASSWORD_KEY,
   pendingPasswordOrg,
 } from "@/lib/pending-password";
+import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
+
+/**
+ * app_metadata key: the employee's Israeli mobile ("9725XXXXXXXX") as the
+ * manager typed it when ADDING them — so the WhatsApp button opens a chat with
+ * that number (also on "send again"). Written only by the service role, only on
+ * an account this org's add just CREATED (markPendingPasswordCore), never read
+ * back for anything but the link panel.
+ */
+export const STAFF_PHONE_KEY = "cortex_staff_phone";
+
+function staffPhoneOf(user: { app_metadata?: Record<string, unknown> | null }): string | null {
+  const value = user.app_metadata?.[STAFF_PHONE_KEY];
+  return typeof value === "string" ? normalizeIsraeliMobile(value) : null;
+}
 
 export interface StaffLoginLinkDeps {
   /** Actor-scoped (their JWT): identity + the members.manage gate + the org name. */
@@ -65,9 +80,14 @@ export interface StaffLoginLink {
   /** The active org's name, for the WhatsApp message ("…joined you to <org>…"). */
   orgName: string;
   expiresInMinutes: number;
+  /** The employee's mobile ("9725XXXXXXXX") when the manager gave one, else null —
+   * WhatsApp then opens a chat with that number instead of the contact picker. */
+  phone: string | null;
 }
 
-type Eligibility = { ok: true; email: string } | { ok: false; error: string };
+type Eligibility =
+  | { ok: true; email: string; phone: string | null }
+  | { ok: false; error: string };
 
 /** Gate 1: the actor holds members.manage in the active org. */
 async function actorMayManage(rlsDb: SupabaseClient, orgId: string): Promise<boolean> {
@@ -139,7 +159,7 @@ async function checkTarget(
     if ((adminRes.data ?? []).length > 0) return { ok: false, error: "loginLinkNotEligible" };
   }
 
-  return { ok: true, email: user.email };
+  return { ok: true, email: user.email, phone: staffPhoneOf(user) };
 }
 
 /**
@@ -152,9 +172,10 @@ async function checkTarget(
  */
 export async function markPendingPasswordCore(
   serviceDb: SupabaseClient,
-  input: { userId: string; orgId: string },
+  input: { userId: string; orgId: string; phone?: string | null },
 ): Promise<boolean> {
   const { userId, orgId } = input;
+  const phone = input.phone ? normalizeIsraeliMobile(input.phone) : null;
   const membership = await soleMembershipIn(serviceDb, orgId, userId);
   if ("error" in membership) return false;
 
@@ -163,8 +184,13 @@ export async function markPendingPasswordCore(
   if (uRes.error || !user || user.last_sign_in_at) return false;
 
   const upd = await serviceDb.auth.admin.updateUserById(userId, {
-    // Only the two flag keys — GoTrue merges app_metadata per top-level key.
-    app_metadata: { [PENDING_PASSWORD_KEY]: orgId, [MUST_SET_PASSWORD_KEY]: true },
+    // Only these keys — GoTrue merges app_metadata per top-level key. No password
+    // in this call (see migration 20261208000001's note).
+    app_metadata: {
+      [PENDING_PASSWORD_KEY]: orgId,
+      [MUST_SET_PASSWORD_KEY]: true,
+      ...(phone ? { [STAFF_PHONE_KEY]: phone } : {}),
+    },
   });
   return !upd.error;
 }
@@ -203,6 +229,7 @@ export async function issueStaffLoginLinkCore(
     link: `${baseUrl}/join?token_hash=${encodeURIComponent(hashed)}`,
     orgName,
     expiresInMinutes: LOGIN_LINK_TTL_MINUTES,
+    phone: target.phone,
   };
 }
 

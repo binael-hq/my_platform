@@ -1262,3 +1262,17 @@ mapping GoTrue's `weak_password` to the same "too weak" key.
 has a password, must go only to the account's real address, and must not sit in a
 long-lived log; deciding "created" from the path that ran removes a check-then-act
 race, and one rule in the seam means no screen can accept what another refuses.
+
+---
+
+## 47. A Staff Member's Phone Lives in `app_metadata`, Written Once at Creation
+
+**Decision:** The optional Israeli mobile a manager types when adding an employee
+is normalized (`9725XXXXXXXX`) and stored as `app_metadata.cortex_staff_phone`,
+by the service role, only on an account the add just created (in the same write
+as the #42 flags). It is used only to point the WhatsApp link at that number.
+Bulk add reuses the single add intent row by row. There is no bulk write.
+
+**Reasoning:** This needs no migration. Only the server can write the value, and an
+existing account the manager merely linked is never touched. Going through the
+same intent keeps one set of checks and permissions for one employee or twenty.

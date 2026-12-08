@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { runIntentAction, type IntentResult } from "@/cortex/actions";
 import { useI18n } from "@/i18n";
 import { ChevronIcon, InfoIcon } from "@/components/icons";
+import { formatIsraeliMobile, whatsappLink } from "@/lib/israeli-phone";
 import type { Member } from "../logic";
 import type { StaffLoginLink } from "../login-link-core";
 
@@ -125,8 +126,9 @@ export function LoginLinkPanel({
     .replace("{name}", name)
     .replace("{org}", result.orgName)
     .replace("{link}", result.link);
-  // wa.me with no number opens WhatsApp's contact picker with the text ready.
-  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  // With the employee's mobile: a chat with them. Without: WhatsApp's contact
+  // picker with the text ready.
+  const whatsappHref = whatsappLink(message, result.phone);
 
   const copyLink = async () => {
     try {
@@ -140,6 +142,12 @@ export function LoginLinkPanel({
   return (
     <div className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
       <p className="type-heading text-ink">{t("staff.loginLinkTitle").replace("{name}", name)}</p>
+      {result.phone ? (
+        <p className="type-label text-muted">
+          {t("staff.loginLinkTo")}{" "}
+          <span dir="ltr">{formatIsraeliMobile(result.phone)}</span>
+        </p>
+      ) : null}
       <p className="type-label text-muted">
         {t("staff.loginLinkHint").replace("{minutes}", String(result.expiresInMinutes))}
       </p>

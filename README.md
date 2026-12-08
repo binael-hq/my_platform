@@ -14,6 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Staff by phone + bulk (in progress):** an optional Israeli mobile when adding
+  an employee (WhatsApp opens a chat with them), and adding up to 20 employees at
+  once (rows or a pasted list) with a WhatsApp link per employee. Email is still
+  required. No migration.
 - **Staff redesign (in progress):** the staff tool has the other tools' layout
   — Employees / Add / Roles in a floating bottom bar, Hebrew role names
   ("מנהל" / "עובד"). Same logic and permissions. No migration.
