@@ -66,6 +66,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   Stage 3 started: item memory — the add row suggests names already on my
   lists (no migration).
   "Clear bought items" in a list's ☰ menu (after a confirmation).
+  "My lists" and the Home card read counts made by the database instead of
+  every item row (no migration).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).
