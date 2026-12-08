@@ -421,6 +421,20 @@ not the org's name. See ARCHITECTURE.md #38.
     row limit (Supabase's default is 1000), so a user with more items saw wrong counts. No migration.
     Still reading every item: the item memory (`shopping.item_suggestions`,
     when a list opens) — it needs the names.
+  - Polish review (phone, he/en, light/dark, long names, many items): fixed —
+    a long quantity no longer hides the item name or runs off the screen; the
+    item row's tick target is the full row (it was 24px); ✎ / ✕ name their
+    item for screen readers; a long type name no longer cuts the count on "My
+    lists"; the form modal is announced as a dialog. Noted, NOT changed (they
+    change behaviour or design): server actions run one after another, so the
+    types (🏷, ☰, colour stripes) appear ~1–2 s after the lists and the bar
+    changes shape; "Couldn't load" has no retry; small tap targets (bar and
+    filter 32px, Home ＋ 28px, ✎ / ✕ 36px); dialogs and the ☰ menu don't
+    move or trap focus; while a list loads the bar shows "Bought 0"; Hebrew
+    names in the English UI are reordered ("QA 3 מהירות" — needs `dir="auto"`
+    and an alignment decision); a long item name is visible only in edit; the
+    midnight theme's scrim is weak; skeletons announce nothing; Escape doesn't
+    cancel the inline item edit; an armed "Delete?" never disarms.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 

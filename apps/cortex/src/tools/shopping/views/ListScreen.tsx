@@ -135,7 +135,9 @@ export function ListScreen({ list }: { list: List }) {
           aria-pressed={item.checked}
           aria-label={`${t(item.checked ? "shopping.uncheckItem" : "shopping.checkItem")}: ${item.name}`}
           onClick={() => void toggle(item)}
-          className="flex min-w-0 flex-1 items-center gap-sm text-start interactive"
+          // The tap area spans the row's full height (it was only the 24px
+          // circle / text line); `-my-sm py-sm` keeps the look unchanged.
+          className="-my-sm flex min-w-0 flex-1 items-center gap-sm self-stretch py-sm text-start interactive"
         >
           <span
             aria-hidden="true"
@@ -153,10 +155,13 @@ export function ListScreen({ list }: { list: List }) {
             {item.name}
           </span>
           {item.quantity ? (
-            <span className="shrink-0 type-label text-muted">{item.quantity}</span>
+            // Capped and cut with "…": a long quantity (up to 50 chars) pushed
+            // the name to nothing and ran over the ✎ / ✕ and off the screen.
+            <span className="max-w-[40%] shrink-0 truncate type-label text-muted">{item.quantity}</span>
           ) : null}
         </button>
         <RowActions
+          itemName={item.name}
           onEdit={() => {
             setConfirmId(null);
             setEditingId(item.id);
