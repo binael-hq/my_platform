@@ -6,7 +6,8 @@
  * the tool's amber. It is the list's main place for actions. At rest:
  *
  *   ☰  menu    — opens above the bar: Rename list, List type (while types are
- *                available), Delete list.
+ *                available), Clear bought (asks first; disabled while nothing
+ *                is bought), Delete list.
  *   ＋  add     — the bar itself turns into the add row: ✕ · name · quantity · +.
  *                It stays open until ✕, so items go in one after another (Enter
  *                adds too; the fields clear and focus returns to the name).
@@ -60,6 +61,7 @@ export function ShoppingBar({
   onToggleBought,
   onRename,
   onDelete,
+  onClearBought,
   onSetType,
   toBuyNames,
 }: {
@@ -72,6 +74,8 @@ export function ShoppingBar({
   onToggleBought: () => void;
   onRename: () => void;
   onDelete: () => void;
+  /** "Clear bought" in the menu (asks first); disabled while nothing is bought. */
+  onClearBought: () => void;
   /** "List type" in the menu — omitted while types are unavailable. */
   onSetType?: () => void;
   /** The list's items still to buy — never suggested again while adding. */
@@ -148,6 +152,21 @@ export function ShoppingBar({
                 {t("shopping.listType")}
               </button>
             ) : null}
+            <button
+              type="button"
+              role="menuitem"
+              // Nothing bought = nothing to clear.
+              disabled={boughtCount === 0}
+              onClick={() => {
+                setMenuOpen(false);
+                onClearBought();
+              }}
+              className={`rounded-md px-sm py-xs text-start type-label text-ink interactive ${
+                boughtCount === 0 ? "opacity-[var(--ds-disabled-opacity)]" : ""
+              }`}
+            >
+              {t("shopping.clearBought")}
+            </button>
             <button
               type="button"
               role="menuitem"

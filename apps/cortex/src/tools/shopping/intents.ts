@@ -111,6 +111,13 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       handler: (input, ctx) => logic.deleteItem(input, ctx),
     }),
     defineIntent({
+      name: "shopping.clear_bought",
+      description: "Delete every item checked off as bought on one shopping list (by listId)",
+      input: z.object({ listId: z.string().min(1) }),
+      output: z.object({ cleared: z.number() }),
+      handler: (input, ctx) => logic.clearBought(input, ctx),
+    }),
+    defineIntent({
       name: "shopping.item_suggestions",
       description:
         "Item memory: every item name on any of the user's lists (bought or not), most used first",

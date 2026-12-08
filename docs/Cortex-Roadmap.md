@@ -360,6 +360,10 @@ not the org's name. See ARCHITECTURE.md #38.
     exact text typed, or an item still to buy on this list. NO migration —
     read from the existing items (`shopping.item_suggestions`, under RLS), so a
     DELETED item is forgotten; a lasting history would need its own table.
+  - Clear bought: ☰ in a list → "Clear bought items" (disabled while nothing
+    is bought) → a confirmation with the count → every checked item of the
+    list is deleted (`shopping.clear_bought`, one DELETE under the same RLS as
+    deleting one item); the items to buy stay. No migration.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 

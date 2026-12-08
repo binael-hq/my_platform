@@ -132,6 +132,10 @@ export interface SetCheckedInput {
 export interface DeleteItemInput {
   id: string;
 }
+/** "Clear bought": delete every checked item of one list. */
+export interface ClearBoughtInput {
+  listId: string;
+}
 
 /**
  * Item memory (stage 3): one name the user has had on any of their lists,
@@ -260,6 +264,8 @@ export interface ShoppingLogic {
   updateItem(input: UpdateItemInput, ctx: Ctx): Promise<{ id: string }>;
   setChecked(input: SetCheckedInput, ctx: Ctx): Promise<{ id: string }>;
   deleteItem(input: DeleteItemInput, ctx: Ctx): Promise<{ id: string }>;
+  /** Delete the list's checked (bought) items; the items still to buy stay. */
+  clearBought(input: ClearBoughtInput, ctx: Ctx): Promise<{ cleared: number }>;
   /** Item memory: every name on any list the user can read, bought or not. */
   itemSuggestions(input: Record<string, never>, ctx: Ctx): Promise<ItemSuggestion[]>;
 
@@ -395,6 +401,16 @@ export function createShoppingLogic({
     async deleteItem(input, _ctx) {
       await db.delete(ITEMS_TABLE, { id: input.id });
       return { id: input.id };
+    },
+
+    async clearBought(input, _ctx) {
+      // One DELETE … WHERE list_id = ? AND checked = true, under the same RLS
+      // as deleting one item (auth_user_can_write). The count is read first,
+      // for the screen; an item ticked meanwhile is cleared too.
+      const bought = await db.select(ITEMS_TABLE, { list_id: input.listId, checked: true });
+      if (bought.length === 0) return { cleared: 0 };
+      await db.delete(ITEMS_TABLE, { list_id: input.listId, checked: true });
+      return { cleared: bought.length };
     },
 
     async itemSuggestions(_input, _ctx) {
