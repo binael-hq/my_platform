@@ -136,11 +136,15 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **Security 2 (branch `feat/auth-security-2`): built, NOT pushed as a PR yet;
+- **Security 2 (branch `feat/auth-security-2`): built, branch pushed, no PR yet;
   migrations written, NOT applied.** ARCHITECTURE.md #45.
   - `20261208000001`: trigger on `auth.users` — a password change (any path,
     incl. GoTrue `PUT /user`) drops `cortex_pending_password_org` and
-    `cortex_must_set_password`.
+    `cortex_must_set_password`. Known limit (review): a single GoTrue call that
+    sets the password AND writes app_metadata (admin update with both, or
+    `PUT /user` with password + new email while email confirmations are off) can
+    write the old flags back — the app never does that; any future "reset + flag"
+    must be two calls.
   - `20261208000002`: guard on `candidates.candidate_user_id` — API roles may
     only set it NULL → the account bound to the row; no re-point, no clear.
   - `20261208000003`: one-off redaction of old login links in `ai_log`.
@@ -152,6 +156,12 @@ profile shows** (ARCHITECTURE.md #35).
     `verify-platform-owner.ts` still pass the old "123456" as a NEW user's
     password, so they now get `invalidPassword` — a one-line fix each, not done
     (outside the approved scope).
+  - Open (low): a deleted candidate record whose id is re-used by a recruiter's
+    INSERT (explicit id) passes the guard for the old account's binding. Answers
+    stay RLS-gated and a resend also checks the child org's parent; closing it in
+    the DB needs the recruiter's active org, which the DB does not know.
+  - Review fix: the invite binds `row.id` (canonical, from the DB) instead of the
+    caller's id string, so an uppercase UUID can't fail the guard.
 - **PR 4 (auth security): done** (#25). No migration. Touches `packages/auth` and
   `packages/cortex-core` (approved by the lead maintainer, for these items only).
   ARCHITECTURE.md #44.

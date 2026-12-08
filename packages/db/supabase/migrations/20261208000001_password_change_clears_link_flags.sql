@@ -28,6 +28,18 @@
 --     "clear must-set after save" step becomes a harmless no-op;
 --   - GoTrue's `same_password` refusal writes nothing, so nothing fires.
 --
+-- KNOWN LIMIT — NEVER COMBINE A PASSWORD WITH app_metadata IN ONE GoTrue CALL:
+-- GoTrue writes the password with a narrow UPDATE (this trigger fires and drops
+-- the flags) and may then write raw_app_meta_data again from its in-memory copy
+-- of the user, which still holds them — putting the flags back. That happens for
+-- `admin.updateUserById(id, { password, app_metadata })` and for `PUT /user` with
+-- a password AND a new email when email confirmation is off. No code does the
+-- first. The second needs email confirmations off (the local config.toml has
+-- them off; check the hosted project) AND the account owner choosing to send both
+-- in one raw API call — they would only keep their own manager able to reset
+-- them. So "any path" means every path that changes only the password, and any
+-- future "reset + flag" in the app must be two calls.
+--
 -- SECURITY DEFINER + empty search_path, like every private.* guard here. The
 -- function only edits NEW; it reads no table. Triggers on auth.users are the
 -- supported Supabase pattern (cf. the classic on_auth_user_created trigger).
