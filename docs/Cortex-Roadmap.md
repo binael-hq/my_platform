@@ -152,10 +152,11 @@ profile shows** (ARCHITECTURE.md #35).
     password rule (no more "≥6").
   - `verify-invite-candidate.ts` gains cases f–i (flags + binding, email edit,
     steering guard, password-change trigger); needs the migrations locally.
-  - Known: `verify-child-org.ts`, `verify-admin-private-read.ts` and
-    `verify-platform-owner.ts` still pass the old "123456" as a NEW user's
-    password, so they now get `invalidPassword` — a one-line fix each, not done
-    (outside the approved scope).
+  - `verify-child-org.ts`, `verify-admin-private-read.ts` and
+    `verify-platform-owner.ts` now create their users with a password that meets
+    the rule (`NEW_USER_PASSWORD = "Test1234"`); seeded users still sign in with
+    the seed's `"123456"` (`SEED_PASSWORD` — set before the rule, sign-in is not
+    re-checked).
   - Open (low): a deleted candidate record whose id is re-used by a recruiter's
     INSERT (explicit id) passes the guard for the old account's binding. Answers
     stay RLS-gated and a resend also checks the child org's parent; closing it in
