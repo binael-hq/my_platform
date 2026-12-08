@@ -133,6 +133,26 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       handler: (input, ctx) => logic.createType(input, ctx),
     }),
     defineIntent({
+      name: "shopping.update_type",
+      description: "Rename and/or recolour one of the user's own list types",
+      input: z.object({
+        id: z.string().min(1),
+        name: z.string().trim().min(1).max(TYPE_NAME_MAX),
+        color: colorToken,
+      }),
+      // The updated type, or a refusal the screen explains.
+      output: z.union([listType, z.object({ error: z.enum(["nameExists", "notFound"]) })]),
+      handler: (input, ctx) => logic.updateType(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.delete_type",
+      description:
+        "Delete one of the user's own list types; lists that carried it lose the type, the lists stay",
+      input: z.object({ id: z.string().min(1) }),
+      output: z.object({ id: z.string() }),
+      handler: (input, ctx) => logic.deleteType(input, ctx),
+    }),
+    defineIntent({
       name: "shopping.set_list_type",
       description: "Give one of the user's lists one of their types, or none (typeId null)",
       input: z.object({ listId: z.string().min(1), typeId: z.string().min(1).nullable() }),
