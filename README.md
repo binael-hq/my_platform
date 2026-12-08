@@ -14,6 +14,9 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Staff redesign (in progress):** the staff tool has the other tools' layout
+  — Employees / Add / Roles in a floating bottom bar, Hebrew role names
+  ("מנהל" / "עובד"). Same logic and permissions. No migration.
 - **Users (in progress, PR 4 — auth security):** a recruiter can re-send a
   candidate's login link only until the candidate chooses a password (same two
   flags as staff; choosing a password is now mandatory for candidates), and the

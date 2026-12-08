@@ -136,6 +136,14 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Staff redesign: built, not merged** (branch `feat/staff-redesign`). No
+  migration, no logic or permission change. The staff tool now has the other
+  tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:
+  none = Employees, `?view=add`, `?view=roles`) and a floating section bar
+  (`StaffBar`, teal). `FullScreen` split into `MembersScreen` / `AddScreen` /
+  `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
+  list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
+  STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).
 - **PR 4 (auth security): in review.** No migration. Touches `packages/auth` and
   `packages/cortex-core` (approved by the lead maintainer, for these items only).
   ARCHITECTURE.md #44.
