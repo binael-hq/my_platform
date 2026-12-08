@@ -34,7 +34,7 @@ function useRoleLabel() {
 }
 
 function nameOf(u: { displayName: string | null; email: string }): string {
-  return u.displayName ?? u.email.split("@")[0] ?? "";
+  return u.displayName || u.email.split("@")[0] || "";
 }
 
 function matches(query: string, ...fields: Array<string | null | undefined>): boolean {
@@ -261,6 +261,9 @@ export function AdminView({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
     const fmt = new Intl.DateTimeFormat(locale === "he" ? "he-IL" : "en-GB", {
       dateStyle: "short",
       timeStyle: "short",
+      // Fixed zone: the server render (UTC on Vercel) and the browser must print
+      // the same text, or React reports a hydration mismatch.
+      timeZone: "Asia/Jerusalem",
     });
     return (iso: string) => fmt.format(new Date(iso));
   }, [locale]);

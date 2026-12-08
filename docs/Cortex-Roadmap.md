@@ -149,9 +149,12 @@ profile shows** (ARCHITECTURE.md #35).
     and roles.
   - "Send login link": the staff rule (`tools/staff/login-link-core.ts`
     `checkLoginLinkTarget` + `mintLoginLink`, now exported and shared) with gate 1
-    = platform owner; the org is the account's own pending-password org. Every
-    attempt is written to `ai_log` (`platform_admin.issue_login_link`, target id
-    + outcome, never the link); no audit row → no link.
+    = platform owner; the org is the account's own pending-password org;
+    candidate accounts are left out (the recruiter's flow). Every attempt is
+    written to `ai_log` (`platform_admin.issue_login_link`, actor's active org,
+    target id + outcome, never the link), BEFORE the mint for an eligible target:
+    no audit row → no new token. The list's button is a hint computed from the
+    loaded rows (paged past PostgREST's 1000-row cap); the action re-checks.
   - To use it: a row per owner in `public.platform_admins` (service role / SQL
     editor only; the table is sealed to clients).
 - **PR 4 (auth security): in review.** No migration. Touches `packages/auth` and

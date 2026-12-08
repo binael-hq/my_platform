@@ -8,6 +8,7 @@
  * sends is trusted except the target user id.
  */
 import { getBaseUrl } from "@/lib/base-url";
+import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import {
@@ -22,11 +23,18 @@ export type PlatformLoginLinkResult =
 export async function issuePlatformLoginLinkAction(
   userId: string,
 ): Promise<PlatformLoginLinkResult> {
+  // The same guard as every page (signed in, password chosen, in an org); its
+  // active org is where the audit row goes (ai_log.org_id is NOT NULL).
+  const session = await requireSession();
   const rlsDb = await createSupabaseServerClient();
   if (!rlsDb) return { ok: false, error: "notFound" };
   const res = await issuePlatformLoginLinkCore(
     { rlsDb, serviceDb: createCortexAdminClient() },
-    { userId: typeof userId === "string" ? userId : "", baseUrl: await getBaseUrl() },
+    {
+      userId: typeof userId === "string" ? userId : "",
+      baseUrl: await getBaseUrl(),
+      auditOrgId: session.orgId,
+    },
   );
   if ("error" in res) {
     const error =

@@ -25,13 +25,26 @@
  * members.manage in that org") replaced by "the actor is a platform owner". The
  * target org is the account's OWN pending-password flag org, and gates 2–5 run
  * unchanged: sole membership in that org, the flag still set (no password chosen
- * yet), no admin role there. The flag is re-read after the mint. Every attempt is
- * written to ai_log as `platform_admin.issue_login_link` with the target id and
- * the outcome — NEVER the link.
+ * yet), no admin role there. The flag is re-read after the mint. CANDIDATE
+ * accounts (bound to a record, `cortex_candidate_record`) are left out: their
+ * links belong to the recruiter's flow (candidates/invite-core.ts).
+ *
+ * AUDIT: every attempt is written to ai_log as `platform_admin.issue_login_link`
+ * (target id + outcome, NEVER the link), in the ACTOR's active org (ai_log.org_id
+ * is NOT NULL). For an eligible target the row is written BEFORE the mint: a
+ * failed audit stops the attempt before a new token would invalidate a link the
+ * employee may already hold (GoTrue keeps one recovery token per user).
+ *
+ * The list's `canSendLink` is a DISPLAY HINT computed from rows already loaded
+ * (same gates, no per-user round-trips); the action re-checks with the real gate.
  */
 import type { SupabaseClient } from "@platform/db";
 import { getCurrentUser, isPlatformOwner } from "@platform/auth";
-import { pendingPasswordOrg } from "@/lib/pending-password";
+import {
+  candidateRecordOf,
+  mustSetPassword,
+  pendingPasswordOrg,
+} from "@/lib/pending-password";
 import {
   LOGIN_LINK_TTL_MINUTES,
   checkLoginLinkTarget,
@@ -97,14 +110,33 @@ export interface PlatformLoginLink {
   expiresInMinutes: number;
 }
 
-/** True only for a signed-in platform owner. Fails closed. */
-export async function actorIsPlatformOwner(rlsDb: SupabaseClient): Promise<boolean> {
+/** The signed-in platform owner, or null. Fails closed. An owner who still has
+ * to choose a password (the must-set flags) is not let in either. */
+export async function platformOwnerActor(
+  rlsDb: SupabaseClient,
+): Promise<{ id: string } | null> {
   const actor = await getCurrentUser(rlsDb);
-  if (!actor) return false;
+  if (!actor || mustSetPassword(actor)) return null;
   try {
-    return await isPlatformOwner(rlsDb);
+    return (await isPlatformOwner(rlsDb)) ? { id: actor.id } : null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/** PostgREST caps a response (config.toml `max_rows = 1000`): read every page. */
+async function readAll<T>(
+  label: string,
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<T[]> {
+  const size = 1000;
+  const all: T[] = [];
+  for (let from = 0; ; from += size) {
+    const res = await page(from, from + size - 1);
+    if (res.error) throw new Error(`platform admin (${label}): ${res.error.message}`);
+    const rows = (res.data ?? []) as T[];
+    all.push(...rows);
+    if (rows.length < size) return all;
   }
 }
 
@@ -118,20 +150,20 @@ async function listAllAuthUsers(serviceDb: SupabaseClient) {
     last_sign_in_at?: string | null;
     app_metadata?: Record<string, unknown>;
   }> = [];
-  for (let page = 1; page <= 50; page++) {
+  for (let page = 1; ; page++) {
     const res = await serviceDb.auth.admin.listUsers({ page, perPage });
     if (res.error) throw new Error(`platform admin (listUsers): ${res.error.message}`);
     const users = res.data?.users ?? [];
     all.push(...users);
-    if (users.length < perPage) break;
+    if (users.length < perPage) return all;
   }
-  return all;
 }
 
 type MembershipRow = {
   id: string;
   user_id: string;
   organization_id: string;
+  deleted_at: string | null;
   membership_roles: Array<{ roles: { name: string; is_admin: boolean } | null }> | null;
 };
 type OrgRow = { id: string; name: string; parent_id: string | null; created_at: string };
@@ -145,41 +177,40 @@ export async function loadPlatformOverview(
   deps: PlatformAdminDeps,
 ): Promise<PlatformOverview | null> {
   const { rlsDb, serviceDb } = deps;
-  if (!(await actorIsPlatformOwner(rlsDb))) return null;
+  if (!(await platformOwnerActor(rlsDb))) return null;
 
-  const [authUsers, profilesRes, orgsRes, membershipsRes] = await Promise.all([
+  const [authUsers, profiles, orgRows, allMemberships] = await Promise.all([
     listAllAuthUsers(serviceDb),
-    serviceDb.from("users").select("id, display_name"),
-    serviceDb
-      .from("organizations")
-      .select("id, name, parent_id, created_at")
-      .is("deleted_at", null)
-      .order("created_at", { ascending: true }),
-    serviceDb
-      .from("memberships")
-      .select("id, user_id, organization_id, membership_roles(roles(name, is_admin))")
-      .is("deleted_at", null),
+    readAll<{ id: string; display_name: string | null }>("users", (a, b) =>
+      serviceDb.from("users").select("id, display_name").order("id").range(a, b),
+    ),
+    readAll<OrgRow>("organizations", (a, b) =>
+      serviceDb
+        .from("organizations")
+        .select("id, name, parent_id, created_at")
+        .is("deleted_at", null)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(a, b),
+    ),
+    // ALL memberships, removed ones too: the link hint's gate 3 counts them.
+    readAll<MembershipRow>("memberships", (a, b) =>
+      serviceDb
+        .from("memberships")
+        .select("id, user_id, organization_id, deleted_at, membership_roles(roles(name, is_admin))")
+        .order("id")
+        .range(a, b),
+    ),
   ]);
-  if (profilesRes.error) throw new Error(`platform admin (users): ${profilesRes.error.message}`);
-  if (orgsRes.error) throw new Error(`platform admin (organizations): ${orgsRes.error.message}`);
-  if (membershipsRes.error) {
-    throw new Error(`platform admin (memberships): ${membershipsRes.error.message}`);
-  }
 
-  const names = new Map(
-    ((profilesRes.data ?? []) as Array<{ id: string; display_name: string | null }>).map((u) => [
-      u.id,
-      u.display_name,
-    ]),
-  );
-  const orgRows = (orgsRes.data ?? []) as OrgRow[];
+  const names = new Map(profiles.map((u) => [u.id, u.display_name]));
   const orgById = new Map(orgRows.map((o) => [o.id, o]));
   const parentNameOf = (o: OrgRow): string | null =>
     o.parent_id ? (orgById.get(o.parent_id)?.name ?? null) : null;
 
-  // Active memberships in ACTIVE orgs only (a soft-deleted org is not in orgById).
-  const memberships = ((membershipsRes.data ?? []) as unknown as MembershipRow[]).filter((m) =>
-    orgById.has(m.organization_id),
+  // Shown: active memberships in ACTIVE orgs only (a soft-deleted org is not in orgById).
+  const memberships = allMemberships.filter(
+    (m) => m.deleted_at === null && orgById.has(m.organization_id),
   );
   const rolesOf = (m: MembershipRow) => {
     const roles = (m.membership_roles ?? [])
@@ -190,16 +221,24 @@ export async function loadPlatformOverview(
 
   const emailOf = new Map(authUsers.map((u) => [u.id, u.email ?? ""]));
 
-  // canSendLink: only accounts that still carry the flag are worth checking.
+  // The link HINT — gates 2–5 of the staff rule on the rows in hand (the action
+  // re-checks for real): the flag names an org, the account's ONLY membership row
+  // (removed ones count) is an active one in that org, no admin role there, an
+  // email exists, and it is not a candidate account.
+  const rowsByUser = new Map<string, MembershipRow[]>();
+  for (const m of allMemberships) {
+    rowsByUser.set(m.user_id, [...(rowsByUser.get(m.user_id) ?? []), m]);
+  }
   const linkable = new Set<string>();
-  await Promise.all(
-    authUsers.map(async (u) => {
-      const orgId = pendingPasswordOrg(u);
-      if (!orgId) return;
-      const check = await checkLoginLinkTarget(serviceDb, orgId, u.id);
-      if (check.ok) linkable.add(u.id);
-    }),
-  );
+  for (const u of authUsers) {
+    const orgId = pendingPasswordOrg(u);
+    if (!orgId || !u.email || candidateRecordOf(u)) continue;
+    const rows = rowsByUser.get(u.id) ?? [];
+    const only = rows.length === 1 ? rows[0]! : null;
+    if (only && only.organization_id === orgId && only.deleted_at === null && !rolesOf(only).isAdmin) {
+      linkable.add(u.id);
+    }
+  }
 
   const users: AdminUser[] = authUsers
     .map((u) => ({
@@ -236,7 +275,7 @@ export async function loadPlatformOverview(
       .sort(
         (a, b) =>
           Number(b.isAdmin) - Number(a.isAdmin) ||
-          (a.displayName ?? a.email).localeCompare(b.displayName ?? b.email),
+          (a.displayName || a.email).localeCompare(b.displayName || b.email),
       ),
   }));
 
@@ -247,60 +286,58 @@ export async function loadPlatformOverview(
  * Mint a first-login link for an account that has not chosen a password yet —
  * the staff rule, with the platform-owner check as gate 1. Errors are stable keys:
  * "notFound" (not a platform owner — the screen behaves as if it did not exist),
- * "loginLinkNotEligible", "failed".
+ * "loginLinkNotEligible", "failed". `auditOrgId` is the actor's active org (from
+ * their session), where the ai_log row goes.
  */
 export async function issuePlatformLoginLinkCore(
   deps: PlatformAdminDeps,
-  input: { userId: string; baseUrl: string },
+  input: { userId: string; baseUrl: string; auditOrgId: string },
 ): Promise<PlatformLoginLink | { error: string }> {
   const { rlsDb, serviceDb } = deps;
-  const actor = await getCurrentUser(rlsDb);
-  if (!actor || !(await actorIsPlatformOwner(rlsDb))) return { error: "notFound" };
+  const actor = await platformOwnerActor(rlsDb);
+  if (!actor) return { error: "notFound" };
 
-  const outcome = await (async (): Promise<PlatformLoginLink | { error: string }> => {
-    if (!input.userId) return { error: "loginLinkNotEligible" };
-    const uRes = await serviceDb.auth.admin.getUserById(input.userId);
-    if (uRes.error || !uRes.data?.user) return { error: "loginLinkNotEligible" };
-    const orgId = pendingPasswordOrg(uRes.data.user);
-    if (!orgId) return { error: "loginLinkNotEligible" };
-
-    // Gates 2–5 of the staff rule, unchanged. "denied" there means "not an active
-    // member of that org" — for us simply not eligible.
-    const target = await checkLoginLinkTarget(serviceDb, orgId, input.userId);
-    if (!target.ok) {
-      return { error: target.error === "failed" ? "failed" : "loginLinkNotEligible" };
-    }
-
-    const orgRes = await serviceDb.from("organizations").select("name").eq("id", orgId).maybeSingle();
-    const orgName = (orgRes.data as { name: string } | null)?.name ?? "";
-
-    const minted = await mintLoginLink(serviceDb, {
-      userId: input.userId,
-      orgId,
-      email: target.email,
-      baseUrl: input.baseUrl,
+  const audit = async (result: Record<string, unknown>): Promise<boolean> => {
+    const res = await serviceDb.from("ai_log").insert({
+      user_id: actor.id,
+      org_id: input.auditOrgId,
+      intent: "platform_admin.issue_login_link",
+      input: { userId: input.userId },
+      result,
     });
-    if ("error" in minted) return minted;
-    return {
-      link: minted.link,
-      email: target.email,
-      orgName,
-      expiresInMinutes: LOGIN_LINK_TTL_MINUTES,
-    };
-  })();
+    if (res.error) console.error("platform admin (ai_log)", res.error.message);
+    return !res.error;
+  };
+  const refuse = async (error: string): Promise<{ error: string }> => {
+    await audit({ error });
+    return { error };
+  };
 
-  // Audit every attempt by a platform owner — the outcome only, never the link.
-  const audit = await serviceDb.from("ai_log").insert({
-    user_id: actor.id,
-    intent: "platform_admin.issue_login_link",
-    input: { userId: input.userId },
-    result: "error" in outcome ? { error: outcome.error } : { ok: true },
+  if (!input.userId) return refuse("loginLinkNotEligible");
+  const uRes = await serviceDb.auth.admin.getUserById(input.userId);
+  if (uRes.error || !uRes.data?.user) return refuse("loginLinkNotEligible");
+  const orgId = pendingPasswordOrg(uRes.data.user);
+  // Candidate accounts: the recruiter's flow, not this screen.
+  if (!orgId || candidateRecordOf(uRes.data.user)) return refuse("loginLinkNotEligible");
+
+  // Gates 2–5 of the staff rule, unchanged. "denied" there means "not an active
+  // member of that org" — for us simply not eligible.
+  const target = await checkLoginLinkTarget(serviceDb, orgId, input.userId);
+  if (!target.ok) return refuse(target.error === "failed" ? "failed" : "loginLinkNotEligible");
+
+  // Audit BEFORE the mint: no audit row → no new token (which would also kill a
+  // link the employee may already hold).
+  if (!(await audit({ issuing: true, orgId }))) return { error: "failed" };
+
+  const orgRes = await serviceDb.from("organizations").select("name").eq("id", orgId).maybeSingle();
+  const orgName = (orgRes.data as { name: string } | null)?.name ?? "";
+
+  const minted = await mintLoginLink(serviceDb, {
+    userId: input.userId,
+    orgId,
+    email: target.email,
+    baseUrl: input.baseUrl,
   });
-  if (audit.error) {
-    // The link is a password reset; an unaudited one is not handed out.
-    console.error("platform admin (ai_log)", audit.error.message);
-    return { error: "failed" };
-  }
-
-  return outcome;
+  if ("error" in minted) return minted;
+  return { link: minted.link, email: target.email, orgName, expiresInMinutes: LOGIN_LINK_TTL_MINUTES };
 }

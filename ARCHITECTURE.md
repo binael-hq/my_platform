@@ -1272,8 +1272,9 @@ only (`platform_admins`, via the `auth_user_is_platform_owner` RPC on the
 caller's own client). The check runs on the server inside the same function that
 reads the data, before the service client reads anything; anyone else gets the
 ordinary 404. Its one write, a first-login link, reuses the staff tool's gates
-2–5 and mint unchanged (gate 1 becomes "platform owner"), and every attempt is
-written to `ai_log` without the link.
+2–5 and mint unchanged (gate 1 becomes "platform owner"; candidate accounts are
+left to the recruiter's flow), and every attempt is written to `ai_log` (in the
+actor's active org, without the link), before the mint for an eligible target.
 
 **Reasoning:** This follows approach (b) of the platform-owner migration: cross-org
 power lives only in server code behind an app check, with no RLS widened. Sharing
