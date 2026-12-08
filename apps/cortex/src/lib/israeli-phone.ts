@@ -12,7 +12,11 @@
 
 /** "9725XXXXXXXX", or null when the input is not an Israeli mobile number. */
 export function normalizeIsraeliMobile(input: string): string | null {
-  const digits = input.replace(/[\s\-().]/g, "");
+  // Copied from WhatsApp / contacts, numbers carry invisible direction marks
+  // (LRM/RLM, embeddings, isolates) and en/em dashes — drop them all.
+  const digits = input
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[\s\-\u2010-\u2015().]/g, "");
   if (!/^\+?\d+$/.test(digits)) return null;
   let local: string;
   const bare = digits.replace(/^\+/, "");

@@ -150,6 +150,12 @@ profile shows** (ARCHITECTURE.md #35).
     ONE AT A TIME through the same `staff.add_member` + `staff.issue_login_link`
     (no new write, no new permission). Results: a WhatsApp + copy per employee;
     failed rows stay in the editor with their reason.
+  - Open (small): the phone sits in `ai_log` (the add's input and the link's
+    output), like the email already does — add `phone` to `redactInLog` if
+    phones should not be audited; `cortex_staff_phone` is not cleared after the
+    first sign-in (it stays in app_metadata / the JWT) — could be cleared with
+    the links flag. A batch left mid-way (navigating away) still adds the rest;
+    their links are on the Employees tab ("send again").
   - **Open — an employee with NO email.** Email is still required. Options:
     1. Internal email (e.g. `9725XXXXXXXX@staff.<our-domain>`): no SMS, no
        Supabase change; the first-login link works as today. But "forgot
