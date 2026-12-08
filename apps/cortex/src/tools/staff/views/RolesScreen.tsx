@@ -173,7 +173,7 @@ export function RolesScreen() {
                       width={16}
                       height={16}
                       aria-label={t("staff.roleAdminBadge")}
-                      className="shrink-0 text-accent"
+                      className="shrink-0 text-app-teal"
                     />
                   ) : null}
                   <span className="truncate type-heading text-ink">{roleLabel(role.name)}</span>

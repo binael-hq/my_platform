@@ -18,7 +18,7 @@
  * Built from design-system utilities + i18n only.
  */
 import type { ToolViewProps } from "@/tools";
-import { staffHref, useStaffNav } from "../nav";
+import { useStaffNav, type StaffSection } from "../nav";
 import { MembersScreen } from "./MembersScreen";
 import { AddScreen } from "./AddScreen";
 import { RolesScreen } from "./RolesScreen";
@@ -30,18 +30,22 @@ import { StaffBar } from "./StaffBar";
 export function FullScreen(_props: ToolViewProps) {
   const { section, go } = useStaffNav();
 
+  // All three stay MOUNTED; only the active one is shown. Like the old single
+  // screen, nothing in flight is lost on a tab switch: an add that is still
+  // running still opens its WhatsApp panel, and a role write's double-tap guard
+  // survives a visit to another tab.
+  const show = (s: StaffSection) => (section === s ? "contents" : "hidden");
+
   return (
     <>
-      {/* Keyed by section so per-screen state (forms, open link panels) resets
-          when switching. */}
-      <div key={staffHref(section)} className="contents">
-        {section === "add" ? (
-          <AddScreen />
-        ) : section === "roles" ? (
-          <RolesScreen />
-        ) : (
-          <MembersScreen onAdd={() => go("add")} />
-        )}
+      <div className={show("members")}>
+        <MembersScreen onAdd={() => go("add")} />
+      </div>
+      <div className={show("add")}>
+        <AddScreen />
+      </div>
+      <div className={show("roles")}>
+        <RolesScreen />
       </div>
       <StaffBar section={section} onChange={go} />
     </>

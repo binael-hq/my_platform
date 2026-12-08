@@ -28,6 +28,7 @@ export function AddScreen() {
   const queryClient = useQueryClient();
   const mounted = useMounted();
   const loginLink = useLoginLink();
+  const issueLink = loginLink.issue;
 
   const [newEmail, setNewEmail] = useState("");
   const [newDisplayName, setNewDisplayName] = useState("");
@@ -62,7 +63,7 @@ export function AddScreen() {
         ]);
         if (mounted.current) {
           setAddedName(name);
-          void loginLink.issue(userId, "new", name);
+          void issueLink(userId, "new", name);
         }
       } else if (mounted.current) {
         setAddError(res.code);
@@ -70,14 +71,17 @@ export function AddScreen() {
     } finally {
       if (mounted.current) setSubmitting(false);
     }
-  }, [submitting, newEmail, newDisplayName, queryClient, mounted, loginLink]);
+  }, [submitting, newEmail, newDisplayName, queryClient, mounted, issueLink]);
 
   return (
     <section className="flex flex-col gap-sm">
       <StaffHeader title={t("staff.addMember")} />
       <p className="type-label text-muted">{t("staff.addHint")}</p>
 
+      {/* noValidate: the SERVER validates and answers in the app's language (as
+          before), not the browser's own popup. */}
       <form
+        noValidate
         className="flex flex-col gap-xs"
         onSubmit={(e) => {
           e.preventDefault();

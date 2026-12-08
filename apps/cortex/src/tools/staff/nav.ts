@@ -26,9 +26,14 @@ export function useStaffNav() {
   const view = params.get("view");
   const section: StaffSection = view === "add" || view === "roles" ? view : "members";
 
-  const go = useCallback((next: StaffSection) => {
-    window.history.pushState(null, "", `${window.location.pathname}${staffHref(next)}`);
-  }, []);
+  // Tapping the section already open adds no history entry (Back stays one tap).
+  const go = useCallback(
+    (next: StaffSection) => {
+      if (next === section) return;
+      window.history.pushState(null, "", `${window.location.pathname}${staffHref(next)}`);
+    },
+    [section],
+  );
 
   return { section, go };
 }
