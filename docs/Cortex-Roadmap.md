@@ -157,7 +157,34 @@ profile shows** (ARCHITECTURE.md #35).
     loaded rows (paged past PostgREST's 1000-row cap); the action re-checks.
   - To use it: a row per owner in `public.platform_admins` (service role / SQL
     editor only; the table is sealed to clients).
-- **PR 4 (auth security): in review.** No migration. Touches `packages/auth` and
+- **Security 2: done** (#28); the three migrations are applied (DB Migrations run
+  #10) and both triggers were checked against the live DB. ARCHITECTURE.md #45.
+  - `20261208000001`: trigger on `auth.users` — a password change (any path,
+    incl. GoTrue `PUT /user`) drops `cortex_pending_password_org` and
+    `cortex_must_set_password`. Known limit (review): a single GoTrue call that
+    sets the password AND writes app_metadata (admin update with both, or
+    `PUT /user` with password + new email while email confirmations are off) can
+    write the old flags back — the app never does that; any future "reset + flag"
+    must be two calls.
+  - `20261208000002`: guard on `candidates.candidate_user_id` — API roles may
+    only set it NULL → the account bound to the row; no re-point, no clear.
+  - `20261208000003`: one-off redaction of old login links in `ai_log`.
+  - `createOrganizationWithFirstAdmin` / `createChildOrgWithMember` use the
+    password rule (no more "≥6").
+  - `verify-invite-candidate.ts` gains cases f–i (flags + binding, email edit,
+    steering guard, password-change trigger); needs the migrations locally.
+  - `verify-child-org.ts`, `verify-admin-private-read.ts` and
+    `verify-platform-owner.ts` now create their users with a password that meets
+    the rule (`NEW_USER_PASSWORD = "Test1234"`); seeded users still sign in with
+    the seed's `"123456"` (`SEED_PASSWORD` — set before the rule, sign-in is not
+    re-checked).
+  - Open (low): a deleted candidate record whose id is re-used by a recruiter's
+    INSERT (explicit id) passes the guard for the old account's binding. Answers
+    stay RLS-gated and a resend also checks the child org's parent; closing it in
+    the DB needs the recruiter's active org, which the DB does not know.
+  - Review fix: the invite binds `row.id` (canonical, from the DB) instead of the
+    caller's id string, so an uppercase UUID can't fail the guard.
+- **PR 4 (auth security): done** (#25). No migration. Touches `packages/auth` and
   `packages/cortex-core` (approved by the lead maintainer, for these items only).
   ARCHITECTURE.md #44.
   - Candidates "send again": the candidate account gets the SAME two flags as a
@@ -366,8 +393,27 @@ not the org's name. See ARCHITECTURE.md #38.
     checked on the server too, with its own message. "My lists" shows its bar
     even with no lists yet. The 🏷 filter row wraps its chips onto more lines
     instead of scrolling sideways (the last chip was cut off at the ＋).
-  - Open: renaming / removing a type; hiding list orgs from the org switcher (a
-    shell change); sharing a list by invite.
+  - Manage types: ☰ on the "My lists" bar → "Manage types" — every one of my
+    types, each with rename / recolour and delete (after a confirmation).
+    Deleting a type drops it from the lists that carried it (FK cascade on the
+    links); the lists stay, without a type. A name another type has → "You
+    already have a type with this name" (checked on the screen and the server).
+    No migration: the column grants of `20261123000001` already allow UPDATE of
+    (name, color, updated_at) and DELETE, owner-only by RLS.
+  - Stage 3, item memory: typing in the add row (2+ characters) offers up to 5
+    names the user already has on ANY of their lists, bought ones included,
+    above the row (the bar itself unchanged). Names that start with the text
+    first, then a later word that does; inside each, most used then most
+    recent. A pick fills the name only (quantity varies). Not offered: the
+    exact text typed, or an item still to buy on this list. NO migration —
+    read from the existing items (`shopping.item_suggestions`, under RLS), so a
+    DELETED item is forgotten; a lasting history would need its own table.
+  - Clear bought: ☰ in a list → "Clear bought items" (disabled while nothing
+    is bought) → a confirmation with the count → every checked item of the
+    list is deleted (`shopping.clear_bought`, one DELETE under the same RLS as
+    deleting one item); the items to buy stay. No migration.
+  - Open: hiding list orgs from the org switcher (a shell change); sharing a
+    list by invite.
 
 ### Personal training
 

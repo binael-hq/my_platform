@@ -6,10 +6,15 @@
  * the tool's amber. It is the list's main place for actions. At rest:
  *
  *   ☰  menu    — opens above the bar: Rename list, List type (while types are
- *                available), Delete list.
+ *                available), Clear bought (asks first; disabled while nothing
+ *                is bought), Delete list.
  *   ＋  add     — the bar itself turns into the add row: ✕ · name · quantity · +.
  *                It stays open until ✕, so items go in one after another (Enter
  *                adds too; the fields clear and focus returns to the name).
+ *                ITEM MEMORY (stage 3): from 2 typed characters, up to 5 names
+ *                from all my lists (bought ones too) open ABOVE the row — the
+ *                bar itself is unchanged. A pick fills the name only and moves
+ *                to the quantity; ↑/↓ + Enter pick by keyboard, Escape hides.
  *   🔍 search  — the bar turns into a search field filtering the list; ✕ clears
  *                it and folds back.
  *   ✓  bought  — shows / hides the "Bought" section, with how many are in it.
@@ -23,13 +28,20 @@
  * full-screen `fixed` scrim: backdrop-blur makes the bar the containing block
  * for fixed children, so such a scrim would cover only the bar.
  */
-import { useEffect, useRef, useState, type SVGProps } from "react";
+import { useEffect, useId, useRef, useState, type SVGProps } from "react";
 import { createPortal } from "react-dom";
 import { useI18n, type MessageKey } from "@/i18n";
 import { CheckIcon, CloseIcon, MenuIcon, PlusIcon, SearchIcon } from "@/components/icons";
-import { ITEM_NAME_MAX, QUANTITY_MAX, type ListType } from "../logic";
+import { useItemSuggestions } from "@/lib/query/useItemSuggestions";
+import {
+  ITEM_NAME_MAX,
+  QUANTITY_MAX,
+  matchItemSuggestions,
+  type ItemSuggestion,
+  type ListType,
+} from "../logic";
 import { typeColorClasses } from "../typeColors";
-import { NewTypeModal, TypeDot } from "./TypeViews";
+import { ManageTypesDialog, TypeDot, TypeFormModal } from "./TypeViews";
 
 type Mode = "rest" | "add" | "search";
 
@@ -49,7 +61,9 @@ export function ShoppingBar({
   onToggleBought,
   onRename,
   onDelete,
+  onClearBought,
   onSetType,
+  toBuyNames,
 }: {
   /** Resolves true when the item was added (the fields then clear). */
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
@@ -60,8 +74,12 @@ export function ShoppingBar({
   onToggleBought: () => void;
   onRename: () => void;
   onDelete: () => void;
+  /** "Clear bought" in the menu (asks first); disabled while nothing is bought. */
+  onClearBought: () => void;
   /** "List type" in the menu — omitted while types are unavailable. */
   onSetType?: () => void;
+  /** The list's items still to buy — never suggested again while adding. */
+  toBuyNames: readonly string[];
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<Mode>(search !== "" ? "search" : "rest");
@@ -84,7 +102,9 @@ export function ShoppingBar({
     };
   }, [menuOpen]);
 
-  if (mode === "add") return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} />;
+  if (mode === "add") {
+    return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} />;
+  }
 
   if (mode === "search") {
     return (
@@ -132,6 +152,21 @@ export function ShoppingBar({
                 {t("shopping.listType")}
               </button>
             ) : null}
+            <button
+              type="button"
+              role="menuitem"
+              // Nothing bought = nothing to clear.
+              disabled={boughtCount === 0}
+              onClick={() => {
+                setMenuOpen(false);
+                onClearBought();
+              }}
+              className={`rounded-md px-sm py-xs text-start type-label text-ink interactive ${
+                boughtCount === 0 ? "opacity-[var(--ds-disabled-opacity)]" : ""
+              }`}
+            >
+              {t("shopping.clearBought")}
+            </button>
             <button
               type="button"
               role="menuitem"
@@ -198,15 +233,28 @@ export function ShoppingBar({
 function AddRow({
   onAdd,
   onClose,
+  toBuyNames,
 }: {
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
   onClose: () => void;
+  toBuyNames: readonly string[];
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nameRef = useRef<HTMLInputElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Item memory: names from all my lists, matched here while typing. Hidden
+  // after a pick / Escape until the name is typed again; `active` is the
+  // option the arrow keys are on (-1 = none).
+  const memory = useItemSuggestions(true);
+  const [dismissed, setDismissed] = useState(false);
+  const [active, setActive] = useState(-1);
+  const suggestions = dismissed ? [] : matchItemSuggestions(memory, name, toBuyNames, locale);
+  const open = suggestions.length > 0;
+  const listboxId = useId();
+  const optionId = (i: number) => `${listboxId}-${i}`;
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -222,12 +270,63 @@ function AddRow({
     if (added) {
       setName("");
       setQuantity("");
+      setDismissed(false);
+      setActive(-1);
     }
     nameRef.current?.focus();
   }
 
+  /** A suggestion fills the NAME only; the quantity is typed next (it varies). */
+  function pick(s: ItemSuggestion) {
+    setName(s.name);
+    setDismissed(true);
+    setActive(-1);
+    quantityRef.current?.focus();
+  }
+
+  function onNameKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = suggestions.length;
+      // Down: next, wrapping to the first. Up: previous, wrapping to the last.
+      setActive((i) => (e.key === "ArrowDown" ? (i + 1) % n : i <= 0 ? n - 1 : i - 1));
+    } else if (e.key === "Enter" && active >= 0 && active < suggestions.length) {
+      e.preventDefault(); // pick, don't add
+      pick(suggestions[active]!);
+    } else if (e.key === "Escape") {
+      setDismissed(true);
+      setActive(-1);
+    }
+  }
+
   return (
-    <form onSubmit={submit} className={`${capsule} w-[min(100%,28rem)]`}>
+    <form onSubmit={submit} className={`${capsule} relative w-[min(100%,28rem)]`}>
+      {open ? (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label={t("shopping.suggestions")}
+          className="absolute inset-x-0 bottom-full z-50 mb-xs flex flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
+        >
+          {suggestions.map((s, i) => (
+            <li
+              key={s.name}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === active}
+              // Keep the focus in the name field while tapping an option.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => pick(s)}
+              className={`cursor-pointer truncate rounded-md px-sm py-xs text-start type-label interactive ${
+                i === active ? "bg-app-amber/15 text-app-amber" : "text-ink"
+              }`}
+            >
+              {s.name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <button
         type="button"
         aria-label={t("shopping.closeAdd")}
@@ -239,8 +338,19 @@ function AddRow({
       <input
         ref={nameRef}
         type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
+        autoComplete="off"
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setDismissed(false);
+          setActive(-1);
+        }}
+        onKeyDown={onNameKeyDown}
         placeholder={t("shopping.addItemPlaceholder")}
         aria-label={t("shopping.itemName")}
         maxLength={ITEM_NAME_MAX}
@@ -248,6 +358,7 @@ function AddRow({
       />
       <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
       <input
+        ref={quantityRef}
         type="text"
         value={quantity}
         onChange={(e) => setQuantity(e.target.value)}
@@ -271,13 +382,12 @@ function AddRow({
 /**
  * The floating bar on "My lists" — the same chrome as the list's bar:
  *
+ *   ☰  menu   — opens above the bar: "Manage types" (ManageTypesDialog —
+ *               rename, recolour, delete). Only while types are available.
  *   🔍 search — the bar turns into a search row filtering the lists by name.
  *   🏷 types  — the bar turns into the types filter row: All / each of MY types
  *               / No type, and ＋ to create a type. Only while types are
  *               available (tables migrated); ✕ clears the filter.
- *
- * (No ☰ yet — nothing real to put in it; "manage types" would be its first
- * item once types can be renamed / removed.)
  */
 export function ListsBar({
   search,
@@ -297,6 +407,26 @@ export function ListsBar({
   const [mode, setMode] = useState<"rest" | "search" | "types">(
     search !== "" ? "search" : typeFilter !== "all" ? "types" : "rest",
   );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // The menu closes on a tap outside it or Escape (same as the list's bar).
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(e: PointerEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   if (mode === "search") {
     return (
@@ -326,6 +456,45 @@ export function ListsBar({
   }
   return (
     <div className={`${capsule} w-fit`}>
+      {types ? (
+        <>
+          <div ref={menuRef} className="relative">
+            {menuOpen ? (
+              <div
+                role="menu"
+                className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setManaging(true);
+                  }}
+                  className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+                >
+                  {t("shopping.manageTypes")}
+                </button>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              aria-label={t("shopping.menu")}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+              className={`${iconButton} ${menuOpen ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
+            >
+              <MenuIcon width={18} height={18} />
+            </button>
+          </div>
+          <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
+        </>
+      ) : null}
+      {/* PORTALLED out of the bar: its backdrop-blur would make it the
+          containing block of the dialog's `fixed inset-0` scrim. */}
+      {managing && typeof document !== "undefined"
+        ? createPortal(<ManageTypesDialog onClose={() => setManaging(false)} />, document.body)
+        : null}
       <button
         type="button"
         aria-label={t("shopping.searchLists")}
@@ -435,9 +604,9 @@ function TypeFilterRow({
           containing block of the modal's `fixed inset-0` scrim. */}
       {creating && typeof document !== "undefined"
         ? createPortal(
-            <NewTypeModal
+            <TypeFormModal
               onClose={() => setCreating(false)}
-              onCreated={(created) => {
+              onSaved={(created) => {
                 setCreating(false);
                 onChange(created.id);
               }}

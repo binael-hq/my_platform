@@ -254,7 +254,9 @@ export async function inviteCandidateCore(
     app_metadata: {
       [PENDING_PASSWORD_KEY]: childOrgId,
       [MUST_SET_PASSWORD_KEY]: true,
-      [CANDIDATE_RECORD_KEY]: candidateId,
+      // row.id (canonical, from the DB) — never the caller's string: the DB
+      // guard (20261208000002) compares it with candidates.id::text.
+      [CANDIDATE_RECORD_KEY]: row.id,
     },
   });
   if (flagRes.error) {
