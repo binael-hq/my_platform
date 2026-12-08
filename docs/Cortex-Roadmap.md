@@ -136,7 +136,51 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **PR 3 (password rules): in review.** No migration, no `packages/` change.
+- **PR 4 (auth security): in review.** No migration. Touches `packages/auth` and
+  `packages/cortex-core` (approved by the lead maintainer, for these items only).
+  ARCHITECTURE.md #44.
+  - Candidates "send again": the candidate account gets the SAME two flags as a
+    staff account at provisioning (links flag = its child org; must-set). A
+    resend needs the links flag and the account's only membership in that org;
+    the flag is re-read after the mint (race). After the candidate saves a
+    password both flags are gone → "already chose a password" message in the
+    card. Choosing a password is now mandatory for candidates (no skip).
+  - Resend mints the link for the linked ACCOUNT's own email, not the record's
+    editable email (before, editing the card's email to someone else's address
+    would have produced a login link to that person's account).
+  - The account is BOUND to its record: `app_metadata.cortex_candidate_record =
+    <record id>` (service role, at provisioning, never cleared). A resend needs
+    it to equal the record — `candidates.candidate_user_id` is writable by any
+    recruiter through PostgREST, so without the binding a recruiter could point a
+    record at a pending STAFF account (any org) and mint a link for it (found in
+    review). Staff accounts are never bound.
+  - Open (needs a migration — owner's call): a DB guard so `authenticated`
+    cannot set/change `candidate_user_id` (it also steers `candidates.answers`);
+    a trigger on `auth.users` that drops both flags when the password changes
+    outside the app (a signed-in user can call GoTrue's `PUT /user` directly);
+    redacting links in `ai_log` rows written before this PR.
+  - Open: a candidate who comes back later goes through `requireSession` →
+    `/set-password?required=1` without `next`, so after saving they land on Home,
+    not the questionnaire. The packages/db invite harness has no cases for the
+    new gate.
+  - `ai_log`: an intent can list `redactInLog` keys; the data-layer stores
+    `[redacted]` in their place (input and result). `staff.issue_login_link`
+    and `candidates.invite` redact `link`. Rows written before this PR still
+    hold old links (single use, 1-hour expiry) — not cleaned.
+  - `addMemberToOrg` returns `created: boolean`; staff `add_member` flags only
+    when `created` (the earlier "does the email exist?" pre-check is gone).
+  - The password rule moved to `packages/auth/src/password-policy.ts`
+    (re-exported by the app's `lib/password-rules.ts` from the
+    `@platform/auth/password-policy` subpath, so client bundles don't pull in the
+    server seams); `signUpWithNewOrganization`
+    uses it instead of "≥6", and maps GoTrue's `weak_password` to
+    `invalidPassword` → the app's single "too weak" message.
+  - Not changed (out of scope): `createOrganizationWithFirstAdmin` and
+    `createChildOrgWithMember` still check ≥6 (their passwords are generated);
+    `packages/db` harnesses and seed still use 6-char passwords.
+  - Candidates invited BEFORE this PR have no flags → "send again" is refused
+    for them (secure default); they can use "forgot password".
+- **PR 3 (password rules): done** (#23). No migration.
   - One rule, `lib/password-rules.ts`: ≥8 chars, an uppercase and a lowercase
     English letter, a digit (symbols optional) — the Supabase project policy.
     Checked live in the form and again in the server action for signup,
@@ -152,8 +196,7 @@ profile shows** (ARCHITECTURE.md #35).
   - Random temp passwords (staff add, candidate invite) get `Aa1` appended
     (`satisfyPasswordPolicy`) so the policy never refuses them; the staff dev
     temp password is now `Temp1234`.
-  - Note: the `@platform/auth` seams still check only ≥6 (unchanged, in
-    `packages/`); the app checks the stricter rule before calling them.
+  - Note: the `@platform/auth` signup seam now uses the same rule (PR 4).
 - **PR 2 (staff login link over WhatsApp): done** (#21). No migration.
   - Staff tool: after "add member", a panel with "Send on WhatsApp" (`wa.me`
     with a ready Hebrew/English message) and "Copy link"; in the list, an
@@ -189,16 +232,12 @@ profile shows** (ARCHITECTURE.md #35).
     use the link. Valid once, for the project's OTP expiry (Supabase default
     1 hour); "send again" makes a new one.
   - Accounts added before this PR have no flag, so no link for them.
-  - Open (separate small PR): the link is stored in `ai_log` by the data-layer
-    (also the candidates invite link) — redact it; needs `packages/cortex-core`.
+  - Done in PR 4: the link is no longer stored in `ai_log` (`redactInLog`).
   - Open: the candidates invite link goes straight to `/confirm` (GET) and has
     the same link-preview risk; move it to `/join`-style later.
   - Open: `staff.list_pending_logins` makes several calls per member; batch later.
-  - Open (needs `packages/auth`): `add_member` decides "created, not linked" by
-    checking the email BEFORE `addMemberToOrg`. If another flow creates the same
-    email in that millisecond gap, the linked account could be flagged. Tiny
-    window, and that other flow adds its own membership, which then blocks links
-    (gate 3). Real fix: `addMemberToOrg` returns `created: boolean`.
+  - Done in PR 4: `addMemberToOrg` returns `created: boolean`, so "created, not
+    linked" no longer depends on a lookup made before the add (no race).
 - **PR 1 (forgot password + My account): done** (#20). No migration.
   - `/forgot-password` (public, `(auth)` layout), linked under the login
     password field. Calls `resetPasswordForEmail` with
@@ -306,6 +345,13 @@ not the org's name. See ARCHITECTURE.md #38.
     checked on the server too, with its own message. "My lists" shows its bar
     even with no lists yet. The 🏷 filter row wraps its chips onto more lines
     instead of scrolling sideways (the last chip was cut off at the ＋).
+  - Manage types: ☰ on the "My lists" bar → "Manage types" — every one of my
+    types, each with rename / recolour and delete (after a confirmation).
+    Deleting a type drops it from the lists that carried it (FK cascade on the
+    links); the lists stay, without a type. A name another type has → "You
+    already have a type with this name" (checked on the screen and the server).
+    No migration: the column grants of `20261123000001` already allow UPDATE of
+    (name, color, updated_at) and DELETE, owner-only by RLS.
   - Stage 3, item memory: typing in the add row (2+ characters) offers up to 5
     names the user already has on ANY of their lists, bought ones included,
     above the row (the bar itself unchanged). Names that start with the text
@@ -314,8 +360,8 @@ not the org's name. See ARCHITECTURE.md #38.
     exact text typed, or an item still to buy on this list. NO migration —
     read from the existing items (`shopping.item_suggestions`, under RLS), so a
     DELETED item is forgotten; a lasting history would need its own table.
-  - Open: renaming / removing a type; hiding list orgs from the org switcher (a
-    shell change); sharing a list by invite.
+  - Open: hiding list orgs from the org switcher (a shell change); sharing a
+    list by invite.
 
 ### Personal training
 

@@ -40,7 +40,7 @@ import {
   type ListType,
 } from "../logic";
 import { typeColorClasses } from "../typeColors";
-import { NewTypeModal, TypeDot } from "./TypeViews";
+import { ManageTypesDialog, TypeDot, TypeFormModal } from "./TypeViews";
 
 type Mode = "rest" | "add" | "search";
 
@@ -363,13 +363,12 @@ function AddRow({
 /**
  * The floating bar on "My lists" — the same chrome as the list's bar:
  *
+ *   ☰  menu   — opens above the bar: "Manage types" (ManageTypesDialog —
+ *               rename, recolour, delete). Only while types are available.
  *   🔍 search — the bar turns into a search row filtering the lists by name.
  *   🏷 types  — the bar turns into the types filter row: All / each of MY types
  *               / No type, and ＋ to create a type. Only while types are
  *               available (tables migrated); ✕ clears the filter.
- *
- * (No ☰ yet — nothing real to put in it; "manage types" would be its first
- * item once types can be renamed / removed.)
  */
 export function ListsBar({
   search,
@@ -389,6 +388,26 @@ export function ListsBar({
   const [mode, setMode] = useState<"rest" | "search" | "types">(
     search !== "" ? "search" : typeFilter !== "all" ? "types" : "rest",
   );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // The menu closes on a tap outside it or Escape (same as the list's bar).
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(e: PointerEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   if (mode === "search") {
     return (
@@ -418,6 +437,45 @@ export function ListsBar({
   }
   return (
     <div className={`${capsule} w-fit`}>
+      {types ? (
+        <>
+          <div ref={menuRef} className="relative">
+            {menuOpen ? (
+              <div
+                role="menu"
+                className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setManaging(true);
+                  }}
+                  className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+                >
+                  {t("shopping.manageTypes")}
+                </button>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              aria-label={t("shopping.menu")}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+              className={`${iconButton} ${menuOpen ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
+            >
+              <MenuIcon width={18} height={18} />
+            </button>
+          </div>
+          <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
+        </>
+      ) : null}
+      {/* PORTALLED out of the bar: its backdrop-blur would make it the
+          containing block of the dialog's `fixed inset-0` scrim. */}
+      {managing && typeof document !== "undefined"
+        ? createPortal(<ManageTypesDialog onClose={() => setManaging(false)} />, document.body)
+        : null}
       <button
         type="button"
         aria-label={t("shopping.searchLists")}
@@ -527,9 +585,9 @@ function TypeFilterRow({
           containing block of the modal's `fixed inset-0` scrim. */}
       {creating && typeof document !== "undefined"
         ? createPortal(
-            <NewTypeModal
+            <TypeFormModal
               onClose={() => setCreating(false)}
-              onCreated={(created) => {
+              onSaved={(created) => {
                 setCreating(false);
                 onChange(created.id);
               }}

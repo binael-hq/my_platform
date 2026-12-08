@@ -93,6 +93,8 @@ export function createStaffIntents(logic: StaffLogic) {
         orgName: z.string(),
         expiresInMinutes: z.number(),
       }),
+      // The link IS a password reset — never into the ai_log audit row.
+      redactInLog: ["link"],
       handler: (input, ctx) => logic.issueLoginLink(input, ctx),
     }),
 

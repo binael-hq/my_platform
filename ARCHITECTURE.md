@@ -1231,7 +1231,8 @@ The tap-to-continue page stops chat-app link previews from using up the single-u
 
 **Decision:** The password rule (≥8 characters, an uppercase and a lowercase
 English letter, a digit, and at most 72 bytes — the bcrypt limit, shown in the
-checklist only when exceeded) lives in one pure module, `apps/cortex/src/lib/password-rules.ts`.
+checklist only when exceeded) lives in one pure module — since #44
+`packages/auth/src/password-policy.ts`, re-exported by `apps/cortex/src/lib/password-rules.ts`.
 Every form that sets a password shows it as a live checklist and gates its
 submit on it, and every server action that sets a password re-checks it before
 calling Supabase. Generated temp passwords are made policy-compliant with the
@@ -1240,3 +1241,24 @@ same module.
 **Reasoning:** It mirrors the Supabase project policy, so users see the rule
 before GoTrue refuses them, with one message on every screen; one definition
 means the form, the server and the policy can't drift apart.
+
+## 44. Auth Security: Candidate Link Gate, Link Redaction, `created`, One Rule in the Seam
+
+**Decision:** A candidate portal account gets the same two "no password yet"
+flags as a staff account (#42) when the invite provisions it; the recruiter's
+"send again" mints a link only while the links flag is set and the account's only
+membership is the child org it names, re-reads the flag after the mint, and mints
+for the linked account's own email, never the candidate record's editable one,
+and only for an account bound to that very record (`cortex_candidate_record`,
+written by the service role at provisioning — `candidate_user_id` itself is
+recruiter-writable, so it proves nothing).
+The data-layer replaces the values of an intent's `redactInLog` keys with
+`[redacted]` in the `ai_log` row (staff and candidate login links).
+`addMemberToOrg` returns `created`, and the staff tool flags an account only when
+it is true. The password rule moved to `@platform/auth` and the signup seam uses it,
+mapping GoTrue's `weak_password` to the same "too weak" key.
+
+**Reasoning:** A login link is a password reset, so it must stop once the owner
+has a password, must go only to the account's real address, and must not sit in a
+long-lived log; deciding "created" from the path that ran removes a check-then-act
+race, and one rule in the seam means no screen can accept what another refuses.

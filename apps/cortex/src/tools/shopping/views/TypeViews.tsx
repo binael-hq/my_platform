@@ -4,8 +4,10 @@
  * The user's OWN list types (stage 2, decision 4A) — the small pieces the
  * screens share:
  *
- *   NewTypeModal      "New type": a name (unique per user, ignoring case) and
- *                     one of the accent colours (typeColors.ts).
+ *   TypeFormModal     "New type" / "Edit type": a name (unique per user,
+ *                     ignoring case) and one of the accent colours (typeColors.ts).
+ *   ManageTypesDialog "Manage types" (☰ on "My lists"): each type with rename /
+ *                     recolour and delete (confirmed; its lists stay, typeless).
  *   TypeChoices       a row of choices — "No type", each type, "＋ New type" —
  *                     used by the new-list form and the list's type dialog.
  *   ListTypeDialog    "List type" for one list: pick → saved at once.
@@ -21,7 +23,7 @@ import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n, type MessageKey } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
-import { CheckIcon, PlusIcon } from "@/components/icons";
+import { CheckIcon, CloseIcon, PencilIcon, PlusIcon } from "@/components/icons";
 import { SHOPPING_TYPES_KEY, useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import {
   TYPE_NAME_MAX,
@@ -29,6 +31,7 @@ import {
   type CreateTypeResult,
   type ListType,
   type ListTypes,
+  type UpdateTypeResult,
 } from "../logic";
 import { TYPE_COLORS, typeColorClasses, type TypeColor } from "../typeColors";
 import {
@@ -56,23 +59,32 @@ const COLOR_LABEL: Record<TypeColor, MessageKey> = {
   teal: "shopping.colorTeal",
 };
 
-/** "New type": name + colour. Hands the created type back. */
-export function NewTypeModal({
+/**
+ * "New type" / "Edit type": name + colour. Without `editing` it creates a type;
+ * with it, it renames / recolours that type. Hands the saved type back.
+ */
+export function TypeFormModal({
+  editing,
   onClose,
-  onCreated,
+  onSaved,
 }: {
+  /** The type to edit; omitted = create a new one. */
+  editing?: ListType;
   onClose: () => void;
-  onCreated: (type: ListType) => void;
+  onSaved: (type: ListType) => void;
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const mounted = useMounted();
   const { types } = useShoppingTypes();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState("");
-  // Default: the first colour no type uses yet, so new types stand apart.
-  const [color, setColor] = useState<TypeColor>(
-    () => TYPE_COLORS.find((c) => !types.some((ty) => ty.color === c)) ?? TYPE_COLORS[0],
+  const [name, setName] = useState(editing?.name ?? "");
+  // New: the first colour no type uses yet, so new types stand apart.
+  // Edit: the type's own colour (an unknown one falls back to the first).
+  const [color, setColor] = useState<TypeColor>(() =>
+    editing
+      ? (TYPE_COLORS.find((c) => c === editing.color) ?? TYPE_COLORS[0])
+      : (TYPE_COLORS.find((c) => !types.some((ty) => ty.color === c)) ?? TYPE_COLORS[0]),
   );
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -93,35 +105,50 @@ export function NewTypeModal({
       setFieldError(t("shopping.typeNameRequired"));
       return;
     }
-    if (types.some((ty) => sameTypeName(ty.name, trimmed))) {
+    // Another of MY types by that name (editing: the type itself doesn't count,
+    // so "Home" → "home" is allowed).
+    if (types.some((ty) => ty.id !== editing?.id && sameTypeName(ty.name, trimmed))) {
       setFieldError(t("shopping.typeNameExists"));
+      return;
+    }
+    if (editing && editing.name === trimmed && editing.color === color) {
+      onClose(); // nothing changed
       return;
     }
     setSubmitting(true);
     setWriteError(null);
-    const res = await runIntentAction("shopping.create_type", { name: trimmed, color });
+    const res = editing
+      ? await runIntentAction("shopping.update_type", { id: editing.id, name: trimmed, color })
+      : await runIntentAction("shopping.create_type", { name: trimmed, color });
     if (!mounted.current) return;
     setSubmitting(false);
     if (!res.ok) {
       setWriteError(res.code);
       return;
     }
-    const result = res.data as CreateTypeResult;
+    const result = res.data as CreateTypeResult | UpdateTypeResult;
     if ("error" in result) {
-      // The server's own check (this screen's list of types can be stale).
-      setFieldError(t("shopping.typeNameExists"));
+      // The server's own checks (this screen's list of types can be stale).
+      setFieldError(t(result.error === "notFound" ? "shopping.typeNotFound" : "shopping.typeNameExists"));
       inputRef.current?.focus();
       return;
     }
-    const created = result;
-    queryClient.setQueryData<ListTypes>(SHOPPING_TYPES_KEY, (prev) =>
-      prev ? { ...prev, types: [...prev.types, created] } : prev,
-    );
-    onCreated(created);
+    const saved = result;
+    queryClient.setQueryData<ListTypes>(SHOPPING_TYPES_KEY, (prev) => {
+      if (!prev) return prev;
+      return editing
+        ? { ...prev, types: prev.types.map((ty) => (ty.id === saved.id ? saved : ty)) }
+        : { ...prev, types: [...prev.types, saved] };
+    });
+    onSaved(saved);
   }
 
   return (
-    <Modal title={t("shopping.newTypeTitle")} onClose={onClose} onSubmit={submit}>
+    <Modal
+      title={t(editing ? "shopping.editTypeTitle" : "shopping.newTypeTitle")}
+      onClose={onClose}
+      onSubmit={submit}
+    >
       <WriteErrorBanner code={writeError} />
       <TextField
         label={t("shopping.typeName")}
@@ -159,7 +186,11 @@ export function NewTypeModal({
           })}
         </div>
       </div>
-      <FormActions submitLabel={t("shopping.create")} onCancel={onClose} submitting={submitting} />
+      <FormActions
+        submitLabel={t(editing ? "shopping.save" : "shopping.create")}
+        onCancel={onClose}
+        submitting={submitting}
+      />
     </Modal>
   );
 }
@@ -235,9 +266,9 @@ export function TypeChoices({
               onClick={(e) => e.stopPropagation()}
               onSubmit={(e) => e.stopPropagation()}
             >
-              <NewTypeModal
+              <TypeFormModal
                 onClose={() => setCreating(false)}
-                onCreated={(created) => {
+                onSaved={(created) => {
                   setCreating(false);
                   onChange(created.id);
                 }}
@@ -297,6 +328,133 @@ export function ListTypeDialog({ listId, onClose }: { listId: string; onClose: (
       <p className="type-caption text-muted">{t("shopping.listTypeHint")}</p>
       <WriteErrorBanner code={writeError} />
       <TypeChoices value={typeOf(listId)?.id ?? null} onChange={(id) => void choose(id)} disabled={saving} />
+    </Dialog>
+  );
+}
+
+/**
+ * "Manage types" (☰ on "My lists"): every one of MY types, each with ✎ (rename
+ * / recolour — TypeFormModal) and ✕ (delete, after a confirmation), plus
+ * "＋ New type". ONE layer at a time — the list, the form or the confirmation —
+ * so no modal ever sits inside another.
+ */
+export function ManageTypesDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const { types } = useShoppingTypes();
+  const [layer, setLayer] = useState<
+    { kind: "list" } | { kind: "new" } | { kind: "edit"; type: ListType } | { kind: "delete"; type: ListType }
+  >({ kind: "list" });
+  const back = () => setLayer({ kind: "list" });
+
+  if (layer.kind === "new") return <TypeFormModal onClose={back} onSaved={back} />;
+  if (layer.kind === "edit") return <TypeFormModal editing={layer.type} onClose={back} onSaved={back} />;
+  if (layer.kind === "delete") return <DeleteTypeDialog type={layer.type} onClose={back} />;
+
+  const iconButton =
+    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]";
+
+  return (
+    <Dialog title={t("shopping.manageTypes")} onClose={onClose}>
+      {types.length === 0 ? (
+        <p className="type-label text-muted">{t("shopping.noTypesYet")}</p>
+      ) : (
+        <ul className="flex flex-col gap-2xs">
+          {types.map((ty) => (
+            <li key={ty.id} className="flex items-center gap-xs rounded-md bg-screen px-sm py-2xs">
+              <TypeDot color={ty.color} />
+              <span className="min-w-0 flex-1 truncate type-body text-ink">{ty.name}</span>
+              <button
+                type="button"
+                aria-label={t("shopping.editTypeAria").replace("{name}", ty.name)}
+                onClick={() => setLayer({ kind: "edit", type: ty })}
+                className={iconButton}
+              >
+                <PencilIcon width={16} height={16} />
+              </button>
+              <button
+                type="button"
+                aria-label={t("shopping.deleteTypeAria").replace("{name}", ty.name)}
+                onClick={() => setLayer({ kind: "delete", type: ty })}
+                className={iconButton}
+              >
+                <CloseIcon width={16} height={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-sm pt-xs">
+        <button
+          type="button"
+          onClick={() => setLayer({ kind: "new" })}
+          className="flex flex-1 items-center justify-center gap-2xs rounded-md border border-dashed border-hairline py-sm type-label text-muted interactive"
+        >
+          <PlusIcon width={14} height={14} aria-hidden />
+          {t("shopping.newType")}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex-1 rounded-md bg-hairline py-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shopping.close")}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** "Delete this type?" — the lists that carried it stay, without a type. */
+function DeleteTypeDialog({ type, onClose }: { type: ListType; onClose: () => void }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const mounted = useMounted();
+  const [submitting, setSubmitting] = useState(false);
+  const [writeError, setWriteError] = useState<WriteErrorCode | null>(null);
+
+  async function confirm() {
+    if (submitting) return;
+    setSubmitting(true);
+    setWriteError(null);
+    const res = await runIntentAction("shopping.delete_type", { id: type.id });
+    if (!mounted.current) return;
+    setSubmitting(false);
+    if (!res.ok) {
+      setWriteError(res.code);
+      return;
+    }
+    // The DB cascaded the links away — mirror it: drop the type and every
+    // list→type link that pointed at it (the lists themselves are untouched).
+    queryClient.setQueryData<ListTypes>(SHOPPING_TYPES_KEY, (prev) => {
+      if (!prev) return prev;
+      const links = Object.fromEntries(Object.entries(prev.links).filter(([, typeId]) => typeId !== type.id));
+      return { ...prev, types: prev.types.filter((ty) => ty.id !== type.id), links };
+    });
+    onClose();
+  }
+
+  return (
+    <Dialog title={t("shopping.deleteTypeTitle")} onClose={onClose}>
+      <WriteErrorBanner code={writeError} />
+      <p className="type-body text-muted">{t("shopping.deleteTypeBody").replace("{name}", type.name)}</p>
+      <div className="flex gap-sm pt-xs">
+        <button
+          type="button"
+          onClick={() => void confirm()}
+          disabled={submitting}
+          className="flex-1 rounded-md bg-danger py-sm type-label text-on-fill interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shopping.deleteTypeConfirm")}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={submitting}
+          className="flex-1 rounded-md bg-hairline py-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shopping.cancel")}
+        </button>
+      </div>
     </Dialog>
   );
 }

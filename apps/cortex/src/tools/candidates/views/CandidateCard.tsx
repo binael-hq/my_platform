@@ -595,7 +595,9 @@ export function CandidateCard({
           <button
             type="button"
             title={t(candidate.candidateUserId ? "candidates.inviteResend" : "candidates.invite")}
-            aria-label={t(candidate.candidateUserId ? "candidates.inviteResend" : "candidates.invite")}
+            aria-label={t(
+              candidate.candidateUserId ? "candidates.inviteResend" : "candidates.invite",
+            )}
             disabled={invitePending}
             onClick={() => void handleInvite()}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted interactive hover:bg-hairline active:bg-hairline disabled:opacity-50 motion-safe:active:scale-[0.97]"
@@ -679,7 +681,11 @@ export function CandidateCard({
                 aria-label={t(copied ? "candidates.inviteCopied" : "candidates.inviteCopy")}
                 className="flex items-center justify-center text-muted interactive motion-safe:active:scale-[0.97]"
               >
-                {copied ? <CheckIcon width={14} height={14} /> : <CopyIcon width={14} height={14} />}
+                {copied ? (
+                  <CheckIcon width={14} height={14} />
+                ) : (
+                  <CopyIcon width={14} height={14} />
+                )}
               </button>
             </span>
             {/* CLOSE — LEFT side (inline-end in RTL). Hides the result panel. */}
@@ -716,7 +722,9 @@ export function CandidateCard({
                     ? "candidates.inviteErrorEmailExists"
                     : inviteError === "provisionFailed"
                       ? "candidates.inviteErrorProvisionFailed"
-                      : "candidates.inviteErrorFailed",
+                      : inviteError === "loginLinkNotEligible"
+                        ? "candidates.inviteErrorNotEligible"
+                        : "candidates.inviteErrorFailed",
             )}
           </span>
         </p>
@@ -906,10 +914,7 @@ export function CandidateCard({
                 icon={<MailIcon width={14} height={14} className="shrink-0" />}
               />
               <CardField label={t("candidates.cityLabel")} value={candidate.city} />
-              <CardField
-                label={t("candidates.availabilityLabel")}
-                value={candidate.availability}
-              />
+              <CardField label={t("candidates.availabilityLabel")} value={candidate.availability} />
               <CardField label={t("candidates.salaryLabel")} value={candidate.salaryExpectation} />
               {/* STATUS — the booleans, stated explicitly either way (moved
                   here from the old identity header; said ONCE, in details). */}

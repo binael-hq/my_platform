@@ -14,11 +14,20 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Users (in progress, PR 3 — password rules):** one password rule in
-  `apps/cortex/src/lib/password-rules.ts` (≥8, uppercase + lowercase English
-  letter, digit — matching the Supabase policy), checked in the form and on the
-  server for signup, set-password and My account; a live ✓ checklist under the
-  field; one "weak password" message; the show/hide eye sits inside the field.
+- **Users (in progress, PR 4 — auth security):** a recruiter can re-send a
+  candidate's login link only until the candidate chooses a password (same two
+  flags as staff; choosing a password is now mandatory for candidates), and the
+  link always goes to the candidate account's own email; login links are never
+  stored in `ai_log` (`[redacted]`); staff `add_member` knows from
+  `addMemberToOrg` whether it really created the account (no race); the signup
+  seam in `@platform/auth` uses the app's password rule and its "too weak"
+  message (ARCHITECTURE.md #44). No migration.
+- **Users (PR 3, done — password rules):** one password rule (≥8 and ≤72 bytes,
+  uppercase + lowercase English letter, digit — matching the Supabase policy),
+  now defined in `@platform/auth` (`password-policy.ts`), checked in the form and
+  on the server for signup, set-password and My account; a live ✓ checklist
+  under the field; one "weak password" message; the show/hide eye sits inside
+  the field.
 - **Users (PR 2, done — staff login link):** after a manager adds an
   employee in the staff tool, they get a one-time personal login link to send on
   WhatsApp (or copy); the employee taps it (`/join` → Continue), must choose a
@@ -53,7 +62,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   (☰ rename/type/delete, ＋ add row, 🔍 search, ✓ show/hide bought), and
   personal list types with a colour and a filter (migration `20261123000001`
   applied; creating a type fixed — it no longer sends `id`, which the column
-  grants refuse).
+  grants refuse), managed from ☰ on "My lists" (rename, recolour, delete).
   Stage 3 started: item memory — the add row suggests names already on my
   lists (no migration).
   Personal training: in progress, stage 1 (plans each in their own small root
