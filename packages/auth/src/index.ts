@@ -621,7 +621,8 @@ export async function createOrganizationWithFirstAdmin(
   if (organizationName.length === 0) return fail("invalidOrgName");
   if (!ORG_ADMIN_EMAIL_RE.test(adminEmail)) return fail("invalidEmail");
   if (adminDisplayName.length === 0) return fail("invalidName");
-  if (input.adminPassword.length < 6) return fail("invalidPassword");
+  // The platform password rule (./password-policy.ts), same as signup.
+  if (!isPasswordStrong(input.adminPassword)) return fail("invalidPassword");
 
   // --- Privileged provisioning (service role) --------------------------------
   // Track what we created so we can roll back on any later failure.
@@ -1037,7 +1038,9 @@ export async function createChildOrgWithMember(
   if (displayName.length === 0 || input.displayName.length > MAX_MEMBER_NAME_LEN) {
     return fail("invalidName");
   }
-  if (input.password.length < 6) return fail("invalidPassword");
+  // The platform password rule (./password-policy.ts), same as signup. Callers
+  // pass a generated secret made compliant with satisfyPasswordPolicy.
+  if (!isPasswordStrong(input.password)) return fail("invalidPassword");
   if (!parentOrganizationId) return fail("invalidRequest");
 
   // --- Authorization (acting client, RLS-scoped) — the security boundary -----

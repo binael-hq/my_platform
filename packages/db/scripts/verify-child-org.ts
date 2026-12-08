@@ -42,7 +42,11 @@ const ANON = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const SECRET = process.env.SUPABASE_SECRET_KEY;
 if (!URL || !ANON || !SECRET) throw new Error("Missing Supabase env in root .env");
 
-const TEMP_PASSWORD = "123456";
+// Seeded users (seed.ts) were created before the password rule and keep
+// "123456" — signing in with it still works. Users THIS harness creates must meet
+// the platform rule (@platform/auth isPasswordStrong: 8+, upper, lower, digit).
+const SEED_PASSWORD = "123456";
+const NEW_USER_PASSWORD = "Test1234";
 
 // Fixtures created by THIS harness (seeded data is never touched).
 const CHILD_A_NAME = "Child Org A (verify)";
@@ -65,11 +69,11 @@ function check(label: string, ok: boolean, detail = ""): void {
 }
 
 /** Sign in and return an authenticated client (RLS applies as that user). */
-async function signInClient(email: string): Promise<{ client: SupabaseClient; userId: string }> {
+async function signInClient(email: string, password: string = SEED_PASSWORD): Promise<{ client: SupabaseClient; userId: string }> {
   const client = createClient(URL!, ANON!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data, error } = await client.auth.signInWithPassword({ email, password: TEMP_PASSWORD });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error || !data.user) throw new Error(`sign in ${email}: ${error?.message ?? "no user"}`);
   return { client, userId: data.user.id };
 }
@@ -141,7 +145,7 @@ async function main(): Promise<void> {
     parentOrganizationId: orgA,
     email: EMP_A_EMAIL,
     displayName: "Child A Employee",
-    password: TEMP_PASSWORD,
+    password: NEW_USER_PASSWORD,
   });
   check("child A provisioned (error null)", resA.error === null, resA.error ?? "");
   const resB = await createChildOrgWithMember(adminAClient, admin, {
@@ -149,7 +153,7 @@ async function main(): Promise<void> {
     parentOrganizationId: orgA,
     email: EMP_B_EMAIL,
     displayName: "Child B Employee",
-    password: TEMP_PASSWORD,
+    password: NEW_USER_PASSWORD,
   });
   check("child B provisioned (error null)", resB.error === null, resB.error ?? "");
   if (!resA.organizationId || !resA.userId || !resB.organizationId || !resB.userId) {
@@ -193,12 +197,12 @@ async function main(): Promise<void> {
     await holdsRole(admin, empBId, childB, false)
   );
 
-  const empALogin = await signInClient(EMP_A_EMAIL).then(
+  const empALogin = await signInClient(EMP_A_EMAIL, NEW_USER_PASSWORD).then(
     () => true,
     () => false
   );
   check("employee A can log in with the given password", empALogin);
-  const empBLogin = await signInClient(EMP_B_EMAIL).then(
+  const empBLogin = await signInClient(EMP_B_EMAIL, NEW_USER_PASSWORD).then(
     () => true,
     () => false
   );
@@ -212,7 +216,7 @@ async function main(): Promise<void> {
     parentOrganizationId: orgA,
     email: "denied1@childorga.com",
     displayName: "Denied One",
-    password: TEMP_PASSWORD,
+    password: NEW_USER_PASSWORD,
   });
   check(
     "plain Org A member rejected with EXACTLY 'notAllowed'",
@@ -228,7 +232,7 @@ async function main(): Promise<void> {
     parentOrganizationId: orgA,
     email: "denied2@childorga.com",
     displayName: "Denied Two",
-    password: TEMP_PASSWORD,
+    password: NEW_USER_PASSWORD,
   });
   check(
     "Org B admin rejected cross-tenant with EXACTLY 'notAllowed'",
@@ -277,7 +281,7 @@ async function main(): Promise<void> {
 
   // --- Scenario 4: a child cannot read its parent ----------------------------
   console.log("\n[4] A child cannot read its parent");
-  const { client: empAClient } = await signInClient(EMP_A_EMAIL);
+  const { client: empAClient } = await signInClient(EMP_A_EMAIL, NEW_USER_PASSWORD);
   const empAPair = await empAClient.from("notes").select("id").in("id", [noteParent, noteChildA]);
   const empAPairIds = new Set(((empAPair.data ?? []) as Array<{ id: string }>).map((n) => n.id));
   check("employee A reads the child A note (positive control — reads work)", empAPairIds.has(noteChildA));
