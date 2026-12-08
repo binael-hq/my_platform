@@ -136,8 +136,29 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **Security 2 (branch `feat/auth-security-2`): built, branch pushed, no PR yet;
-  migrations written, NOT applied.** ARCHITECTURE.md #45.
+- **Platform admin screen: built, not merged** (branch `feat/platform-admin`).
+  No migration, no `packages` change. ARCHITECTURE.md #46.
+  - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
+    `loadPlatformOverview`, which checks `isPlatformOwner` on the caller's own
+    client FIRST and only then reads with the service client; not an owner →
+    `notFound()`. The profile shows the row only to owners (decoration; the
+    page is the gate).
+  - Users tab: email, name, registered, last sign-in, active businesses with
+    role names (Admin/Member shown translated), search by name/email/business.
+    Businesses tab: every active org (child orgs show their parent) with members
+    and roles.
+  - "Send login link": the staff rule (`tools/staff/login-link-core.ts`
+    `checkLoginLinkTarget` + `mintLoginLink`, now exported and shared) with gate 1
+    = platform owner; the org is the account's own pending-password org;
+    candidate accounts are left out (the recruiter's flow). Every attempt is
+    written to `ai_log` (`platform_admin.issue_login_link`, actor's active org,
+    target id + outcome, never the link), BEFORE the mint for an eligible target:
+    no audit row → no new token. The list's button is a hint computed from the
+    loaded rows (paged past PostgREST's 1000-row cap); the action re-checks.
+  - To use it: a row per owner in `public.platform_admins` (service role / SQL
+    editor only; the table is sealed to clients).
+- **Security 2: done** (#28); the three migrations are applied (DB Migrations run
+  #10) and both triggers were checked against the live DB. ARCHITECTURE.md #45.
   - `20261208000001`: trigger on `auth.users` — a password change (any path,
     incl. GoTrue `PUT /user`) drops `cortex_pending_password_org` and
     `cortex_must_set_password`. Known limit (review): a single GoTrue call that

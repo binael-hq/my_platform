@@ -1277,3 +1277,21 @@ login links in `ai_log` are redacted once (`20261208000003`). The remaining
 GoTrue, so only the database sees every password change; and a column the app
 trusts for a privileged action must not be writable by the very role it protects
 against.
+
+---
+
+## 46. Platform Admin Screen: Owner Check First, Service Reads After, Staff Link Rule
+
+**Decision:** The "ניהול מערכת" screen (`/profile/admin`) is for platform owners
+only (`platform_admins`, via the `auth_user_is_platform_owner` RPC on the
+caller's own client). The check runs on the server inside the same function that
+reads the data, before the service client reads anything; anyone else gets the
+ordinary 404. Its one write, a first-login link, reuses the staff tool's gates
+2–5 and mint unchanged (gate 1 becomes "platform owner"; candidate accounts are
+left to the recruiter's flow), and every attempt is written to `ai_log` (in the
+actor's active org, without the link), before the mint for an eligible target.
+
+**Reasoning:** This follows approach (b) of the platform-owner migration: cross-org
+power lives only in server code behind an app check, with no RLS widened. Sharing
+the staff rule means there is one definition of "this account may still get a
+link", and a 404 does not confirm the screen exists.
