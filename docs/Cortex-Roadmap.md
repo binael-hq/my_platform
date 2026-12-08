@@ -136,8 +136,29 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **Security 2 (branch `feat/auth-security-2`): built, branch pushed, no PR yet;
-  migrations written, NOT applied.** ARCHITECTURE.md #45.
+- **Platform admin screen: built, not merged** (branch `feat/platform-admin`).
+  No migration, no `packages` change. ARCHITECTURE.md #46.
+  - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
+    `loadPlatformOverview`, which checks `isPlatformOwner` on the caller's own
+    client FIRST and only then reads with the service client; not an owner →
+    `notFound()`. The profile shows the row only to owners (decoration; the
+    page is the gate).
+  - Users tab: email, name, registered, last sign-in, active businesses with
+    role names (Admin/Member shown translated), search by name/email/business.
+    Businesses tab: every active org (child orgs show their parent) with members
+    and roles.
+  - "Send login link": the staff rule (`tools/staff/login-link-core.ts`
+    `checkLoginLinkTarget` + `mintLoginLink`, now exported and shared) with gate 1
+    = platform owner; the org is the account's own pending-password org;
+    candidate accounts are left out (the recruiter's flow). Every attempt is
+    written to `ai_log` (`platform_admin.issue_login_link`, actor's active org,
+    target id + outcome, never the link), BEFORE the mint for an eligible target:
+    no audit row → no new token. The list's button is a hint computed from the
+    loaded rows (paged past PostgREST's 1000-row cap); the action re-checks.
+  - To use it: a row per owner in `public.platform_admins` (service role / SQL
+    editor only; the table is sealed to clients).
+- **Security 2: done** (#28); the three migrations are applied (DB Migrations run
+  #10) and both triggers were checked against the live DB. ARCHITECTURE.md #45.
   - `20261208000001`: trigger on `auth.users` — a password change (any path,
     incl. GoTrue `PUT /user`) drops `cortex_pending_password_org` and
     `cortex_must_set_password`. Known limit (review): a single GoTrue call that
@@ -391,6 +412,15 @@ not the org's name. See ARCHITECTURE.md #38.
     is bought) → a confirmation with the count → every checked item of the
     list is deleted (`shopping.clear_bought`, one DELETE under the same RLS as
     deleting one item); the items to buy stay. No migration.
+  - Faster "My lists" / Home card: `shopping.list_lists` no longer reads every
+    item row to count them. On the server (`list-summaries-logic.ts`, the
+    per-user RLS client) one read returns the lists with two embedded PostgREST
+    counts — `total` and `to_buy` (`checked = false`). Measured with test1, 5
+    lists × 30 items: 5 rows / 0.8 KB in 1 request instead of 155 rows / 56 KB
+    in 2. It also removes a silent cap: the old read stopped at the API's
+    row limit (Supabase's default is 1000), so a user with more items saw wrong counts. No migration.
+    Still reading every item: the item memory (`shopping.item_suggestions`,
+    when a list opens) — it needs the names.
   - Polish review (phone, he/en, light/dark, long names, many items): fixed —
     a long quantity no longer hides the item name or runs off the screen; the
     item row's tick target is the full row (it was 24px); ✎ / ✕ name their
