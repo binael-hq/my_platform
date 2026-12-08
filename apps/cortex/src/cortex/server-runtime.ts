@@ -62,6 +62,7 @@ import { createShoppingIntents } from "@/tools/shopping/intents";
 import { createShoppingListeners } from "@/tools/shopping/events";
 import { createShoppingCreateList } from "@/tools/shopping/create-list-logic";
 import { createShoppingDeleteList } from "@/tools/shopping/delete-list-logic";
+import { createShoppingListSummaries } from "@/tools/shopping/list-summaries-logic";
 import { manifest as trainingManifest } from "@/tools/training/manifest";
 import { createTrainingLogic } from "@/tools/training/logic";
 import { createTrainingIntents } from "@/tools/training/intents";
@@ -244,6 +245,8 @@ function build(): DataLayer {
     createList: createShoppingCreateList({ getRls, service }),
     // Deleting a list also hides its org (service client) — same seam.
     deleteList: createShoppingDeleteList({ getRls, service }),
+    // "My lists" counts made by the database — no item rows (per-user RLS client).
+    readListSummaries: createShoppingListSummaries({ getRls }),
   });
   if (!getApp(shoppingManifest.id)) {
     registerApp(shoppingManifest, createShoppingIntents(shoppingLogic), createShoppingListeners(shoppingLogic));

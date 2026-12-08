@@ -412,6 +412,15 @@ not the org's name. See ARCHITECTURE.md #38.
     is bought) → a confirmation with the count → every checked item of the
     list is deleted (`shopping.clear_bought`, one DELETE under the same RLS as
     deleting one item); the items to buy stay. No migration.
+  - Faster "My lists" / Home card: `shopping.list_lists` no longer reads every
+    item row to count them. On the server (`list-summaries-logic.ts`, the
+    per-user RLS client) one read returns the lists with two embedded PostgREST
+    counts — `total` and `to_buy` (`checked = false`). Measured with test1, 5
+    lists × 30 items: 5 rows / 0.8 KB in 1 request instead of 155 rows / 56 KB
+    in 2. It also removes a silent cap: the old read stopped at the API's
+    row limit (Supabase's default is 1000), so a user with more items saw wrong counts. No migration.
+    Still reading every item: the item memory (`shopping.item_suggestions`,
+    when a list opens) — it needs the names.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 

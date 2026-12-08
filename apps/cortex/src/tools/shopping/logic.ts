@@ -301,6 +301,21 @@ function toList(row: DbRow): List {
   return { id: String(row.id), name: String(row.name), orgId: String(row.org_id) };
 }
 
+/** `[{ count: n }]` — what PostgREST returns for an embedded `table(count)`. */
+function embeddedCount(value: unknown): number {
+  const first = Array.isArray(value) ? (value[0] as { count?: unknown } | undefined) : undefined;
+  return Number(first?.count ?? 0);
+}
+
+/**
+ * One "My lists" row from a read that counted the items IN THE DATABASE:
+ * `id, name, org_id, total:<items>(count), to_buy:<items>(count)` with
+ * `to_buy.checked = false` (see list-summaries-logic.ts).
+ */
+export function toListSummary(row: DbRow): ListSummary {
+  return { ...toList(row), total: embeddedCount(row.total), toBuy: embeddedCount(row.to_buy) };
+}
+
 function toItem(row: DbRow): Item {
   return {
     id: String(row.id),
@@ -316,9 +331,14 @@ export function createShoppingLogic({
   emit: _emit,
   createList,
   deleteList,
+  readListSummaries,
 }: {
   db: CortexDb;
   emit: Emit;
+  /** INJECTED, server only: "My lists" with the counts made by the database
+   *  (no item rows read). Without it — the client runtime, tests — the counts
+   *  are made here from every item row. */
+  readListSummaries?: (ctx: Ctx) => Promise<ListSummary[]>;
   /** INJECTED — the server passes the real implementation; the client passes a
    *  throwing stub (createList never runs client-side). */
   createList: (input: CreateListInput, ctx: Ctx) => Promise<CreateListResult>;
@@ -326,9 +346,11 @@ export function createShoppingLogic({
   deleteList: (input: DeleteListInput, ctx: Ctx) => Promise<DeleteListResult>;
 }): ShoppingLogic {
   return {
-    async listLists(_input, _ctx) {
+    async listLists(_input, ctx) {
       // NO org filter on purpose: RLS returns exactly the lists of the orgs the
-      // user is a member of. One read of the not-yet-bought items for the counts.
+      // user is a member of. On the server the database counts the items (one
+      // read, no item rows); otherwise one read of every item, counted here.
+      if (readListSummaries) return readListSummaries(ctx);
       const lists = (await db.select(LISTS_TABLE)).map(toList);
       const items = await db.select(ITEMS_TABLE);
       return lists.map((l) => {
