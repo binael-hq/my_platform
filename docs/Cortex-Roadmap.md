@@ -352,6 +352,14 @@ not the org's name. See ARCHITECTURE.md #38.
     already have a type with this name" (checked on the screen and the server).
     No migration: the column grants of `20261123000001` already allow UPDATE of
     (name, color, updated_at) and DELETE, owner-only by RLS.
+  - Stage 3, item memory: typing in the add row (2+ characters) offers up to 5
+    names the user already has on ANY of their lists, bought ones included,
+    above the row (the bar itself unchanged). Names that start with the text
+    first, then a later word that does; inside each, most used then most
+    recent. A pick fills the name only (quantity varies). Not offered: the
+    exact text typed, or an item still to buy on this list. NO migration —
+    read from the existing items (`shopping.item_suggestions`, under RLS), so a
+    DELETED item is forgotten; a lasting history would need its own table.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 

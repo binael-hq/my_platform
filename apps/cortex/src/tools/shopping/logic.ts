@@ -133,6 +133,97 @@ export interface DeleteItemInput {
   id: string;
 }
 
+/**
+ * Item memory (stage 3): one name the user has had on any of their lists,
+ * bought or not. No table of its own — it is read from the items that exist.
+ */
+export interface ItemSuggestion {
+  /** The most recent spelling of the name. */
+  name: string;
+  /** How many items, across all the user's lists, carry this name. */
+  count: number;
+  /** created_at of the newest of them (ISO). */
+  lastUsed: string;
+}
+
+/** Suggestions shown at most while typing an item name. */
+export const SUGGESTIONS_MAX = 5;
+/** Typed characters before any suggestion is shown ("חל" → "חלב"). */
+export const SUGGEST_MIN_CHARS = 2;
+
+/** One spelling of a name for comparing: trimmed, single spaces, lower case. */
+export function itemNameKey(name: string, locale?: string): string {
+  return name.replace(/\s+/g, " ").trim().toLocaleLowerCase(locale);
+}
+
+/**
+ * Group item rows by name (itemNameKey): how often, how recently, newest
+ * spelling. Sorted most used first, then most recent.
+ */
+export function buildItemSuggestions(rows: readonly DbRow[]): ItemSuggestion[] {
+  const byKey = new Map<string, ItemSuggestion>();
+  for (const row of rows) {
+    const name = String(row.name ?? "").replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    const createdAt = String(row.created_at ?? "");
+    const key = itemNameKey(name);
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, { name, count: 1, lastUsed: createdAt });
+    } else {
+      prev.count += 1;
+      if (createdAt > prev.lastUsed) {
+        prev.lastUsed = createdAt;
+        prev.name = name;
+      }
+    }
+  }
+  return [...byKey.values()].sort(
+    (a, b) => b.count - a.count || b.lastUsed.localeCompare(a.lastUsed),
+  );
+}
+
+/** The memory after adding one item — the screen patches its cache with it. */
+export function rememberItem(
+  all: readonly ItemSuggestion[],
+  name: string,
+  createdAt: string,
+): ItemSuggestion[] {
+  const key = itemNameKey(name);
+  const found = all.some((s) => itemNameKey(s.name) === key);
+  const next = found
+    ? all.map((s) => (itemNameKey(s.name) === key ? { name, count: s.count + 1, lastUsed: createdAt } : s))
+    : [...all, { name, count: 1, lastUsed: createdAt }];
+  return next.sort((a, b) => b.count - a.count || b.lastUsed.localeCompare(a.lastUsed));
+}
+
+/**
+ * The suggestions for what is typed: names that START with it first, then
+ * names with a later word that starts with it; inside each group the input
+ * order (most used, then most recent) is kept. Never the exact name typed, nor
+ * one in `exclude` (the list's items still to buy). At most SUGGESTIONS_MAX;
+ * none below SUGGEST_MIN_CHARS.
+ */
+export function matchItemSuggestions(
+  all: readonly ItemSuggestion[],
+  typed: string,
+  exclude: readonly string[],
+  locale?: string,
+): ItemSuggestion[] {
+  const needle = itemNameKey(typed, locale);
+  if (needle.length < SUGGEST_MIN_CHARS) return [];
+  const skip = new Set(exclude.map((n) => itemNameKey(n, locale)));
+  const starts: ItemSuggestion[] = [];
+  const wordStarts: ItemSuggestion[] = [];
+  for (const s of all) {
+    const key = itemNameKey(s.name, locale);
+    if (key === needle || skip.has(key)) continue;
+    if (key.startsWith(needle)) starts.push(s);
+    else if (key.includes(` ${needle}`)) wordStarts.push(s);
+  }
+  return [...starts, ...wordStarts].slice(0, SUGGESTIONS_MAX);
+}
+
 export interface RenameListInput {
   id: string;
   name: string;
@@ -169,6 +260,8 @@ export interface ShoppingLogic {
   updateItem(input: UpdateItemInput, ctx: Ctx): Promise<{ id: string }>;
   setChecked(input: SetCheckedInput, ctx: Ctx): Promise<{ id: string }>;
   deleteItem(input: DeleteItemInput, ctx: Ctx): Promise<{ id: string }>;
+  /** Item memory: every name on any list the user can read, bought or not. */
+  itemSuggestions(input: Record<string, never>, ctx: Ctx): Promise<ItemSuggestion[]>;
 
   /** The user's own types + their list→type links; `available` false when the
    *  tables are not migrated yet. */
@@ -302,6 +395,13 @@ export function createShoppingLogic({
     async deleteItem(input, _ctx) {
       await db.delete(ITEMS_TABLE, { id: input.id });
       return { id: input.id };
+    },
+
+    async itemSuggestions(_input, _ctx) {
+      // NO filter on purpose, like listLists: RLS returns the items of every
+      // list the user is in (theirs and shared), bought ones included. Read
+      // only — no new table, no migration.
+      return buildItemSuggestions(await db.select(ITEMS_TABLE));
     },
 
     // --- personal list types (stage 2) ---------------------------------------

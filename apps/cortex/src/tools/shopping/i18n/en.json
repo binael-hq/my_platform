@@ -59,6 +59,7 @@
   "boughtHeading": "Bought",
   "addItem": "Add item",
   "addItemPlaceholder": "What do you need?",
+  "suggestions": "Items you added before",
   "itemName": "Item name",
   "itemNameRequired": "Give the item a name",
   "quantity": "Quantity",
