@@ -117,6 +117,14 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       output: z.object({ cleared: z.number() }),
       handler: (input, ctx) => logic.clearBought(input, ctx),
     }),
+    defineIntent({
+      name: "shopping.item_suggestions",
+      description:
+        "Item memory: every item name on any of the user's lists (bought or not), most used first",
+      input: z.object({}),
+      output: z.array(z.object({ name: z.string(), count: z.number(), lastUsed: z.string() })),
+      handler: (input, ctx) => logic.itemSuggestions(input, ctx),
+    }),
 
     // --- personal list types --------------------------------------------------
     defineIntent({
@@ -138,6 +146,26 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       // The new type, or "nameExists" (the user already has a type by that name).
       output: z.union([listType, z.object({ error: z.literal("nameExists") })]),
       handler: (input, ctx) => logic.createType(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.update_type",
+      description: "Rename and/or recolour one of the user's own list types",
+      input: z.object({
+        id: z.string().min(1),
+        name: z.string().trim().min(1).max(TYPE_NAME_MAX),
+        color: colorToken,
+      }),
+      // The updated type, or a refusal the screen explains.
+      output: z.union([listType, z.object({ error: z.enum(["nameExists", "notFound"]) })]),
+      handler: (input, ctx) => logic.updateType(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.delete_type",
+      description:
+        "Delete one of the user's own list types; lists that carried it lose the type, the lists stay",
+      input: z.object({ id: z.string().min(1) }),
+      output: z.object({ id: z.string() }),
+      handler: (input, ctx) => logic.deleteType(input, ctx),
     }),
     defineIntent({
       name: "shopping.set_list_type",
