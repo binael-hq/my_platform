@@ -7,8 +7,10 @@
  * semicolon (a copy from Excel / Google Sheets / WhatsApp); every piece is read
  * by WHAT IT LOOKS LIKE, not its position: a piece with "@" is the email, a
  * piece that is an Israeli mobile is the phone, everything else joins into the
- * name. Empty lines are skipped. A header line ("שם, אימייל, טלפון") has no email
- * and no phone, so it is skipped too.
+ * name. Empty lines are skipped. The FIRST line is skipped when it has no email
+ * and no phone (a header: "שם, אימייל, טלפון"). Any other line becomes a row even
+ * without an email — so a typo ("dana.gmail.com") shows up as "email missing"
+ * for the manager to fix, instead of silently disappearing.
  */
 import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
 
@@ -26,6 +28,7 @@ export const EMPTY_ROW: BulkRow = { name: "", email: "", phone: "" };
 /** Rows from pasted text (at most {@link BULK_MAX_ROWS}; `truncated` says more were cut). */
 export function parseBulkText(text: string): { rows: BulkRow[]; truncated: boolean } {
   const rows: BulkRow[] = [];
+  let first = true;
   for (const line of text.split(/\r?\n/)) {
     const pieces = line
       .split(/[\t,;]/)
@@ -40,7 +43,9 @@ export function parseBulkText(text: string): { rows: BulkRow[]; truncated: boole
       else if (!phone && normalizeIsraeliMobile(piece)) phone = piece;
       else nameParts.push(piece);
     }
-    if (!email && !phone) continue; // a header or a stray line
+    const isHeader = first && !email && !phone;
+    first = false;
+    if (isHeader) continue;
     rows.push({ name: nameParts.join(" "), email, phone });
   }
   return { rows: rows.slice(0, BULK_MAX_ROWS), truncated: rows.length > BULK_MAX_ROWS };
