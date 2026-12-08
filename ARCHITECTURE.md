@@ -1262,3 +1262,20 @@ mapping GoTrue's `weak_password` to the same "too weak" key.
 has a password, must go only to the account's real address, and must not sit in a
 long-lived log; deciding "created" from the path that ran removes a check-then-act
 race, and one rule in the seam means no screen can accept what another refuses.
+
+---
+
+## 46. Platform Admin Screen: Owner Check First, Service Reads After, Staff Link Rule
+
+**Decision:** The "ניהול מערכת" screen (`/profile/admin`) is for platform owners
+only (`platform_admins`, via the `auth_user_is_platform_owner` RPC on the
+caller's own client). The check runs on the server inside the same function that
+reads the data, before the service client reads anything; anyone else gets the
+ordinary 404. Its one write, a first-login link, reuses the staff tool's gates
+2–5 and mint unchanged (gate 1 becomes "platform owner"), and every attempt is
+written to `ai_log` without the link.
+
+**Reasoning:** This follows approach (b) of the platform-owner migration: cross-org
+power lives only in server code behind an app check, with no RLS widened. Sharing
+the staff rule means there is one definition of "this account may still get a
+link", and a 404 does not confirm the screen exists.

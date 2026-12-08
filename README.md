@@ -14,6 +14,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Platform admin (in progress):** a "ניהול מערכת" screen under the profile
+  (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
+  gets a 404, checked on the server): all users (email, name, registered, last
+  sign-in, businesses + roles, search) and all businesses with their members; a
+  "send login link" for an account that has not chosen a password yet, under the
+  staff rule (ARCHITECTURE.md #46). No migration.
 - **Users (in progress, PR 4 — auth security):** a recruiter can re-send a
   candidate's login link only until the candidate chooses a password (same two
   flags as staff; choosing a password is now mandatory for candidates), and the

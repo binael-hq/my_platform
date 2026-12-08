@@ -94,6 +94,8 @@ interface ProfileViewProps {
   userId: string;
   /** A short-lived signed URL for the profile photo, or null when there is none. */
   avatarUrl: string | null;
+  /** A platform owner (platform_admins) — shows the "platform admin" row. */
+  platformAdmin: boolean;
 }
 
 export function ProfileView({
@@ -104,6 +106,7 @@ export function ProfileView({
   positions,
   userId,
   avatarUrl,
+  platformAdmin,
 }: ProfileViewProps) {
   const { t } = useI18n();
   // The REAL name now, falling back to the email's local part when display_name
@@ -180,6 +183,13 @@ export function ProfileView({
           ))}
         </ListSection>
       ))}
+
+      {/* Platform owners only: the cross-business admin screen. */}
+      {platformAdmin ? (
+        <ListSection title={t("profile.platformAdmin")}>
+          <ListRow href="/profile/admin" icon={<BuildingIcon />} label={t("profile.platformAdmin")} />
+        </ListSection>
+      ) : null}
 
       {/* Account — "My account" (change password, sign out) leads the section,
           followed by the quick sign-out row: a lone destructive action whose form

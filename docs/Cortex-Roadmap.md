@@ -136,6 +136,24 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Platform admin screen: built, not merged** (branch `feat/platform-admin`).
+  No migration, no `packages` change. ARCHITECTURE.md #46.
+  - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
+    `loadPlatformOverview`, which checks `isPlatformOwner` on the caller's own
+    client FIRST and only then reads with the service client; not an owner →
+    `notFound()`. The profile shows the row only to owners (decoration; the
+    page is the gate).
+  - Users tab: email, name, registered, last sign-in, active businesses with
+    role names (Admin/Member shown translated), search by name/email/business.
+    Businesses tab: every active org (child orgs show their parent) with members
+    and roles.
+  - "Send login link": the staff rule (`tools/staff/login-link-core.ts`
+    `checkLoginLinkTarget` + `mintLoginLink`, now exported and shared) with gate 1
+    = platform owner; the org is the account's own pending-password org. Every
+    attempt is written to `ai_log` (`platform_admin.issue_login_link`, target id
+    + outcome, never the link); no audit row → no link.
+  - To use it: a row per owner in `public.platform_admins` (service role / SQL
+    editor only; the table is sealed to clients).
 - **PR 4 (auth security): in review.** No migration. Touches `packages/auth` and
   `packages/cortex-core` (approved by the lead maintainer, for these items only).
   ARCHITECTURE.md #44.
