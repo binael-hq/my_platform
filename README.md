@@ -17,7 +17,17 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **Staff redesign (in progress):** the staff tool has the other tools' layout
   — Employees / Add / Roles in a floating bottom bar, Hebrew role names
   ("מנהל" / "עובד"). Same logic and permissions. No migration.
-- **Users (in progress, PR 4 — auth security):** a recruiter can re-send a
+- **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile
+  (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
+  gets a 404, checked on the server): all users (email, name, registered, last
+  sign-in, businesses + roles, search) and all businesses with their members; a
+  "send login link" for an account that has not chosen a password yet, under the
+  staff rule (ARCHITECTURE.md #46). No migration.
+- **Users (security 2, done — #28):** DB triggers so a password change by any
+  path ends first-login links, and so a recruiter can't re-point a candidate
+  record's account; old links redacted in `ai_log` (migrations applied —
+  ARCHITECTURE.md #45).
+- **Users (PR 4, done — auth security):** a recruiter can re-send a
   candidate's login link only until the candidate chooses a password (same two
   flags as staff; choosing a password is now mandatory for candidates), and the
   link always goes to the candidate account's own email; login links are never
@@ -65,7 +75,14 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   (☰ rename/type/delete, ＋ add row, 🔍 search, ✓ show/hide bought), and
   personal list types with a colour and a filter (migration `20261123000001`
   applied; creating a type fixed — it no longer sends `id`, which the column
-  grants refuse).
+  grants refuse), managed from ☰ on "My lists" (rename, recolour, delete).
+  Stage 3 started: item memory — the add row suggests names already on my
+  lists (no migration).
+  "Clear bought items" in a list's ☰ menu (after a confirmation).
+  "My lists" and the Home card read counts made by the database instead of
+  every item row (no migration).
+  Polish review: long quantities and type names no longer hide text, a
+  full-height tick target, named row actions; open findings in the roadmap.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

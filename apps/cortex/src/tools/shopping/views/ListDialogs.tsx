@@ -1,8 +1,11 @@
 "use client";
 
 /**
- * The list's two occasional actions, opened from the ☰ menu in the floating
+ * The list's occasional actions, opened from the ☰ menu in the floating
  * bar (ShoppingBar.tsx):
+ *
+ *   Clear bought — after a confirmation, `shopping.clear_bought`: every checked
+ *                  item of the list is deleted; the items to buy stay.
  *
  *   Rename list — the list's name in `shopping_lists` only; the org's name
  *                 (`<list name> · <6 chars>`) never changes.
@@ -18,8 +21,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useI18n, type MessageKey } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
 import { SHOPPING_LISTS_KEY, shoppingListKey } from "@/lib/query/useShoppingList";
+import { listItemsKey } from "@/lib/query/useShoppingItems";
 import { SHOPPING_ROUTE } from "../nav";
-import { LIST_NAME_MAX, type DeleteListResult, type List } from "../logic";
+import { LIST_NAME_MAX, type DeleteListResult, type Item, type List } from "../logic";
 import {
   Dialog,
   FormActions,
@@ -161,6 +165,75 @@ export function DeleteListDialog({ list, onClose }: { list: List; onClose: () =>
           className="flex-1 rounded-md bg-hairline py-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
         >
           {t(refusal ? "shopping.close" : "shopping.cancel")}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * "Clear bought?" — deletes every checked item of the list after a
+ * confirmation (`shopping.clear_bought`); the items still to buy stay. On
+ * success the list's items cache drops the checked ones.
+ */
+export function ClearBoughtDialog({
+  listId,
+  boughtCount,
+  onClose,
+}: {
+  listId: string;
+  /** How many are checked now — shown in the question. */
+  boughtCount: number;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const mounted = useMounted();
+  const [submitting, setSubmitting] = useState(false);
+  const [writeError, setWriteError] = useState<WriteErrorCode | null>(null);
+
+  async function confirm() {
+    if (submitting) return;
+    setSubmitting(true);
+    setWriteError(null);
+    const res = await runIntentAction("shopping.clear_bought", { listId });
+    if (!mounted.current) return;
+    if (!res.ok) {
+      setSubmitting(false);
+      setWriteError(res.code);
+      return;
+    }
+    queryClient.setQueryData<Item[]>(listItemsKey(listId), (prev) => prev?.filter((i) => !i.checked));
+    // "My lists" shows each list's counts.
+    void queryClient.invalidateQueries({ queryKey: SHOPPING_LISTS_KEY });
+    onClose();
+  }
+
+  const body =
+    boughtCount === 1
+      ? t("shopping.clearBoughtBodyOne")
+      : t("shopping.clearBoughtBodyMany").replace("{count}", String(boughtCount));
+
+  return (
+    <Dialog title={t("shopping.clearBoughtTitle")} onClose={onClose}>
+      <WriteErrorBanner code={writeError} />
+      <p className="type-body text-muted">{body}</p>
+      <div className="flex gap-sm pt-xs">
+        <button
+          type="button"
+          onClick={() => void confirm()}
+          disabled={submitting}
+          className="flex-1 rounded-md bg-danger py-sm type-label text-on-fill interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shopping.clearBoughtConfirm")}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={submitting}
+          className="flex-1 rounded-md bg-hairline py-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shopping.cancel")}
         </button>
       </div>
     </Dialog>
