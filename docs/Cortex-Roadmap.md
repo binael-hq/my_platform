@@ -442,6 +442,11 @@ not the org's name. See ARCHITECTURE.md #38.
     "Bought" with no number and a screen reader hears "Loading…"; Escape
     cancels the inline item edit; an armed "Delete?" takes focus and disarms
     after 5 s or a tap elsewhere.
+  - Logic tests: `smoke:shopping` (apps/cortex, the same tsx + in-memory db
+    harness as `smoke:inventory`; no new package, CI unchanged — run by hand).
+    Lists, items, tick, counts, types (incl. a duplicate name), memory, clear
+    bought. Not covered: RLS / grants / cascades and the create / delete
+    orchestration against Supabase.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 
