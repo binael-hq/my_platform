@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "smoke:inventory": "tsx src/tools/inventory/__demo__/smoke.ts",
-    "smoke:shopping": "tsx src/tools/shopping/__demo__/smoke.ts"
+    "smoke:shopping": "tsx src/tools/shopping/__demo__/smoke.ts",
+    "smoke:safe-next": "tsx src/lib/__demo__/safe-next-smoke.ts"
   },
   "dependencies": {
     "@platform/auth": "workspace:^",

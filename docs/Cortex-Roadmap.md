@@ -136,6 +136,17 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Invite links PR 2 — back to `next` after sign-in: in review.** No migration,
+  no `packages` change. ARCHITECTURE.md #53.
+  - `/login?next=<path>` is honoured by login (email or phone), signup,
+    fingerprint and an already-signed-in visit; a "no password yet" account goes
+    to `/set-password?required=1&next=<path>`. Unsafe → `/`.
+  - Smoke test: `pnpm --filter @platform/cortex smoke:safe-next`.
+  - Review fixes: the login screen's Google button carries `next`; signup lands
+    through `landingAfterSignIn` like the other paths; `safe-next.ts` also
+    rejects paths that normalise to `//` (`/..//evil.com`, `/%2e%2e//evil.com`).
+  - Open: `proxy.ts` / `requireSession()` still send a signed-out visitor to
+    `/login` without `next`; PR 4 (`/i/<code>`) builds the `next` itself.
 - **Passkeys (fingerprint / Face ID / phone PIN): done** (#38). Off unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`. No
   migration, no `packages` change. ARCHITECTURE.md #50.
   - Login: "כניסה עם טביעת אצבע" under the form (only on a device with a
@@ -430,11 +441,10 @@ profile shows** (ARCHITECTURE.md #35).
   search, accent) draws the shifts, staff, orders and training bars; same
   look, and the ☰ menu closes on a tap outside / Escape everywhere (orders and
   training had a scrim that could not). ARCHITECTURE.md #52.
-  - **Shopping: built, not merged** (branch `feat/floating-bar-shopping`): both
+  - **Shopping: merged** (#45): both
     shopping bars and their rows use the shared parts at the `lg` size; same look
     and behaviour.
-  - **Tasks: built, not merged** (branch `feat/floating-bar-tasks`, after
-    shopping): ☰ is a regular menu — "סינון" / "תצוגה" swap the segments (the
+  - **Tasks: merged** (#46): ☰ is a regular menu — "סינון" / "תצוגה" swap the segments (the
     filters, or list / week). Next: the tools without a bar.
 
 - **Auto-install for added employees: done** (#42). Adding a member in the shifts tool also installs
