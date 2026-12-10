@@ -57,7 +57,17 @@ export function ItemForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-sm rounded-lg bg-card p-md">
+    <form
+      onSubmit={submit}
+      // Escape cancels, like the dialogs (not while saving).
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !submitting) {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+      className="flex flex-col gap-sm rounded-lg bg-card p-md"
+    >
       <WriteErrorBanner code={writeError} />
       <TextField
         label={t("shopping.itemName")}

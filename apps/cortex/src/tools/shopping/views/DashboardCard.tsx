@@ -37,7 +37,7 @@ import type { ListSummary } from "../logic";
 import { listHref } from "../nav";
 import { NewListModal } from "./NewListModal";
 import { TypeDot } from "./TypeViews";
-import { SKELETON } from "./shared";
+import { LoadingAnnouncement, RetryButton, SKELETON } from "./shared";
 
 /** How many lists the card shows. */
 const MAX_ROWS = 4;
@@ -52,7 +52,7 @@ function forCard(lists: readonly ListSummary[]): ListSummary[] {
 export function DashboardCard(_props: ToolViewProps) {
   const { t } = useI18n();
   const router = useRouter();
-  const { lists, isLoading, isError } = useShoppingLists();
+  const { lists, isLoading, isError, refetch } = useShoppingLists();
   const typesQ = useShoppingTypes();
   const [creating, setCreating] = useState(false);
 
@@ -91,15 +91,21 @@ export function DashboardCard(_props: ToolViewProps) {
       {/* The scrolling region — the only part that grows past the fixed height. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {isLoading ? (
-          <ul className="flex flex-col divide-y divide-hairline" aria-hidden="true">
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="py-sm">
-                <span className={`block h-4 w-32 ${SKELETON}`} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <LoadingAnnouncement />
+            <ul className="flex flex-col divide-y divide-hairline" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <li key={i} className="py-sm">
+                  <span className={`block h-4 w-32 ${SKELETON}`} />
+                </li>
+              ))}
+            </ul>
+          </>
         ) : isError ? (
-          <p className="type-label text-muted">{t("shopping.loadFailed")}</p>
+          <div className="flex items-center justify-between gap-sm">
+            <p className="type-label text-muted">{t("shopping.loadFailed")}</p>
+            <RetryButton onRetry={() => void refetch()} />
+          </div>
         ) : lists.length === 0 ? (
           <p className="type-label text-muted">{t("shopping.noListsTitle")}</p>
         ) : (

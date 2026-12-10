@@ -45,6 +45,69 @@ import { ManageTypesDialog, TypeDot, TypeFormModal } from "./TypeViews";
 
 type Mode = "rest" | "add" | "search";
 
+/**
+ * The ☰ menu's open state and keyboard focus (both bars): opening moves the
+ * focus to the first enabled item; ↑ / ↓ / Home / End move between items;
+ * Escape closes it and puts the focus back on ☰; a tap outside closes it.
+ * `choose(action)` returns focus to ☰ BEFORE the action, so a dialog the
+ * action opens returns the focus there when it closes.
+ */
+function useMenu() {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const items = () => [
+      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []),
+    ];
+    items()[0]?.focus();
+    function onPointerDown(e: PointerEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+        return;
+      }
+      const list = items();
+      const i = list.indexOf(document.activeElement as HTMLElement);
+      if (i === -1 || list.length === 0) return;
+      const to =
+        e.key === "ArrowDown"
+          ? (i + 1) % list.length
+          : e.key === "ArrowUp"
+            ? (i - 1 + list.length) % list.length
+            : e.key === "Home"
+              ? 0
+              : e.key === "End"
+                ? list.length - 1
+                : null;
+      if (to !== null) {
+        e.preventDefault();
+        list[to]?.focus();
+      } else if (e.key === "Tab") {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const choose = (action: () => void) => {
+    buttonRef.current?.focus();
+    setOpen(false);
+    action();
+  };
+  return { open, setOpen, menuRef, buttonRef, choose };
+}
+
 /** The bar's chrome without shape or alignment (the types row sets its own). */
 const surface =
   "flex shrink-0 gap-2xs border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
@@ -69,7 +132,8 @@ export function ShoppingBar({
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
   search: string;
   onSearchChange: (next: string) => void;
-  boughtCount: number;
+  /** How many are bought; null while the items are still loading (no "0" then). */
+  boughtCount: number | null;
   showBought: boolean;
   onToggleBought: () => void;
   onRename: () => void;
@@ -83,24 +147,9 @@ export function ShoppingBar({
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<Mode>(search !== "" ? "search" : "rest");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    function onPointerDown(e: PointerEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menuOpen]);
+  const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
+  // Nothing bought — or not known yet — means nothing to show or clear.
+  const noBought = boughtCount === null || boughtCount === 0;
 
   if (mode === "add") {
     return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} />;
@@ -126,15 +175,13 @@ export function ShoppingBar({
         {menuOpen ? (
           <div
             role="menu"
+            aria-label={t("shopping.menu")}
             className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
           >
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                onRename();
-              }}
+              onClick={() => choose(onRename)}
               className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
             >
               {t("shopping.renameList")}
@@ -143,10 +190,7 @@ export function ShoppingBar({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onSetType();
-                }}
+                onClick={() => choose(onSetType)}
                 className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
               >
                 {t("shopping.listType")}
@@ -156,13 +200,10 @@ export function ShoppingBar({
               type="button"
               role="menuitem"
               // Nothing bought = nothing to clear.
-              disabled={boughtCount === 0}
-              onClick={() => {
-                setMenuOpen(false);
-                onClearBought();
-              }}
+              disabled={noBought}
+              onClick={() => choose(onClearBought)}
               className={`rounded-md px-sm py-xs text-start type-label text-ink interactive ${
-                boughtCount === 0 ? "opacity-[var(--ds-disabled-opacity)]" : ""
+                noBought ? "opacity-[var(--ds-disabled-opacity)]" : ""
               }`}
             >
               {t("shopping.clearBought")}
@@ -170,10 +211,7 @@ export function ShoppingBar({
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                onDelete();
-              }}
+              onClick={() => choose(onDelete)}
               className="rounded-md px-sm py-xs text-start type-label text-danger interactive"
             >
               {t("shopping.deleteList")}
@@ -181,8 +219,10 @@ export function ShoppingBar({
           </div>
         ) : null}
         <button
+          ref={menuButtonRef}
           type="button"
           aria-label={t("shopping.menu")}
+          aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((v) => !v)}
           className={`${iconButton} ${menuOpen ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
@@ -211,10 +251,10 @@ export function ShoppingBar({
         type="button"
         aria-pressed={showBought}
         aria-label={t(showBought ? "shopping.hideBought" : "shopping.showBought")}
-        disabled={boughtCount === 0}
+        disabled={noBought}
         onClick={onToggleBought}
         className={`flex h-8 shrink-0 items-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
-          boughtCount === 0
+          noBought
             ? "text-muted opacity-[var(--ds-disabled-opacity)]"
             : showBought
               ? "bg-app-amber/15 text-app-amber"
@@ -223,7 +263,8 @@ export function ShoppingBar({
       >
         <CheckIcon width={16} height={16} aria-hidden />
         {t("shopping.boughtHeading")}
-        <span dir="ltr">{boughtCount}</span>
+        {/* No number until the items are read — never a wrong "0". */}
+        {boughtCount === null ? null : <span dir="ltr">{boughtCount}</span>}
       </button>
     </div>
   );
@@ -407,26 +448,9 @@ export function ListsBar({
   const [mode, setMode] = useState<"rest" | "search" | "types">(
     search !== "" ? "search" : typeFilter !== "all" ? "types" : "rest",
   );
-  const [menuOpen, setMenuOpen] = useState(false);
   const [managing, setManaging] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // The menu closes on a tap outside it or Escape (same as the list's bar).
-  useEffect(() => {
-    if (!menuOpen) return;
-    function onPointerDown(e: PointerEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menuOpen]);
+  // Same menu behaviour as the list's bar (useMenu).
+  const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
 
   if (mode === "search") {
     return (
@@ -462,15 +486,13 @@ export function ListsBar({
             {menuOpen ? (
               <div
                 role="menu"
+                aria-label={t("shopping.menu")}
                 className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
               >
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setManaging(true);
-                  }}
+                  onClick={() => choose(() => setManaging(true))}
                   className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
                 >
                   {t("shopping.manageTypes")}
@@ -478,8 +500,10 @@ export function ListsBar({
               </div>
             ) : null}
             <button
+              ref={menuButtonRef}
               type="button"
               aria-label={t("shopping.menu")}
+              aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
               className={`${iconButton} ${menuOpen ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
