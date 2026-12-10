@@ -1324,9 +1324,11 @@ refuses the domain at signup, in the add form and in the candidate invite.
 (the same line for every number). A FORGOTTEN password is recovered by the
 manager: the staff screen shows "send a password reset link" for an internal-address
 account that belongs to THIS business only (removed memberships count), is not an
-admin and has already set a password. It is the same one-time link as #42 (same
-intent, gates 1–3 and 5; gate 4 accepts "internal address" instead of the
-first-login flag), with the same post-mint re-check, and the `ai_log` row records
+admin (nor a platform owner) and has already set a password. It is the same
+one-time link as #42 (same intent, gates 1–3 and 5; gate 4 accepts "internal
+address" instead of the first-login flag). After the mint every gate runs again,
+and the account gets `cortex_must_set_password`, so the link can only end in a
+new password (never a silent way into the account). The `ai_log` row records
 `reset: true` but never the link. An account with a real email gets no reset
 button — it has "forgot password". Signing out asks first; the phone-only wording
 says a forgotten password needs a link from the manager. Nothing signs a user out

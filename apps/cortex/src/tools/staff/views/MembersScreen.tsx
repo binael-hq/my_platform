@@ -33,6 +33,7 @@ import {
   useLoginLink,
   useMounted,
   usePendingLogins,
+  PENDING_LOGINS_KEY,
   useRoleLabel,
   type WriteErrorCode,
 } from "./shared";
@@ -113,6 +114,8 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
             isAdmin: boolean;
           };
           patchMember(rid, (m) => ({ ...m, isAdmin }));
+          // An admin never gets a login/reset link — re-ask who does.
+          void queryClient.invalidateQueries({ queryKey: PENDING_LOGINS_KEY });
         } else {
           // 3. REVERT to the prior value and surface the error. A demote of the last
           //    admin, or a non-admin attempt, is refused by the DB and lands here.
@@ -126,7 +129,7 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
         if (mounted.current) setPending(cleared);
       }
     },
-    [patchMember, mounted],
+    [patchMember, mounted, queryClient],
   );
 
   const chip = "rounded-pill bg-hairline px-xs py-2xs type-caption text-muted";

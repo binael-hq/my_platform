@@ -180,6 +180,13 @@ export async function checkLoginLinkTarget(
     if ((adminRes.data ?? []).length > 0) return { ok: false, error: "loginLinkNotEligible" };
   }
 
+  // A reset never reaches a PLATFORM OWNER, whatever their address.
+  if (resettable) {
+    const ownerRes = await serviceDb.from("platform_admins").select("user_id").eq("user_id", userId).maybeSingle();
+    if (ownerRes.error) return { ok: false, error: "failed" };
+    if (ownerRes.data) return { ok: false, error: "loginLinkNotEligible" };
+  }
+
   return {
     ok: true,
     email: user.email,
@@ -289,10 +296,17 @@ export async function mintLoginLink(
     return { error: "loginLinkNotEligible" };
   }
   if (kind === "reset") {
-    const still = await soleMembershipIn(serviceDb, orgId, userId);
-    if ("error" in still || !isInternalStaffEmail(again.data?.user?.email)) {
-      return { error: "loginLinkNotEligible" };
-    }
+    // Every gate again (sole membership, internal address, not an admin, not a
+    // platform owner) — a promotion between the check and the mint must win.
+    const still = await checkLoginLinkTarget(serviceDb, orgId, userId, { allowReset: true });
+    if (!still.ok || still.kind !== "reset") return { error: "loginLinkNotEligible" };
+    // A reset link must END in a new password: without this flag /set-password
+    // could be skipped and the link would be a silent way into the account.
+    // Cleared by the same password save that clears the first-login flags.
+    const upd = await serviceDb.auth.admin.updateUserById(userId, {
+      app_metadata: { [MUST_SET_PASSWORD_KEY]: true },
+    });
+    if (upd.error) return { error: "failed" };
   }
 
   return { link: `${baseUrl}/join?token_hash=${encodeURIComponent(hashed)}` };
