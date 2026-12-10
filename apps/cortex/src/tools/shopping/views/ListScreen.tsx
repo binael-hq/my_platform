@@ -14,7 +14,7 @@
  * Every write reconciles the shared items cache with `setQueryData`. Ticking is
  * optimistic (the row moves at once) and is put back if the write fails.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
@@ -28,15 +28,57 @@ import { ShoppingBar } from "./ShoppingBar";
 import { ClearBoughtDialog, DeleteListDialog, RenameListModal } from "./ListDialogs";
 import { ListTypeDialog } from "./TypeViews";
 import { ItemForm } from "./ItemForm";
-import { EmptyCard, RowActions, SKELETON, WriteErrorBanner, type WriteErrorCode } from "./shared";
+import {
+  EmptyCard,
+  LoadingAnnouncement,
+  RetryButton,
+  RowActions,
+  SKELETON,
+  WriteErrorBanner,
+  type WriteErrorCode,
+} from "./shared";
+
+/** How long an armed "Delete?" waits for its second tap before it disarms. */
+const CONFIRM_DELETE_MS = 5000;
 
 export function ListScreen({ list }: { list: List }) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   // This list's items, A–Z (by id — the list may sit in any of the user's orgs).
-  const { toBuy: allToBuy, bought: allBought, isLoading, isError } = useListItems(list.id);
+  const {
+    toBuy: allToBuy,
+    bought: allBought,
+    isLoading,
+    isError,
+    refetch,
+  } = useListItems(list.id);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // The inline edit closes with the focus inside it: give it back to that
+  // row's ✎, or it falls to the page.
+  const editReturnId = useRef<string | null>(null);
+  useEffect(() => {
+    const id = editReturnId.current;
+    if (editingId !== null || id === null) return;
+    editReturnId.current = null;
+    document
+      .querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"] [data-row-edit]`)
+      ?.focus();
+  }, [editingId]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // An armed "Delete?" goes back to ✕ after a few seconds, or on a tap
+  // anywhere but on it.
+  useEffect(() => {
+    if (confirmId === null) return;
+    const timer = window.setTimeout(() => setConfirmId(null), CONFIRM_DELETE_MS);
+    function onPointerDown(e: PointerEvent) {
+      if (!(e.target as Element | null)?.closest?.("[data-confirm-delete]")) setConfirmId(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [confirmId]);
   const [writeError, setWriteError] = useState<WriteErrorCode | null>(null);
   const [search, setSearch] = useState("");
   const [showBought, setShowBought] = useState(true);
@@ -122,13 +164,16 @@ export function ListScreen({ list }: { list: List }) {
           <ItemForm
             initial={{ name: item.name, quantity: item.quantity }}
             onSubmit={(draft) => updateItem(item.id, draft)}
-            onClose={() => setEditingId(null)}
+            onClose={() => {
+              editReturnId.current = item.id;
+              setEditingId(null);
+            }}
           />
         </li>
       );
     }
     return (
-      <li key={item.id} className="flex items-center gap-sm py-sm">
+      <li key={item.id} data-item-id={item.id} className="flex items-center gap-sm py-sm">
         {/* The whole row (circle + name) ticks / unticks; ✎ and ✕ stay separate. */}
         <button
           type="button"
@@ -179,16 +224,19 @@ export function ListScreen({ list }: { list: List }) {
       <WriteErrorBanner code={writeError} />
 
       {isLoading ? (
-        <ul className="flex flex-col divide-y divide-hairline" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="flex items-center gap-sm py-sm">
-              <span className={`h-6 w-6 rounded-full ${SKELETON}`} />
-              <span className={`h-5 w-40 ${SKELETON}`} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <LoadingAnnouncement />
+          <ul className="flex flex-col divide-y divide-hairline" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-center gap-sm py-sm">
+                <span className={`h-6 w-6 rounded-full ${SKELETON}`} />
+                <span className={`h-5 w-40 ${SKELETON}`} />
+              </li>
+            ))}
+          </ul>
+        </>
       ) : isError ? (
-        <EmptyCard titleKey="shopping.loadFailed" />
+        <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
       ) : allToBuy.length === 0 && allBought.length === 0 ? (
         <EmptyCard titleKey="shopping.emptyItemsTitle" hintKey="shopping.emptyItemsHint" />
       ) : needle !== "" && toBuy.length === 0 && bought.length === 0 ? (
@@ -215,7 +263,8 @@ export function ListScreen({ list }: { list: List }) {
           onAdd={addItem}
           search={search}
           onSearchChange={setSearch}
-          boughtCount={allBought.length}
+          // Unknown until the items are read — the bar then shows no "0".
+          boughtCount={isLoading || isError ? null : allBought.length}
           showBought={showBought}
           onToggleBought={() => setShowBought((v) => !v)}
           onRename={() => setRenaming(true)}
