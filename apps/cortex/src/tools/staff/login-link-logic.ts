@@ -18,10 +18,10 @@ import {
 
 export interface StaffLoginLinkOps {
   issue(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
-  listPending(ctx: Ctx): Promise<string[]>;
+  listPending(ctx: Ctx): Promise<{ pending: string[]; reset: string[] }>;
   /** After add_member CREATED the account (addMemberToOrg's `created`): stamp
    *  the pending-password flags. */
-  markPendingPassword(userId: string, ctx: Ctx): Promise<boolean>;
+  markPendingPassword(userId: string, ctx: Ctx, phone?: string | null): Promise<boolean>;
 }
 
 export function createStaffLoginLinks({
@@ -46,8 +46,8 @@ export function createStaffLoginLinks({
       if ("error" in res) throw new Error(res.error);
       return res;
     },
-    markPendingPassword(userId, ctx) {
-      return markPendingPasswordCore(service, { userId, orgId: ctx.orgId });
+    markPendingPassword(userId, ctx, phone) {
+      return markPendingPasswordCore(service, { userId, orgId: ctx.orgId, phone });
     },
     async listPending(ctx) {
       const rlsDb = await getRls();

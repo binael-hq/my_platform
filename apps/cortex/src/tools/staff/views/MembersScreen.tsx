@@ -33,9 +33,11 @@ import {
   useLoginLink,
   useMounted,
   usePendingLogins,
+  PENDING_LOGINS_KEY,
   useRoleLabel,
   type WriteErrorCode,
 } from "./shared";
+import { contactLabel } from "@/lib/staff-email";
 
 export function MembersScreen({ onAdd }: { onAdd: () => void }) {
   const { t } = useI18n();
@@ -115,6 +117,8 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
             isAdmin: boolean;
           };
           patchMember(rid, (m) => ({ ...m, isAdmin }));
+          // An admin never gets a login/reset link — re-ask who does.
+          void queryClient.invalidateQueries({ queryKey: PENDING_LOGINS_KEY });
         } else {
           // 3. REVERT to the prior value and surface the error. A demote of the last
           //    admin, or a non-admin attempt, is refused by the DB and lands here.
@@ -128,7 +132,7 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
         if (mounted.current) setPending(cleared);
       }
     },
-    [patchMember, mounted],
+    [patchMember, mounted, queryClient],
   );
 
   const chip = "rounded-pill bg-hairline px-xs py-2xs type-caption text-muted";
@@ -179,7 +183,10 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
             const rowPending = pending.has(m.membershipId);
             // Still flagged "no password yet" (created by this org's add) — the
             // server decides; we only show the button for those it listed.
-            const noPasswordYet = pendingLogins.has(m.userId);
+            const noPasswordYet = pendingLogins.pending.has(m.userId);
+            // A phone-only employee with a password (#48): the manager can send a
+            // RESET link (they have no mailbox for "forgot password").
+            const canReset = pendingLogins.reset.has(m.userId);
             const roles = rolesByMembership.get(m.membershipId) ?? [];
             return (
               <li key={m.membershipId} className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
@@ -187,7 +194,7 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
                   <div className="flex min-w-0 flex-col gap-2xs">
                     <span className="truncate type-heading text-ink">{memberName(m)}</span>
                     <span className="truncate type-label text-muted" dir="ltr">
-                      {m.email}
+                      {contactLabel(m.email)}
                     </span>
                     {/* Extra role chips (custom roles) + the "no password yet" chip.
                       Admin/Member is shown once — by the pill on the right. */}
@@ -213,6 +220,15 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
                         className="self-start pt-2xs type-label text-app-teal underline-offset-4 hover:underline interactive"
                       >
                         {t("staff.loginLinkResend")}
+                      </button>
+                    ) : canReset ? (
+                      <button
+                        type="button"
+                        onClick={() => loginLink.issue(m.userId, m.membershipId, memberName(m))}
+                        disabled={loginLink.busy}
+                        className="self-start pt-2xs type-label text-app-teal underline-offset-4 hover:underline interactive"
+                      >
+                        {t("staff.resetLinkSend")}
                       </button>
                     ) : null}
                   </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { useI18n } from "@/i18n";
 import { redeemJoinLinkAction, signOutForJoinAction } from "./actions";
+import { contactLabel } from "@/lib/staff-email";
 
 function SignOutButton() {
   const { t } = useI18n();
@@ -54,7 +55,7 @@ export function JoinForm({
           <p className="type-body text-muted">
             {t("join.signedInAs")}{" "}
             <span dir="ltr" className="text-ink">
-              {signedInAs}
+              {contactLabel(signedInAs)}
             </span>
           </p>
           <p className="type-label text-muted">{t("join.signedInHint")}</p>

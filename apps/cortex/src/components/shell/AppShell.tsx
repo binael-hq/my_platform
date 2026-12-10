@@ -25,6 +25,7 @@ import { TabBar } from "./TabBar";
 import { AppTabsRow, type ToolTab } from "./AppTabsRow";
 import { AiSheet } from "./AiSheet";
 import { UrgencyInbox } from "./UrgencyInbox";
+import { PasskeyOffer } from "@/components/passkeys/PasskeyOffer";
 
 /**
  * Drive the `--app-vh` CSS variable from the VisualViewport API — the height of
@@ -157,6 +158,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <AiSheet open={aiOpen} onClose={() => setAiOpen(false)} />
         <UrgencyInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />
+        {/* #50 — nothing unless NEXT_PUBLIC_PASSKEYS_ENABLED=true. */}
+        <PasskeyOffer />
       </div>
 
       <TabBar

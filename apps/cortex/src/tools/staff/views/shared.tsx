@@ -12,8 +12,10 @@ import { useQuery } from "@tanstack/react-query";
 import { runIntentAction, type IntentResult } from "@/cortex/actions";
 import { useI18n } from "@/i18n";
 import { ChevronIcon, InfoIcon } from "@/components/icons";
+import { formatIsraeliMobile, whatsappLink } from "@/lib/israeli-phone";
 import type { Member } from "../logic";
 import type { StaffLoginLink } from "../login-link-core";
+import { fallbackName } from "@/lib/staff-email";
 
 /** The failure codes a write can come back with (from {@link IntentResult}). */
 export type WriteErrorCode = Extract<IntentResult, { ok: false }>["code"];
@@ -24,9 +26,10 @@ export const SKELETON = "rounded-md bg-hairline motion-safe:animate-pulse";
 export const FIELD_CLASS =
   "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
 
-/** A member's display name, falling back to the email's local part when unset. */
+/** A member's display name, falling back to the email's local part (or the phone,
+ * for an internal address — #48) when unset. */
 export function memberName(m: Pick<Member, "displayName" | "email">): string {
-  return m.displayName || m.email.split("@")[0] || "";
+  return m.displayName || fallbackName(m.email);
 }
 
 /**
@@ -82,18 +85,25 @@ export function ErrorLine({ children }: { children: ReactNode }) {
 /** Cache key for the userIds that may still get a first-login link. */
 export const PENDING_LOGINS_KEY = ["staff", "pendingLogins"] as const;
 
-/** userIds in the active org still flagged "no password yet" (empty for a non-manager — the
- * server gates it on members.manage). Drives the "send login link again" button. */
-export function usePendingLogins(): ReadonlySet<string> {
+/** Who may get a link (empty for a non-manager — the server gates it on
+ * members.manage): `pending` = "no password yet" ("send login link again"),
+ * `reset` = a phone-only employee with a password ("send a reset link", #48). */
+export function usePendingLogins(): { pending: ReadonlySet<string>; reset: ReadonlySet<string> } {
   const query = useQuery({
     queryKey: PENDING_LOGINS_KEY,
-    queryFn: async (): Promise<string[]> => {
+    queryFn: async (): Promise<{ userIds: string[]; resetUserIds: string[] }> => {
       const res = await runIntentAction("staff.list_pending_logins", {});
       if (!res.ok) throw new Error(res.code);
-      return (res.data as { userIds: string[] }).userIds;
+      return res.data as { userIds: string[]; resetUserIds: string[] };
     },
   });
-  return useMemo(() => new Set(query.data ?? []), [query.data]);
+  return useMemo(
+    () => ({
+      pending: new Set(query.data?.userIds ?? []),
+      reset: new Set(query.data?.resetUserIds ?? []),
+    }),
+    [query.data],
+  );
 }
 
 /** True while mounted — guards a setState that resolves after an await. */
@@ -121,12 +131,13 @@ export function LoginLinkPanel({
   const { t } = useI18n();
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
-  const message = t("staff.loginLinkMessage")
+  const message = t(result.reset ? "staff.resetLinkMessage" : "staff.loginLinkMessage")
     .replace("{name}", name)
     .replace("{org}", result.orgName)
     .replace("{link}", result.link);
-  // wa.me with no number opens WhatsApp's contact picker with the text ready.
-  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  // With the employee's mobile: a chat with them. Without: WhatsApp's contact
+  // picker with the text ready.
+  const whatsappHref = whatsappLink(message, result.phone);
 
   const copyLink = async () => {
     try {
@@ -139,9 +150,20 @@ export function LoginLinkPanel({
 
   return (
     <div className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
-      <p className="type-heading text-ink">{t("staff.loginLinkTitle").replace("{name}", name)}</p>
+      <p className="type-heading text-ink">
+        {t(result.reset ? "staff.resetLinkTitle" : "staff.loginLinkTitle").replace("{name}", name)}
+      </p>
+      {result.phone ? (
+        <p className="type-label text-muted">
+          {t("staff.loginLinkTo")}{" "}
+          <span dir="ltr">{formatIsraeliMobile(result.phone)}</span>
+        </p>
+      ) : null}
       <p className="type-label text-muted">
-        {t("staff.loginLinkHint").replace("{minutes}", String(result.expiresInMinutes))}
+        {t(result.reset ? "staff.resetLinkHint" : "staff.loginLinkHint").replace(
+          "{minutes}",
+          String(result.expiresInMinutes),
+        )}
       </p>
       <p className="break-all type-caption text-muted" dir="ltr">
         {result.link}

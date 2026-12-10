@@ -136,15 +136,119 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **Staff redesign: built, not merged** (branch `feat/staff-redesign`). No
+- **Passkeys (fingerprint / Face ID / phone PIN): done** (#38). Off unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`. No
+  migration, no `packages` change. ARCHITECTURE.md #50.
+  - Login: "כניסה עם טביעת אצבע" under the form (only on a device with a
+    built-in authenticator). Shell: a one-time "add fingerprint sign-in?" card.
+    My account: the device list, delete, "add this device".
+  - To turn on: Supabase → Authentication → Passkeys (relying party ID
+    `cortex.binael.co`), then the env var in Vercel and a REDEPLOY (the value
+    is baked in at build time). A passkey belongs to one domain, so Vercel
+    preview URLs can't use the production passkeys — test on the real domain.
+    The variable is not in `.env.example` yet (add it when this merges).
+  - Open: the beta API may change (pin `@supabase/supabase-js`, retest on
+    upgrade). The client flag is set in `lib/passkeys.ts`; the clean fix is an
+    auth option on `createBrowserDbClient` (packages). A passkey sign-in is not
+    written to `ai_log` (same as a password sign-in).
+- **Continue with Google: done** (#36). No
+  migration, no `packages` change. ARCHITECTURE.md #49. OFF until
+  `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` (build time).
+  - Set-password in forced mode: "המשך עם Google" → `linkIdentity` →
+    `/google-linked` (PKCE code exchange) → server re-reads the account; only
+    with a Google identity: clear the links flag, void outstanding links, clear
+    must-set (`lib/google-link-server.ts`). Failure → back with `google=failed`.
+  - The Google email must equal the account email; another Google account is
+    unlinked at once and the user sees "belongs to a different email". So a
+    phone-only employee (internal address) can't use Google.
+  - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
+    return route.
+  - `safeRelativePath` now also refuses control characters and backslashes
+    anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
+  - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,
+    any signed-in session can call `linkIdentity` straight against GoTrue, even
+    with our flag off — the email check runs only in our return route. Turn it on
+    only together with the flag.
+  - Setup checklist (Google Cloud + Supabase): see the PR description.
+  - Open: Supabase links a Google sign-in to an existing account with the same
+    verified email automatically (that is the email's owner — accepted). A
+    Google sign-in with an UNKNOWN email creates a new account with no business
+    (it lands on "no organization"). To stop that, turn off "Allow new users to
+    sign up" in Supabase — our own signup creates users with the service role,
+    which that switch does not block (check on the dev project first).
+- **Staff by phone + bulk add: done** (#33). No migration, no
+  `packages` change. ARCHITECTURE.md #47.
+  - Add form: optional Israeli mobile (`lib/israeli-phone.ts`: any common
+    spelling → `9725XXXXXXXX`). `staff.add_member` takes `phone` (checked first →
+    `invalidPhone`, nothing created); for an account the add CREATED it is stored
+    as `app_metadata.cortex_staff_phone` in the same write as the two flags. The
+    link (`staff.issue_login_link`, incl. "send again") returns `phone`, and
+    "Send on WhatsApp" opens `wa.me/972…` — a chat with the employee.
+  - "Several employees": up to 20 rows, typed or pasted (`tools/staff/bulk.ts`:
+    one per line, split on tab/comma/semicolon, pieces read by shape). Rows go
+    ONE AT A TIME through the same `staff.add_member` + `staff.issue_login_link`
+    (no new write, no new permission). Results: a WhatsApp + copy per employee;
+    failed rows stay in the editor with their reason.
+  - Open (small): the phone sits in `ai_log` (the add's input and the link's
+    output), like the email already does — add `phone` to `redactInLog` if
+    phones should not be audited; `cortex_staff_phone` is not cleared after the
+    first sign-in (it stays in app_metadata / the JWT) — could be cleared with
+    the links flag. A batch left mid-way (navigating away) still adds the rest;
+    their links are on the Employees tab ("send again").
+  - An employee with NO email: decided — option 1, an internal address
+    (see the next item).
+- **Staff without email: done** (#35). No migration, no `packages` change.
+  ARCHITECTURE.md #48.
+  - `lib/staff-email.ts`: no email → `9725XXXXXXXX@staff.binael.co`, built from
+    the phone. `staff.add_member` needs an email OR a phone (`contactMissing`);
+    an internal address is never typed (`invalidEmail`); a phone whose address
+    already exists is refused (`phoneInUse`) — never linked. If a concurrent add
+    wins the race, the linked membership is deleted and `phoneInUse` returned.
+  - Sign-in: one field "טלפון או אימייל" (a phone → its internal address).
+    Forgot password with a phone (or the internal address): no mail, one line
+    for every number — "ask your manager for a new login link".
+  - Shown nowhere: staff list + dashboard card, shifts, time entries, global
+    search, platform admin (incl. its search, by phone with or without dashes),
+    profile, "my account", /join. `contactLabel` shows the phone instead.
+  - Signup (`signupAction`) and the candidate invite refuse the domain.
+  - **Done — forgotten password of a phone-only employee:** the manager sends a
+    reset link from the staff screen ("שלח קישור לאיפוס סיסמה"). Only for an
+    internal-address account whose ONLY business is this one, never an admin;
+    same intent `staff.issue_login_link` (output `reset: true`), audited in
+    `ai_log` without the link. `list_pending_logins` returns `resetUserIds` too.
+  - Done — "יציאה" asks for confirmation on the profile and "My account"
+    screens (phone-only wording: ask the manager for a link). No auto sign-out
+    in code; check the hosted project's Auth → Sessions (timebox / inactivity
+    should stay off).
+  - Open (medium) — a removed phone-only employee can't be re-added by phone
+    (the account still exists → `phoneInUse`); same if the first-login flag
+    failed to save (logged only).
+  - Open (medium) — any business admin can probe whether a phone has an account
+    (`phoneInUse`) and can CLAIM a phone first (its internal account then
+    belongs to their business; the real employer gets `phoneInUse`). With email
+    the owner can reclaim via "forgot password"; with a phone nobody can. Needs a
+    decision (accept / operator tool to release a number / SMS verification).
+  - Open (low): two simultaneous phone-only adds of the same number to the SAME
+    business can both fail and leave the account with no membership.
+  - Open (low): signing in by phone works only for accounts added WITHOUT email;
+    an employee with email + phone signs in with the email.
+  - Open: self-signup STRAIGHT against GoTrue (not through the app) can still
+    create an address in the domain. It cannot take over anything: the add
+    refuses an existing address (`phoneInUse`), so the worst case is one phone
+    blocked until an operator deletes that account. Closing it fully needs a
+    Supabase "Before User Created" auth hook (a decision), or the domain's
+    address check in `packages/auth`.
+  - Open: `staff.binael.co` must have NO mail server (MX), so no mail to these
+    addresses is ever delivered.
+  - One phone = one internal account: the same person in a second business
+    needs a real email there (or a later "link existing employee" flow).
+- **Staff redesign: done** (#32). No
   migration, no logic or permission change. The staff tool now has the other
   tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:
   none = Employees, `?view=add`, `?view=roles`) and a floating bar
   (`StaffBar`, teal) built exactly like the shifts bar: ☰ menu ("Roles", the
   occasional screen, like suppliers behind the orders ☰) + Employees / Add.
   A member card shows Admin/Member once (the pill); chips list only extra roles.
-  Open: each tool keeps its own copy of the bar — a shared `FloatingBar` in
-  `src/components` is proposed as its own PR. `FullScreen` split into `MembersScreen` / `AddScreen` /
+  The bar is the shared `FloatingBar` (#52). `FullScreen` split into `MembersScreen` / `AddScreen` /
   `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
   list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
   STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).
@@ -321,6 +425,18 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Shifts
 
+- **Shared floating bar: built, not merged** (branch `feat/floating-bar`).
+  `components/floating-bar/FloatingBar.tsx` (pill, ☰ menu, divider, segments,
+  search, accent) now draws the shifts, staff, orders and training bars; same
+  look, and the ☰ menu closes on a tap outside / Escape everywhere (orders and
+  training had a scrim that could not). Next: shopping, tasks, then the tools
+  without a bar. ARCHITECTURE.md #52.
+
+- **Auto-install for added employees: done** (#42). Adding a member in the shifts tool also installs
+  the tool on their home screen in that org (service client, no duplicate,
+  best-effort). An employee with no tools sees "המנהל עוד לא חיבר אותך לכלים".
+  No migration, no `packages` change. ARCHITECTURE.md #51.
+
 The `shifts` tool (`apps/cortex/src/tools/shifts/`). Stage 1: positions,
 employees in the tool, weekly shifts, staffing requirements, Home card. Stage 2:
 availability.
@@ -363,7 +479,7 @@ not the org's name. See ARCHITECTURE.md #38.
   only after Supabase moves to Binael. Proven by
   `verify-shopping-list-manager-sql.ts` (Postgres only): 15/18 without the
   migration, 18/18 with it. `verify-shopping-list-manager.ts` (supabase-js)
-  has not been run yet. See ARCHITECTURE.md #51.
+  has not been run yet. See ARCHITECTURE.md #55.
 - Decided (stage 1 screens): after "create", the app creates the list's org,
   installs the tool there, switches to that org and lands in the new list.
 - Open: one screen that gathers all of a user's lists in one place. Today each
@@ -512,7 +628,7 @@ a training partner) = a membership in the plan's org.
   with an "N exercises · M sets" summary. Home card adds the day count.
   Reorder = the full id list, `sort_order` = index.
 - Not in stage 1: workout logs, history and goals tables (stages 2–4).
-- Known gap (ARCHITECTURE.md #51): `workout_plans` UPDATE / DELETE are open to
+- Known gap (ARCHITECTURE.md #55): `workout_plans` UPDATE / DELETE are open to
   every member of the plan's org (`training.delete_plan` is owner-only in the
   app only). Today the owner is the only member. Close it in the database, as
   shopping did (`20261210000001`), before a plan can be shared.

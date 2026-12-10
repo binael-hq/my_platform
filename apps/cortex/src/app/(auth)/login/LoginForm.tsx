@@ -5,6 +5,8 @@ import { useActionState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { GoogleButton } from "@/components/GoogleButton";
+import { PasskeySignInButton } from "@/components/passkeys/PasskeySignInButton";
 import { loginAction, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -35,6 +37,10 @@ const initialState: LoginState = { error: null };
  *
  * Credentials are `dir="ltr"` inside the RTL page: an email address is not
  * Hebrew text. `text-start` keeps them reading from the correct edge.
+ *
+ * ONE FIELD, PHONE OR EMAIL. An employee added without an email (ARCHITECTURE.md
+ * #48) signs in with their phone; the server turns it into their internal
+ * address (lib/staff-email.ts). So the field is `type="text"`, not "email".
  */
 export function LoginForm() {
   const { t } = useI18n();
@@ -46,12 +52,14 @@ export function LoginForm() {
   return (
     <form action={formAction} className="flex w-full flex-col gap-md">
       <label className="flex flex-col gap-2xs">
-        <span className="type-label text-muted">{t("login.email")}</span>
+        <span className="type-label text-muted">{t("login.identifier")}</span>
         <input
           name="email"
-          type="email"
+          type="text"
           required
-          autoComplete="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           dir="ltr"
           className={`${fieldClass} text-start`}
         />
@@ -101,6 +109,12 @@ export function LoginForm() {
       >
         {pending ? t("login.signingIn") : t("login.submit")}
       </button>
+
+      {/* Sign in with an already-linked Google identity (ARCHITECTURE.md #49).
+          Renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off. */}
+      <GoogleButton mode="signIn" />
+      {/* #50 — renders nothing unless passkeys are enabled and supported here. */}
+      <PasskeySignInButton />
     </form>
   );
 }

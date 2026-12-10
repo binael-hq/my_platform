@@ -14,7 +14,28 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Staff redesign (in progress):** the staff tool has the other tools' layout
+- **One floating bar (in progress):** shifts, staff, orders and training use one
+  shared bottom bar (`components/floating-bar`, ARCHITECTURE.md #52); the ☰ menu
+  now closes on a tap outside / Escape in every one of them.
+- **Shifts auto-install (done — #42):** a member the manager adds to the
+  shifts tool gets "משמרות" on their home screen by itself; an employee with no
+  tools sees "המנהל עוד לא חיבר אותך לכלים" (ARCHITECTURE.md #51). No migration.
+- **Passkeys (done — #38, off by default):** sign-in with fingerprint / Face ID
+  through Supabase's beta passkeys — a login button, a one-time "add" offer and a
+  device list in My account, all hidden unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`
+  (ARCHITECTURE.md #50). No migration.
+- **Continue with Google (done — #36, off by default):** on the first-login
+  set-password screen an employee can link Google instead of choosing a password,
+  and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
+  (ARCHITECTURE.md #49). No migration.
+- **Staff by phone + bulk (done — #33):** an optional Israeli mobile when adding
+  an employee (WhatsApp opens a chat with them), and adding up to 20 employees at
+  once (rows or a pasted list) with a WhatsApp link per employee. No migration.
+- **Staff without email (done — #35):** an employee can be added with a phone
+  only; they get an internal address (`<phone>@staff.binael.co`) that no screen
+  shows, sign in with "phone or email" + password, and "forgot password" with a
+  phone says to ask the manager for a new link (ARCHITECTURE.md #48). No migration.
+- **Staff redesign (done — #32):** the staff tool has the other tools' layout
   — Employees / Add in a floating bottom bar with ☰ (Roles), like shifts, Hebrew role names
   ("מנהל" / "עובד"). Same logic and permissions. No migration.
 - **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile

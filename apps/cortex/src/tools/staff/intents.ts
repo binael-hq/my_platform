@@ -78,7 +78,12 @@ export function createStaffIntents(logic: StaffLogic) {
     defineIntent({
       name: "staff.add_member",
       description: "Add a new user to the current organization as a member",
-      input: z.object({ email: z.string(), displayName: z.string() }),
+      // phone: optional Israeli mobile (any common spelling; the server checks it).
+      input: z.object({
+        email: z.string(),
+        displayName: z.string(),
+        phone: z.string().max(40).optional(),
+      }),
       output: z.object({ userId: z.string() }),
       handler: (input, ctx) => logic.addMember(input, ctx),
     }),
@@ -92,6 +97,9 @@ export function createStaffIntents(logic: StaffLogic) {
         link: z.string(),
         orgName: z.string(),
         expiresInMinutes: z.number(),
+        phone: z.string().nullable(),
+        // True for a password RESET of a phone-only employee (#48) — audited.
+        reset: z.boolean(),
       }),
       // The link IS a password reset — never into the ai_log audit row.
       redactInLog: ["link"],
@@ -100,9 +108,10 @@ export function createStaffIntents(logic: StaffLogic) {
 
     defineIntent({
       name: "staff.list_pending_logins",
-      description: "List members of the current organization who have not chosen a password yet",
+      description:
+        "List members of the current organization who have not chosen a password yet, and phone-only members who may get a password reset link",
       input: z.object({}),
-      output: z.object({ userIds: z.array(z.string()) }),
+      output: z.object({ userIds: z.array(z.string()), resetUserIds: z.array(z.string()) }),
       handler: (input, ctx) => logic.listPendingLogins(input, ctx),
     }),
   ];
