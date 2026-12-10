@@ -66,7 +66,15 @@ export interface Session {
  *   app/(public)/c/[slug]/page.tsx  -> PUBLIC, no guard by design: a business
  *                                      card's page, read only through the
  *                                      get_public_business_card() function.
- *   app/layout.tsx                  -> not a page; renders chrome only and reads
+ *   app/(auth)/i/[code]/page.tsx    -> PUBLIC, no guard by design: an invite
+ *                                      link's page, read only through the
+ *                                      get_public_invite() function; it checks
+ *                                      identity alone (getCurrentUser), like
+ *                                      /login. Its join action does the same:
+ *                                      a newcomer has no org yet, so
+ *                                      requireSession() would send them to
+ *                                      /no-organization (ARCHITECTURE.md #56).
+ *   app/layout.tsx                 -> not a page; renders chrome only and reads
  *                                      no identity. See its note.
  */
 export async function requireSession(): Promise<Session> {

@@ -1517,3 +1517,28 @@ nothing else; and because the door only ever leads to a role with no permissions
 even a mistake in the join could give no more than plain membership. Doing the
 whole join in one locked function makes "two people, one link" and "half a join"
 impossible, which app code calling several APIs could not promise.
+
+---
+
+## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+
+**Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
+through `get_public_invite`. Rendering it NEVER joins; the join is a server
+action behind "Continue" (a POST), so a chat app's preview bot cannot use a
+link up (the `/join` rule). Every dead link (unknown, expired, used, revoked,
+malformed) shows the same one line. The action checks identity with
+`getCurrentUser` alone, not `requireSession()`, and is not an intent: a newcomer
+who just signed up has no org, and `requireSession()` would send them to
+`/no-organization`. It calls `join_invite_link` on the RLS client (the user's
+own JWT), so the database checks the real joiner; the form sends only the code.
+Because it does not go through `runIntent`, no `ai_log` row is written and the
+code cannot reach the log (#54's trigger stays the second lock). On success the
+action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
+trusts after matching it to the user's memberships) and opens the list. Each
+refusal of `join_invite_link` has its own translated line; the raw message is
+never shown, and the code is never logged. The page lives in `(auth)`, not
+`(public)`, because it reads who is signed in.
+
+**Reasoning:** A link opened by a bot must not be spent, and a link meant for a
+newcomer must work before they belong anywhere. Keeping every rule in the one
+database function leaves the page with nothing to get wrong but wording.
