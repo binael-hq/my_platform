@@ -1407,3 +1407,22 @@ by itself. Gating on the RLS insert keeps the rule in the database (only who may
 manage shifts, only members of this org); the service client is needed only
 because `app_instances` has no client write policy. No migration, no `packages`
 change.
+
+---
+
+## 52. One Floating Bar Component for the Tools
+
+**Decision:** The tools' floating bottom bar is one component,
+`apps/cortex/src/components/floating-bar/FloatingBar.tsx`. It is made of small
+parts: `FloatingBar` (the pill, sticky or `docked`), `BarMenu` (☰ + menu),
+`BarDivider`, `BarSegments` and `BarSearch`, with a per-tool `BarAccent`. The
+menu closes on a tap outside or on Escape through a document listener, with the
+shopping bar's keyboard handling. Shifts, staff, orders and training use it.
+Their look is unchanged, and orders/training lose the old full-screen scrim that
+could not close the menu. Shopping and tasks keep their own bars for now (later
+PRs), and the tools without a bar get one tool by tool.
+
+**Reasoning:** Each tool had copied the bar, and the copies had drifted: two
+ways of closing the menu, one of them broken by the bar's backdrop-blur. One
+component makes the tools look and behave the same, and a fix lands everywhere
+at once. Text comes in already translated, so the component knows no tool.
