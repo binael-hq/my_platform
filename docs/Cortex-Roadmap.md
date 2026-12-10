@@ -435,6 +435,11 @@ not the org's name. See ARCHITECTURE.md #38.
     and an alignment decision); a long item name is visible only in edit; the
     midnight theme's scrim is weak; skeletons announce nothing; Escape doesn't
     cancel the inline item edit; an armed "Delete?" never disarms.
+  - Logic tests: `smoke:shopping` (apps/cortex, the same tsx + in-memory db
+    harness as `smoke:inventory`; no new package, CI unchanged — run by hand).
+    Lists, items, tick, counts, types (incl. a duplicate name), memory, clear
+    bought. Not covered: RLS / grants / cascades and the create / delete
+    orchestration against Supabase.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 
