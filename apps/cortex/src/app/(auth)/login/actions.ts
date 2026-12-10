@@ -7,6 +7,7 @@ import { createCortexAdminClient } from "@/lib/supabase/admin";
 import type { MessageKey } from "@/i18n";
 import { isPasswordStrong } from "@/lib/password-rules";
 import { isInternalStaffEmail, loginEmailFor } from "@/lib/staff-email";
+import { landingAfterSignIn, readNext } from "@/lib/post-auth-next";
 
 export interface LoginState {
   /** A `login.*` i18n key, or null. NEVER a raw server message — see below. */
@@ -61,16 +62,19 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   // "Phone or email": a phone becomes the employee's internal address (#48).
   const email = loginEmailFor(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
+  // The form's hidden `next` — never trusted, sanitised by lib/safe-next.ts (#53).
+  const next = readNext(formData.get("next"));
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "login.notConfigured" };
 
-  const { error } = await signIn(supabase, email, password);
+  const { user, error } = await signIn(supabase, email, password);
   if (error) return { error: toErrorKey(error) };
 
-  // Land on Home. requireSession() there decides what the user actually sees —
-  // including the no-organization state. The login action does not pre-judge it.
-  redirect("/");
+  // Land on `next` (default Home). requireSession() there decides what the user
+  // actually sees — including the no-organization state. A "no password yet"
+  // account with a real `next` goes to the forced set-password screen carrying it.
+  redirect(landingAfterSignIn(user, next));
 }
 
 export interface SignupState {
@@ -118,6 +122,7 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   // organizationName may be absent from the form entirely (Model A: the org is
   // created invisibly, named after the user). That is expected now.
   const organizationName = String(formData.get("organizationName") ?? "");
+  const next = readNext(formData.get("next"));
 
   // Model A fallbacks: name and org are optional in the UI, but the seam requires
   // both non-empty. Derive them here so empty values never reach it — display name
@@ -161,6 +166,8 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   const signInRes = await signIn(supabase, email, password);
   if (signInRes.error) return { error: "signup.failed" };
 
-  // requireSession() on Home finds the freshly-created membership and lands Home.
-  redirect("/");
+  // requireSession() on the landing finds the freshly-created membership. Same
+  // landing rule as every other sign-in path (a new owner has no pending flag
+  // today, but the rule stays in one place).
+  redirect(landingAfterSignIn(signInRes.user, next));
 }
