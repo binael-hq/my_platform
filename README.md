@@ -14,7 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Platform admin (in progress):** a "ניהול מערכת" screen under the profile
+- **Staff redesign (in progress):** the staff tool has the other tools' layout
+  — Employees / Add in a floating bottom bar with ☰ (Roles), like shifts, Hebrew role names
+  ("מנהל" / "עובד"). Same logic and permissions. No migration.
+- **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile
   (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
   gets a 404, checked on the server): all users (email, name, registered, last
   sign-in, businesses + roles, search) and all businesses with their members; a
