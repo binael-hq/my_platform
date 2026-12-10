@@ -8,8 +8,10 @@
  * ✕ is a two-tap delete.
  *
  * The floating bar (ShoppingBar) in the bottom dock is the screen's main place
- * for actions: ☰ (rename / type / clear bought / delete list), ＋ (the bar becomes the add row),
- * 🔍 (filter the list by name or quantity) and ✓ (show / hide "Bought").
+ * for actions: ☰ (rename / type / clear bought / delete list), ＋ (the add row
+ * opens above the bar), 🔍 (the search field opens at the TOP of the screen;
+ * it filters by name or quantity) and ✓ (show / hide "Bought"). The bar never
+ * changes shape (bar v2); this screen holds what is open (BarMode).
  *
  * Every write reconciles the shared items cache with `setQueryData`. Ticking is
  * optimistic (the row moves at once) and is put back if the write fails.
@@ -24,7 +26,7 @@ import { SHOPPING_LISTS_KEY } from "@/lib/query/useShoppingList";
 import { ITEM_SUGGESTIONS_KEY, useItemSuggestions } from "@/lib/query/useItemSuggestions";
 import { rememberItem, type Item, type ItemSuggestion, type List } from "../logic";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
-import { ShoppingBar } from "./ShoppingBar";
+import { SearchRow, ShoppingBar, focusBarButton, type BarMode } from "./ShoppingBar";
 import { ClearBoughtDialog, DeleteListDialog, RenameListModal } from "./ListDialogs";
 import { ListTypeDialog } from "./TypeViews";
 import { ItemForm } from "./ItemForm";
@@ -81,6 +83,12 @@ export function ListScreen({ list }: { list: List }) {
   }, [confirmId]);
   const [writeError, setWriteError] = useState<WriteErrorCode | null>(null);
   const [search, setSearch] = useState("");
+  const [mode, setMode] = useState<BarMode>("rest");
+  /** One at a time: closing the search drops its text. */
+  function changeMode(next: BarMode) {
+    if (mode === "search" && next !== "search") setSearch("");
+    setMode(next);
+  }
   const [showBought, setShowBought] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -223,6 +231,21 @@ export function ListScreen({ list }: { list: List }) {
     <>
       <WriteErrorBanner code={writeError} />
 
+      {mode === "search" ? (
+        // 🔍 opens the search field at the TOP of the screen (the bar stays).
+        <div className="sticky top-sm z-30">
+          <SearchRow
+            placeholderKey="shopping.searchPlaceholder"
+            value={search}
+            onChange={setSearch}
+            onClose={() => {
+              changeMode("rest");
+              focusBarButton("search");
+            }}
+          />
+        </div>
+      ) : null}
+
       {isLoading ? (
         <>
           <LoadingAnnouncement />
@@ -261,8 +284,8 @@ export function ListScreen({ list }: { list: List }) {
       <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
         <ShoppingBar
           onAdd={addItem}
-          search={search}
-          onSearchChange={setSearch}
+          mode={mode}
+          onModeChange={changeMode}
           // Unknown until the items are read — the bar then shows no "0".
           boughtCount={isLoading || isError ? null : allBought.length}
           showBought={showBought}
