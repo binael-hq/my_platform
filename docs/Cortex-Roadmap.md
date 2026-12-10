@@ -258,8 +258,7 @@ profile shows** (ARCHITECTURE.md #35).
   (`StaffBar`, teal) built exactly like the shifts bar: ☰ menu ("Roles", the
   occasional screen, like suppliers behind the orders ☰) + Employees / Add.
   A member card shows Admin/Member once (the pill); chips list only extra roles.
-  Open: each tool keeps its own copy of the bar — a shared `FloatingBar` in
-  `src/components` is proposed as its own PR. `FullScreen` split into `MembersScreen` / `AddScreen` /
+  The bar is the shared `FloatingBar` (#52). `FullScreen` split into `MembersScreen` / `AddScreen` /
   `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
   list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
   STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).
@@ -436,8 +435,14 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Shifts
 
-- **Auto-install for added employees: built, not merged** (branch
-  `feat/shifts-auto-install`). Adding a member in the shifts tool also installs
+- **Shared floating bar: built, not merged** (branch `feat/floating-bar`).
+  `components/floating-bar/FloatingBar.tsx` (pill, ☰ menu, divider, segments,
+  search, accent) now draws the shifts, staff, orders and training bars; same
+  look, and the ☰ menu closes on a tap outside / Escape everywhere (orders and
+  training had a scrim that could not). Next: shopping, tasks, then the tools
+  without a bar. ARCHITECTURE.md #52.
+
+- **Auto-install for added employees: done** (#42). Adding a member in the shifts tool also installs
   the tool on their home screen in that org (service client, no duplicate,
   best-effort). An employee with no tools sees "המנהל עוד לא חיבר אותך לכלים".
   No migration, no `packages` change. ARCHITECTURE.md #51.
