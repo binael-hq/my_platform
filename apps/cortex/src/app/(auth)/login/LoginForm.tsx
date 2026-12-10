@@ -6,6 +6,7 @@ import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
 import { GoogleButton } from "@/components/GoogleButton";
+import { PasskeySignInButton } from "@/components/passkeys/PasskeySignInButton";
 import { loginAction, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -112,6 +113,8 @@ export function LoginForm() {
       {/* Sign in with an already-linked Google identity (ARCHITECTURE.md #49).
           Renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off. */}
       <GoogleButton mode="signIn" />
+      {/* #50 — renders nothing unless passkeys are enabled and supported here. */}
+      <PasskeySignInButton />
     </form>
   );
 }

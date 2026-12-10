@@ -14,6 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Passkeys (done — #38, off by default):** sign-in with fingerprint / Face ID
+  through Supabase's beta passkeys — a login button, a one-time "add" offer and a
+  device list in My account, all hidden unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`
+  (ARCHITECTURE.md #50). No migration.
 - **Continue with Google (done — #36, off by default):** on the first-login
   set-password screen an employee can link Google instead of choosing a password,
   and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
