@@ -19,7 +19,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   once (rows or a pasted list) with a WhatsApp link per employee. Email is still
   required. No migration.
 - **Staff redesign (in progress):** the staff tool has the other tools' layout
-  — Employees / Add / Roles in a floating bottom bar, Hebrew role names
+  — Employees / Add in a floating bottom bar with ☰ (Roles), like shifts, Hebrew role names
   ("מנהל" / "עובד"). Same logic and permissions. No migration.
 - **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile
   (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
