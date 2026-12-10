@@ -21,7 +21,7 @@ import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import type { ListSummary, ListType } from "../logic";
 import { typeColorClasses } from "../typeColors";
 import { ListsBar, type TypeFilter } from "./ShoppingBar";
-import { AddButton, EmptyCard, SKELETON } from "./shared";
+import { AddButton, EmptyCard, LoadingAnnouncement, RetryButton, SKELETON } from "./shared";
 
 export function MyListsScreen({
   onOpen,
@@ -31,7 +31,7 @@ export function MyListsScreen({
   onCreate: () => void;
 }) {
   const { t, locale } = useI18n();
-  const { lists, isLoading, isError } = useShoppingLists();
+  const { lists, isLoading, isError, refetch } = useShoppingLists();
   const typesQ = useShoppingTypes();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -48,14 +48,19 @@ export function MyListsScreen({
 
   if (isLoading) {
     return (
-      <ul className="flex flex-col gap-xs" aria-hidden="true">
-        {[0, 1, 2].map((i) => (
-          <li key={i} className={`h-16 ${SKELETON}`} />
-        ))}
-      </ul>
+      <>
+        <LoadingAnnouncement />
+        <ul className="flex flex-col gap-xs" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className={`h-16 ${SKELETON}`} />
+          ))}
+        </ul>
+      </>
     );
   }
-  if (isError) return <EmptyCard titleKey="shopping.loadFailed" />;
+  if (isError) {
+    return <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />;
+  }
 
   return (
     <>

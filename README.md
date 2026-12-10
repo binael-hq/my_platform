@@ -78,6 +78,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   "Clear bought items" in a list's ☰ menu (after a confirmation).
   "My lists" and the Home card read counts made by the database instead of
   every item row (no migration).
+  Polish: "Try again" on a failed load, keyboard focus in dialogs and ☰,
+  Escape cancels an item edit, an armed "Delete?" disarms by itself.
   Logic tests: `pnpm --filter @platform/cortex smoke:shopping` (in-memory, no DB).
   Polish review: long quantities and type names no longer hide text, a
   full-height tick target, named row actions; open findings in the roadmap.

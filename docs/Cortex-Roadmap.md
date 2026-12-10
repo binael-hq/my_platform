@@ -435,6 +435,13 @@ not the org's name. See ARCHITECTURE.md #38.
     and an alignment decision); a long item name is visible only in edit; the
     midnight theme's scrim is weak; skeletons announce nothing; Escape doesn't
     cancel the inline item edit; an armed "Delete?" never disarms.
+  - Polish 2 (from that list): "Couldn't load" now has "Try again" (lists,
+    a list, the Home card — there it does not open the tool); dialogs and the
+    ☰ menu move focus inside, trap Tab and give it back on close; ☰ moves by
+    arrows / Home / End and closes on Escape; while a list loads the bar shows
+    "Bought" with no number and a screen reader hears "Loading…"; Escape
+    cancels the inline item edit; an armed "Delete?" takes focus and disarms
+    after 5 s or a tap elsewhere.
   - Logic tests: `smoke:shopping` (apps/cortex, the same tsx + in-memory db
     harness as `smoke:inventory`; no new package, CI unchanged — run by hand).
     Lists, items, tick, counts, types (incl. a duplicate name), memory, clear

@@ -93,5 +93,7 @@
   "showBought": "הצג את מה שנקנה",
   "hideBought": "הסתר את מה שנקנה",
   "leftToBuyOne": "נשאר פריט אחד לקנות",
-  "leftToBuyMany": "נשארו {count} פריטים לקנות"
+  "leftToBuyMany": "נשארו {count} פריטים לקנות",
+  "retry": "נסה שוב",
+  "loading": "טוען…"
 }
