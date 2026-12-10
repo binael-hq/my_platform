@@ -9,7 +9,8 @@
     "start": "next start -H 0.0.0.0 -p 3001",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "smoke:inventory": "tsx src/tools/inventory/__demo__/smoke.ts"
+    "smoke:inventory": "tsx src/tools/inventory/__demo__/smoke.ts",
+    "smoke:shopping": "tsx src/tools/shopping/__demo__/smoke.ts"
   },
   "dependencies": {
     "@platform/auth": "workspace:^",

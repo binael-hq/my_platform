@@ -188,6 +188,17 @@ all through `runIntent`, the one door.
 
   Proves: add product → update below threshold → `inventory.low` lands in
   `events` + `ai_log` audit rows, via `runIntent`.
+- **Shopping logic smoke** (no browser/DB needed):
+
+  ```bash
+  pnpm --filter @platform/cortex smoke:shopping
+  ```
+
+  Covers lists (create / rename / delete through stand-ins for the injected
+  server seams), items (add, edit, tick, delete, length limits), the counts on
+  "My lists", list types (duplicate names, links, personal), item memory and
+  "clear bought". NOT covered: RLS, grants, FK cascades and the Supabase
+  create / delete orchestration — those are checked in the browser.
 
 ## Run it
 

@@ -16,9 +16,10 @@ import { useI18n } from "@/i18n";
 import { useShoppingListById } from "@/lib/query/useShoppingList";
 import { useShoppingNav } from "../nav";
 import { ListScreen } from "./ListScreen";
+import { BarPlaceholder } from "./ShoppingBar";
 import { MyListsScreen } from "./MyListsScreen";
 import { NewListModal } from "./NewListModal";
-import { EmptyCard, IconAddButton, SKELETON, ToolHeader } from "./shared";
+import { EmptyCard, IconAddButton, LoadingAnnouncement, RetryButton, SKELETON, ToolHeader } from "./shared";
 
 // userId/orgId arrive as props but are NOT sent to the action — the server
 // derives identity from the session cookie.
@@ -59,15 +60,26 @@ export function FullScreen(_props: ToolViewProps) {
 /** One list, by id: its header and the list screen. */
 function OpenList({ listId }: { listId: string }) {
   const { t } = useI18n();
-  const { list, isLoading, isError } = useShoppingListById(listId);
+  const { list, isLoading, isError, refetch } = useShoppingListById(listId);
 
   return (
     <>
       <ToolHeader title={list ? list.name : t("shopping.name")} subtitle={list ? t("shopping.name") : undefined} />
-      {isLoading ? (
-        <div className={`h-32 w-full ${SKELETON}`} aria-hidden="true" />
-      ) : isError ? (
-        <EmptyCard titleKey="shopping.loadFailed" />
+      {isLoading || isError ? (
+        <>
+          {isLoading ? (
+            <>
+              <LoadingAnnouncement />
+              <div className={`h-32 w-full ${SKELETON}`} aria-hidden="true" />
+            </>
+          ) : (
+            <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
+          )}
+          {/* The bar from the first frame (bar v2): the same dock as ListScreen. */}
+          <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
+            <BarPlaceholder />
+          </div>
+        </>
       ) : list ? (
         <ListScreen list={list} />
       ) : (
