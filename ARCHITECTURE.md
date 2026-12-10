@@ -1426,3 +1426,26 @@ PRs), and the tools without a bar get one tool by tool.
 ways of closing the menu, one of them broken by the bar's backdrop-blur. One
 component makes the tools look and behave the same, and a fix lands everywhere
 at once. Text comes in already translated, so the component knows no tool.
+
+---
+
+## 55. The "Whole Thing" Row Is Changed Only by Its Org's Manager, in the Database
+
+**Decision:** In a tool whose main row IS the whole thing and lives in its own
+small root org (a shopping list, a trip, a workout plan; #38), only a holder of
+`members.manage` in that org may UPDATE or DELETE that row. The rule sits in the
+row's RLS policies, next to `auth_user_can_write`
+(`private.auth_user_has_permission(org_id, 'members.manage')`); admins pass
+through `is_admin`, so the creator keeps every right. The rows inside it (items,
+days, exercises) stay open to every member. This must be in place BEFORE a tool
+turns on "invite". Shopping lists: migration `20261210000001` (not applied yet).
+Known gap: `training`'s `workout_plans` (`20261028000003`) is still writable and
+deletable by every member of the plan's org; close it the same way before plans
+can be shared.
+
+**Reasoning:** Until a second person can join, every member is the owner, so the
+gap is invisible. The moment invite links exist, any invitee could rename or
+delete the list for everyone. The app's owner-only checks are not enough, because
+RLS is the boundary. `members.manage` is the codebase's existing meaning of
+"manages this org" and the key the invite flow uses to create links. Unlike the
+frozen `owner_id`, it can be handed over.

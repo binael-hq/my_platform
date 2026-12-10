@@ -109,6 +109,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   opens the search at the top; stable from the first frame; 44px taps.
   Polish review: long quantities and type names no longer hide text, a
   full-height tick target, named row actions; open findings in the roadmap.
+  Invite links started (PR 1/5): only the list's manager may rename or delete
+  a list, enforced in the database (migration `20261210000001`, not applied yet).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

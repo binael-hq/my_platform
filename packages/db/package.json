@@ -12,7 +12,9 @@
     "verify:time-entries": "tsx scripts/verify-time-entries.ts",
     "verify:candidates-gate": "tsx scripts/verify-candidates-gate.ts",
     "verify:candidate-answers": "tsx scripts/verify-candidate-answers.ts",
-    "verify:invite-candidate": "tsx scripts/verify-invite-candidate.ts"
+    "verify:invite-candidate": "tsx scripts/verify-invite-candidate.ts",
+    "verify:shopping-list-manager": "tsx scripts/verify-shopping-list-manager.ts",
+    "verify:shopping-list-manager-sql": "tsx scripts/verify-shopping-list-manager-sql.ts"
   },
   "main": "src/index.ts",
   "types": "src/index.ts",
