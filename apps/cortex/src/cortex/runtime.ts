@@ -224,6 +224,9 @@ function build(): Runtime {
     getRls: () => {
       throw new Error("shifts.list_org_members runs server-side only");
     },
+    installShiftsFor: () => {
+      throw new Error("shifts.add_employees runs server-side only");
+    },
   });
   if (!getApp(shiftsManifest.id)) {
     registerApp(

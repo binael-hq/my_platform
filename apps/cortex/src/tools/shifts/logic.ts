@@ -475,11 +475,15 @@ export function createShiftsLogic({
   db,
   emit: _emit,
   getRls,
+  installShiftsFor,
 }: {
   db: CortexDb;
   emit: Emit;
   /** The per-user RLS client factory — server-side only (throws on the client). */
   getRls: () => Promise<SupabaseClient>;
+  /** Puts the tool on the added employees' home screen (service client —
+   *  install-logic.ts). Server-side only; a throwing stub on the client. */
+  installShiftsFor: (userIds: string[], ctx: Ctx) => Promise<void>;
 }): ShiftsLogic {
   // --- stage-2 helpers (the acting EMPLOYEE's own rows) -------------------
   /** The acting user's shift_employees row, or a thrown "notInTool". */
@@ -866,6 +870,12 @@ export function createShiftsLogic({
           result.failed.push(userId);
         }
       }
+      // Only those REALLY added (the RLS insert succeeded) get the tool on their
+      // home screen, in this org; no duplicate if they already have it (#51).
+      await installShiftsFor(
+        result.created.map((e) => e.userId),
+        ctx,
+      );
       return result;
     },
 
