@@ -18,10 +18,13 @@ import { SignupForm } from "./SignupForm";
 export function AuthPanel({
   notice,
   initialMode = "login",
+  next = "/",
 }: {
   notice?: MessageKey | null;
   /** Which form opens first (`/login?mode=signup` → signup). */
   initialMode?: "login" | "signup";
+  /** Where to land after signing in/up — already sanitised by the page (#53). */
+  next?: string;
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
@@ -51,7 +54,7 @@ export function AuthPanel({
         </header>
       )}
 
-      {mode === "login" ? <LoginForm /> : <SignupForm />}
+      {mode === "login" ? <LoginForm next={next} /> : <SignupForm next={next} />}
 
       <button
         type="button"
