@@ -546,15 +546,16 @@ not the org's name. See ARCHITECTURE.md #38.
     join only); invite codes kept out of `ai_log`. Migrations `20261211000001`
     and `20261211000002`, NOT applied. Tested only on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
-    119/119 after the second review round. No UI, no pages. ARCHITECTURE.md #52.
+    106/106 after the second review round (the backfill and its 13 checks
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #52.
     - Second review round (#41): `organizations.kind` (`general` /
       `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
       option; `shopping.create_list` passes `shopping_list`), never changed
       after (a trigger, the service key included). Links only for a
-      `shopping_list` org, standalone kept as a second layer. Existing list
-      orgs are marked by migration `20261211000000` only when all five
-      conditions hold; check the candidates by hand (read-only query in #41)
-      before it runs. ai_log also hides any free-standing 32-character code;
+      `shopping_list` org, standalone kept as a second layer. No backfill:
+      the live database (checked read-only) holds no shopping list at all,
+      so every existing org stays `general`; each new list org is born
+      `shopping_list`. ai_log also hides any free-standing 32-character code;
       the one-off rewrite of stored ai_log rows was dropped.
     - Review fixes (#41): links only for a standalone org (no parent, no
       children); the tool must still be installed at join; removing a member

@@ -1374,12 +1374,10 @@ or `shopping_list`), set only when the org is created (`@platform/auth`
 `createOrganizationForCurrentUser`, option `kind`; `shopping.create_list` passes
 `shopping_list`). A trigger refuses ANY later change of kind, for every caller,
 the service key and the table owner included, and nothing marks an existing org.
-The one exception is the migration itself, `20261211000000`: it marks existing
-list orgs only when all five hold (root with no children; name ending in
-` · <6 lowercase letters/digits>`; exactly one list; exactly one membership row;
-the shopping tool installed and no other tool). Every other org stays `general`
-and cannot get a link, so a miss fails closed. Its candidates are to be checked
-by hand with a read-only query before it runs. "Standalone" alone was not
+There is no backfill either: the live database was checked (read-only) before
+this PR and holds no shopping list at all, so every existing org correctly
+stays `general`, and every list org from now on is born `shopping_list`.
+"Standalone" alone was not
 enough: a restaurant with no branches looks standalone, and its manager could
 install shopping, add a list and invite someone into the whole restaurant. The
 same column is meant to hide list orgs in the org switcher later.
