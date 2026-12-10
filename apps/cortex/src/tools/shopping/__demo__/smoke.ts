@@ -40,11 +40,14 @@ import { manifest } from "../manifest";
 import { createShoppingIntents } from "../intents";
 import { createShoppingListeners } from "../events";
 import {
+  buildItemSuggestions,
   createShoppingLogic,
   ITEMS_TABLE,
   LIST_NAME_MAX,
   ITEM_NAME_MAX,
   LISTS_TABLE,
+  QUANTITY_MAX,
+  SUGGESTIONS_MAX,
   TYPE_LINKS_TABLE,
   TYPES_TABLE,
   matchItemSuggestions,
@@ -154,7 +157,8 @@ async function main(): Promise<void> {
   const A = a.listId;
   const B = b.listId;
   check((await lists()).length === 2, "My lists shows both lists");
-  check((await summary(A))?.total === 0 && (await summary(A))?.toBuy === 0, "a new list counts 0 / 0");
+  const fresh = await summary(A);
+  check(fresh?.total === 0 && fresh?.toBuy === 0, "a new list counts 0 / 0");
   await rejects(() => run("create_list", { name: "   " }), "an empty list name is refused");
   await rejects(() => run("create_list", { name: "x".repeat(LIST_NAME_MAX + 1) }), "a list name over the limit is refused");
   check(seams.created.length === 2, "a refused name never reaches the server");
@@ -184,10 +188,14 @@ async function main(): Promise<void> {
     () => run("add_item", { listId: A, name: "x".repeat(ITEM_NAME_MAX + 1), quantity: "" }),
     "an item name over the limit is refused",
   );
+  await rejects(
+    () => run("add_item", { listId: A, name: "Tea", quantity: "x".repeat(QUANTITY_MAX + 1) }),
+    "a quantity over the limit is refused",
+  );
   await rejects(() => run("add_item", { listId: "no-such-list", name: "Tea", quantity: "" }), "adding to an unknown list fails");
 
-  const bread = byName(aItems, "Bread")!;
-  await run("update_item", { id: bread.id, name: "Whole bread", quantity: "1" });
+  const bread = byName(aItems, "Bread");
+  if (bread) await run("update_item", { id: bread.id, name: "Whole bread", quantity: "1" });
   aItems = await items(A);
   check(byName(aItems, "Whole bread")?.quantity === "1" && !byName(aItems, "Bread"), "update_item renames and sets the quantity");
 
@@ -219,7 +227,7 @@ async function main(): Promise<void> {
   await tick();
   const memory = await run<ItemSuggestion[]>("item_suggestions", {});
   const milkMemory = memory.find((m) => m.name.toLowerCase() === "milk");
-  check(milkMemory?.count === 2, "the same name on two lists (any case / spaces) is one memory, used twice");
+  check(milkMemory?.count === 2, "the same name on two lists (any case) is one memory, used twice");
   check(milkMemory?.name === "milk", "the memory keeps the newest spelling");
   check(memory[0]?.name === "milk", "the most used name comes first");
   check(memory.some((m) => m.name === "Eggs"), "bought items are remembered too");
@@ -228,20 +236,42 @@ async function main(): Promise<void> {
   check(matchItemSuggestions(memory, "MILK", []).length === 0, "the exact name typed is not suggested");
   check(matchItemSuggestions(memory, "mi", ["Milk"]).length === 0, "a name already on the list is not suggested");
   check(matchItemSuggestions(memory, "br", []).some((m) => m.name === "Whole bread"), "a later word matches too ('br' → Whole bread)");
+  const T0 = "2026-01-01T00:00:00.000Z";
+  const raw = buildItemSuggestions([
+    { name: "Whole  bread", created_at: T0 },
+    { name: " whole bread ", created_at: T0 },
+    { name: "   ", created_at: T0 },
+  ]);
+  check(raw.length === 1 && raw[0]?.count === 2, "inner / outer spaces are one name; a blank name is skipped");
+  check(raw[0]?.name === "Whole bread", "on a created_at tie the first spelling is kept");
+  const many = buildItemSuggestions(
+    ["oat bread", "bread", "brown rice", "brie", "broth", "brandy", "bran", "rye bread"].map((name, i) => ({
+      name,
+      created_at: `2026-01-0${i + 1}T00:00:00.000Z`,
+    })),
+  );
+  const br = matchItemSuggestions(many, "br", []);
+  check(br.length === SUGGESTIONS_MAX, `at most ${SUGGESTIONS_MAX} suggestions`);
+  check(br.every((m) => m.name.startsWith("br")), "names that start with the text come before a later word");
   const remembered = rememberItem(memory, "Tea", "2099-01-01T00:00:00.000Z");
   check(remembered.find((m) => m.name === "Tea")?.count === 1, "rememberItem adds a new name");
   check(rememberItem(memory, "MILK", "2099-01-01T00:00:00.000Z").find((m) => m.name === "MILK")?.count === 3, "rememberItem counts a known name again");
 
   // --- clear bought ---------------------------------------------------------------
   console.log("\nClear bought:");
+  const aspirin = byName(await items(B), "Aspirin");
+  if (aspirin) await run("set_checked", { id: aspirin.id, checked: true });
   const cleared = await run<{ cleared: number }>("clear_bought", { listId: A });
   aItems = await items(A);
   check(cleared.cleared === 2, "clear_bought clears the 2 bought items");
   check(aItems.length === 1 && aItems[0]?.name === "Whole bread", "the item still to buy stays");
-  check((await items(B)).length === 2, "another list is untouched");
+  const bItems = await items(B);
+  check(bItems.length === 2 && byName(bItems, "Aspirin")?.checked === true, "another list's bought items are untouched");
+  if (aspirin) await run("set_checked", { id: aspirin.id, checked: false });
   check((await run<{ cleared: number }>("clear_bought", { listId: A })).cleared === 0, "clearing again clears 0");
 
-  await run("delete_item", { id: aItems[0]!.id });
+  const last = aItems[0];
+  if (last) await run("delete_item", { id: last.id });
   s = await summary(A);
   check((await items(A)).length === 0 && s?.total === 0, "delete_item deletes; the list counts 0");
 
@@ -278,6 +308,8 @@ async function main(): Promise<void> {
   await run("delete_type", { id: home.id });
   t = await run<ListTypes>("list_types", {});
   check(t.types.length === 1 && t.types[0]?.id === work.id, "delete_type deletes the type");
+  const gym = await run<ListType | { error: string }>("create_type", { name: "Gym", color: "teal" });
+  check("id" in gym && gym.position === 2, "a new type goes after the last one (position 2)");
 
   const noTables: CortexDb = {
     ...db,
@@ -289,6 +321,15 @@ async function main(): Promise<void> {
   const unmigrated = createShoppingLogic({ db: noTables, emit: async () => {}, createList: seams.createList, deleteList: seams.deleteList });
   const none = await unmigrated.listTypes({}, ME);
   check(!none.available && none.types.length === 0, "types not migrated yet → available: false, not an error");
+  const broken: CortexDb = {
+    ...db,
+    async select(table, match) {
+      if (table === TYPES_TABLE) throw new Error("boom");
+      return db.select(table, match);
+    },
+  };
+  const failing = createShoppingLogic({ db: broken, emit: async () => {}, createList: seams.createList, deleteList: seams.deleteList });
+  await rejects(() => failing.listTypes({}, ME), "any other read error is still thrown");
 
   // --- delete a list ------------------------------------------------------------------------
   console.log("\nDelete a list:");
@@ -298,12 +339,17 @@ async function main(): Promise<void> {
   const deleted = await run<{ deleted?: boolean }>("delete_list", { id: B });
   check(deleted.deleted === true, "delete_list deletes");
   check((await lists()).length === 1 && (await summary(B)) === undefined, "My lists no longer shows it");
-  check(db.rows(ITEMS_TABLE).every((r: DbRow) => r.list_id !== B), "its items are gone");
+  check(db.rows(ITEMS_TABLE).every((r: DbRow) => r.list_id !== B), "its items are gone (the stand-in's cascade — the real one is the FK)");
 
   // --- audit ---------------------------------------------------------------------------------
   console.log("\nAudit:");
   const log = db.rows("ai_log");
-  check(log.some((r: DbRow) => r.intent === "shopping.add_item") && log.some((r: DbRow) => r.intent === "shopping.clear_bought"), "every runIntent wrote an ai_log row");
+  check(
+    ["shopping.list_lists", "shopping.add_item", "shopping.set_checked", "shopping.clear_bought", "shopping.create_type"].every(
+      (name) => log.some((r: DbRow) => r.intent === name),
+    ),
+    "runIntent writes an ai_log row for reads and writes",
+  );
 
   if (failures > 0) {
     throw new Error(`${failures} check(s) failed`);
