@@ -133,11 +133,13 @@ function ListRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate type-heading text-ink">{list.name}</span>
         <span className="flex min-w-0 items-center gap-xs">
-          <span className={`truncate type-label ${list.toBuy > 0 ? "text-app-amber" : "text-muted"}`}>
+          {/* The count always shows whole (it is short); a long type name (up
+              to 40 chars) is the one cut with "…" — it used to cut the count. */}
+          <span className={`shrink-0 type-label ${list.toBuy > 0 ? "text-app-amber" : "text-muted"}`}>
             {status}
           </span>
           {type ? (
-            <span className={`shrink-0 rounded-pill px-xs type-caption ${typeColorClasses(type.color).chip}`}>
+            <span className={`min-w-0 truncate rounded-pill px-xs type-caption ${typeColorClasses(type.color).chip}`}>
               {type.name}
             </span>
           ) : null}

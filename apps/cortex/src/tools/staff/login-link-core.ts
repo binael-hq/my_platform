@@ -127,8 +127,10 @@ async function soleMembershipIn(
   return { id: here.id };
 }
 
-/** Gates 2–5 for ONE target user. Assumes gate 1 already passed. */
-async function checkTarget(
+/** Gates 2–5 for ONE target user. Assumes gate 1 already passed. Exported for
+ * the platform-admin screen (lib/platform-admin-core.ts), which replaces gate 1
+ * with "the actor is a platform owner" and keeps 2–5 byte-for-byte. */
+export async function checkLoginLinkTarget(
   serviceDb: SupabaseClient,
   orgId: string,
   userId: string,
@@ -206,15 +208,30 @@ export async function issueStaffLoginLinkCore(
 
   if (!(await actorMayManage(rlsDb, orgId))) return { error: "denied" };
 
-  const target = await checkTarget(serviceDb, orgId, userId);
+  const target = await checkLoginLinkTarget(serviceDb, orgId, userId);
   if (!target.ok) return { error: target.error };
 
   // The org name through the ACTOR's client — they are a member, so RLS allows it.
   const orgRes = await rlsDb.from("organizations").select("name").eq("id", orgId).maybeSingle();
   const orgName = (orgRes.data as { name: string } | null)?.name ?? "";
 
+  const minted = await mintLoginLink(serviceDb, { userId, orgId, email: target.email, baseUrl });
+  if ("error" in minted) return minted;
+  return { link: minted.link, orgName, expiresInMinutes: LOGIN_LINK_TTL_MINUTES, phone: target.phone };
+}
+
+/**
+ * Mint the one-time link for a target that ALREADY passed
+ * {@link checkLoginLinkTarget} for `orgId`, then re-read the flag (the
+ * check→mint race). Shared by the staff tool and the platform-admin screen.
+ */
+export async function mintLoginLink(
+  serviceDb: SupabaseClient,
+  input: { userId: string; orgId: string; email: string; baseUrl: string },
+): Promise<{ link: string } | { error: string }> {
+  const { userId, orgId, email, baseUrl } = input;
   // Admin generateLink does NOT send an email; we only take the hashed token.
-  const gen = await serviceDb.auth.admin.generateLink({ type: "recovery", email: target.email });
+  const gen = await serviceDb.auth.admin.generateLink({ type: "recovery", email });
   const hashed = gen.data?.properties?.hashed_token;
   if (gen.error || !hashed) return { error: "failed" };
 
@@ -225,12 +242,7 @@ export async function issueStaffLoginLinkCore(
     return { error: "loginLinkNotEligible" };
   }
 
-  return {
-    link: `${baseUrl}/join?token_hash=${encodeURIComponent(hashed)}`,
-    orgName,
-    expiresInMinutes: LOGIN_LINK_TTL_MINUTES,
-    phone: target.phone,
-  };
+  return { link: `${baseUrl}/join?token_hash=${encodeURIComponent(hashed)}` };
 }
 
 /** Which members of the actor's active org may still get a link (for the
@@ -251,7 +263,7 @@ export async function listPendingLoginsCore(
   const userIds = ((mRes.data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id);
 
   const checks = await Promise.all(
-    userIds.map(async (id) => ((await checkTarget(serviceDb, input.orgId, id)).ok ? id : null)),
+    userIds.map(async (id) => ((await checkLoginLinkTarget(serviceDb, input.orgId, id)).ok ? id : null)),
   );
   return checks.filter((id): id is string => id !== null);
 }

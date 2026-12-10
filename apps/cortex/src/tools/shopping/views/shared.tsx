@@ -6,7 +6,7 @@
  * from orders), cut to what the shopping screens use, re-keyed to `shopping.*`
  * i18n and the tool's amber accent. Design-system utilities + i18n only.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n, type MessageKey } from "@/i18n";
 import type { IntentResult } from "@/cortex/actions";
@@ -133,12 +133,16 @@ export function EmptyCard({
 
 /** Row trailing actions: edit, then a two-tap delete (arm → confirm). */
 export function RowActions({
+  itemName,
   onEdit,
   confirming,
   onArmDelete,
   onConfirmDelete,
   disabled,
 }: {
+  /** What the buttons act on — a screen reader hears "Edit: <name>", not
+   *  just "Edit" on every row (same pattern as the row's "Mark as bought: …"). */
+  itemName: string;
   onEdit: () => void;
   confirming: boolean;
   onArmDelete: () => void;
@@ -146,11 +150,12 @@ export function RowActions({
   disabled?: boolean;
 }) {
   const { t } = useI18n();
+  const named = (key: MessageKey) => `${t(key)}: ${itemName}`;
   return (
     <>
       <button
         type="button"
-        aria-label={t("shopping.edit")}
+        aria-label={named("shopping.edit")}
         onClick={onEdit}
         disabled={disabled}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]"
@@ -160,7 +165,7 @@ export function RowActions({
       {confirming ? (
         <button
           type="button"
-          aria-label={t("shopping.confirmDelete")}
+          aria-label={named("shopping.confirmDelete")}
           onClick={onConfirmDelete}
           disabled={disabled}
           className="shrink-0 rounded-pill bg-danger px-sm py-2xs type-caption text-on-fill interactive motion-safe:active:scale-[0.97]"
@@ -170,7 +175,7 @@ export function RowActions({
       ) : (
         <button
           type="button"
-          aria-label={t("shopping.delete")}
+          aria-label={named("shopping.delete")}
           onClick={onArmDelete}
           disabled={disabled}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]"
@@ -198,6 +203,8 @@ export function Modal({
   onSubmit: (e: React.FormEvent) => void;
   children: ReactNode;
 }) {
+  // Announced as a dialog named by its title, like {@link Dialog}.
+  const titleId = useId();
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -212,11 +219,14 @@ export function Modal({
       onClick={onClose}
     >
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onSubmit={onSubmit}
         onClick={(e) => e.stopPropagation()}
         className="ds-panel flex max-h-full w-[min(100%,24rem)] flex-col gap-sm overflow-y-auto rounded-xl bg-card p-lg shadow-lifted"
       >
-        <h2 className="type-heading text-ink">{title}</h2>
+        <h2 id={titleId} className="type-heading text-ink">{title}</h2>
         {children}
       </form>
     </div>

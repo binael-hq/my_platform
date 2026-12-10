@@ -76,6 +76,19 @@ export interface CreateTypeInput {
 /** The new type, or a refusal the screen explains (the user already has one by that name). */
 export type CreateTypeResult = ListType | { error: "nameExists" };
 
+/** Rename and/or recolour one of the user's types. */
+export interface UpdateTypeInput {
+  id: string;
+  name: string;
+  color: string;
+}
+/** The updated type, or a refusal the screen explains. */
+export type UpdateTypeResult = ListType | { error: "nameExists" | "notFound" };
+
+export interface DeleteTypeInput {
+  id: string;
+}
+
 /** Mirrors shopping_list_types_owner_name_key: lower(btrim(name)). */
 export function sameTypeName(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
@@ -119,6 +132,101 @@ export interface SetCheckedInput {
 export interface DeleteItemInput {
   id: string;
 }
+/** "Clear bought": delete every checked item of one list. */
+export interface ClearBoughtInput {
+  listId: string;
+}
+
+/**
+ * Item memory (stage 3): one name the user has had on any of their lists,
+ * bought or not. No table of its own — it is read from the items that exist.
+ */
+export interface ItemSuggestion {
+  /** The most recent spelling of the name. */
+  name: string;
+  /** How many items, across all the user's lists, carry this name. */
+  count: number;
+  /** created_at of the newest of them (ISO). */
+  lastUsed: string;
+}
+
+/** Suggestions shown at most while typing an item name. */
+export const SUGGESTIONS_MAX = 5;
+/** Typed characters before any suggestion is shown ("חל" → "חלב"). */
+export const SUGGEST_MIN_CHARS = 2;
+
+/** One spelling of a name for comparing: trimmed, single spaces, lower case. */
+export function itemNameKey(name: string, locale?: string): string {
+  return name.replace(/\s+/g, " ").trim().toLocaleLowerCase(locale);
+}
+
+/**
+ * Group item rows by name (itemNameKey): how often, how recently, newest
+ * spelling. Sorted most used first, then most recent.
+ */
+export function buildItemSuggestions(rows: readonly DbRow[]): ItemSuggestion[] {
+  const byKey = new Map<string, ItemSuggestion>();
+  for (const row of rows) {
+    const name = String(row.name ?? "").replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    const createdAt = String(row.created_at ?? "");
+    const key = itemNameKey(name);
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, { name, count: 1, lastUsed: createdAt });
+    } else {
+      prev.count += 1;
+      if (createdAt > prev.lastUsed) {
+        prev.lastUsed = createdAt;
+        prev.name = name;
+      }
+    }
+  }
+  return [...byKey.values()].sort(
+    (a, b) => b.count - a.count || b.lastUsed.localeCompare(a.lastUsed),
+  );
+}
+
+/** The memory after adding one item — the screen patches its cache with it. */
+export function rememberItem(
+  all: readonly ItemSuggestion[],
+  name: string,
+  createdAt: string,
+): ItemSuggestion[] {
+  const key = itemNameKey(name);
+  const found = all.some((s) => itemNameKey(s.name) === key);
+  const next = found
+    ? all.map((s) => (itemNameKey(s.name) === key ? { name, count: s.count + 1, lastUsed: createdAt } : s))
+    : [...all, { name, count: 1, lastUsed: createdAt }];
+  return next.sort((a, b) => b.count - a.count || b.lastUsed.localeCompare(a.lastUsed));
+}
+
+/**
+ * The suggestions for what is typed: names that START with it first, then
+ * names with a later word that starts with it; inside each group the input
+ * order (most used, then most recent) is kept. Never the exact name typed, nor
+ * one in `exclude` (the list's items still to buy). At most SUGGESTIONS_MAX;
+ * none below SUGGEST_MIN_CHARS.
+ */
+export function matchItemSuggestions(
+  all: readonly ItemSuggestion[],
+  typed: string,
+  exclude: readonly string[],
+  locale?: string,
+): ItemSuggestion[] {
+  const needle = itemNameKey(typed, locale);
+  if (needle.length < SUGGEST_MIN_CHARS) return [];
+  const skip = new Set(exclude.map((n) => itemNameKey(n, locale)));
+  const starts: ItemSuggestion[] = [];
+  const wordStarts: ItemSuggestion[] = [];
+  for (const s of all) {
+    const key = itemNameKey(s.name, locale);
+    if (key === needle || skip.has(key)) continue;
+    if (key.startsWith(needle)) starts.push(s);
+    else if (key.includes(` ${needle}`)) wordStarts.push(s);
+  }
+  return [...starts, ...wordStarts].slice(0, SUGGESTIONS_MAX);
+}
 
 export interface RenameListInput {
   id: string;
@@ -156,11 +264,19 @@ export interface ShoppingLogic {
   updateItem(input: UpdateItemInput, ctx: Ctx): Promise<{ id: string }>;
   setChecked(input: SetCheckedInput, ctx: Ctx): Promise<{ id: string }>;
   deleteItem(input: DeleteItemInput, ctx: Ctx): Promise<{ id: string }>;
+  /** Delete the list's checked (bought) items; the items still to buy stay. */
+  clearBought(input: ClearBoughtInput, ctx: Ctx): Promise<{ cleared: number }>;
+  /** Item memory: every name on any list the user can read, bought or not. */
+  itemSuggestions(input: Record<string, never>, ctx: Ctx): Promise<ItemSuggestion[]>;
 
   /** The user's own types + their list→type links; `available` false when the
    *  tables are not migrated yet. */
   listTypes(input: Record<string, never>, ctx: Ctx): Promise<ListTypes>;
   createType(input: CreateTypeInput, ctx: Ctx): Promise<CreateTypeResult>;
+  /** Rename / recolour. A name another of the user's types has → "nameExists". */
+  updateType(input: UpdateTypeInput, ctx: Ctx): Promise<UpdateTypeResult>;
+  /** Delete a type. Its list links go with it (FK cascade); the lists stay. */
+  deleteType(input: DeleteTypeInput, ctx: Ctx): Promise<{ id: string }>;
   setListType(input: SetListTypeInput, ctx: Ctx): Promise<{ listId: string }>;
 }
 
@@ -185,6 +301,21 @@ function toList(row: DbRow): List {
   return { id: String(row.id), name: String(row.name), orgId: String(row.org_id) };
 }
 
+/** `[{ count: n }]` — what PostgREST returns for an embedded `table(count)`. */
+function embeddedCount(value: unknown): number {
+  const first = Array.isArray(value) ? (value[0] as { count?: unknown } | undefined) : undefined;
+  return Number(first?.count ?? 0);
+}
+
+/**
+ * One "My lists" row from a read that counted the items IN THE DATABASE:
+ * `id, name, org_id, total:<items>(count), to_buy:<items>(count)` with
+ * `to_buy.checked = false` (see list-summaries-logic.ts).
+ */
+export function toListSummary(row: DbRow): ListSummary {
+  return { ...toList(row), total: embeddedCount(row.total), toBuy: embeddedCount(row.to_buy) };
+}
+
 function toItem(row: DbRow): Item {
   return {
     id: String(row.id),
@@ -200,9 +331,14 @@ export function createShoppingLogic({
   emit: _emit,
   createList,
   deleteList,
+  readListSummaries,
 }: {
   db: CortexDb;
   emit: Emit;
+  /** INJECTED, server only: "My lists" with the counts made by the database
+   *  (no item rows read). Without it — the client runtime, tests — the counts
+   *  are made here from every item row. */
+  readListSummaries?: (ctx: Ctx) => Promise<ListSummary[]>;
   /** INJECTED — the server passes the real implementation; the client passes a
    *  throwing stub (createList never runs client-side). */
   createList: (input: CreateListInput, ctx: Ctx) => Promise<CreateListResult>;
@@ -210,9 +346,11 @@ export function createShoppingLogic({
   deleteList: (input: DeleteListInput, ctx: Ctx) => Promise<DeleteListResult>;
 }): ShoppingLogic {
   return {
-    async listLists(_input, _ctx) {
+    async listLists(_input, ctx) {
       // NO org filter on purpose: RLS returns exactly the lists of the orgs the
-      // user is a member of. One read of the not-yet-bought items for the counts.
+      // user is a member of. On the server the database counts the items (one
+      // read, no item rows); otherwise one read of every item, counted here.
+      if (readListSummaries) return readListSummaries(ctx);
       const lists = (await db.select(LISTS_TABLE)).map(toList);
       const items = await db.select(ITEMS_TABLE);
       return lists.map((l) => {
@@ -287,6 +425,23 @@ export function createShoppingLogic({
       return { id: input.id };
     },
 
+    async clearBought(input, _ctx) {
+      // One DELETE … WHERE list_id = ? AND checked = true, under the same RLS
+      // as deleting one item (auth_user_can_write). The count is read first,
+      // for the screen; an item ticked meanwhile is cleared too.
+      const bought = await db.select(ITEMS_TABLE, { list_id: input.listId, checked: true });
+      if (bought.length === 0) return { cleared: 0 };
+      await db.delete(ITEMS_TABLE, { list_id: input.listId, checked: true });
+      return { cleared: bought.length };
+    },
+
+    async itemSuggestions(_input, _ctx) {
+      // NO filter on purpose, like listLists: RLS returns the items of every
+      // list the user is in (theirs and shared), bought ones included. Read
+      // only — no new table, no migration.
+      return buildItemSuggestions(await db.select(ITEMS_TABLE));
+    },
+
     // --- personal list types (stage 2) ---------------------------------------
     // Owner-only RLS on both tables; the owner_id filters below are context.
     async listTypes(_input, ctx) {
@@ -329,6 +484,34 @@ export function createShoppingLogic({
       );
       if (!created) throw new Error("shopping: createdTypeNotFound");
       return toType(created);
+    },
+
+    async updateType(input, ctx) {
+      const existing = await db.select(TYPES_TABLE, { owner_id: ctx.userId });
+      const current = existing.find((r) => String(r.id) === input.id);
+      if (!current) return { error: "notFound" };
+      // Unique per user, ignoring case — against the OTHER types (renaming
+      // "Home" to "home" is the same type, allowed).
+      if (existing.some((r) => String(r.id) !== input.id && sameTypeName(String(r.name), input.name))) {
+        return { error: "nameExists" };
+      }
+      // ONLY columns authenticated may UPDATE: (name, color, position,
+      // updated_at) — 20261123000001. Naming any other column is refused.
+      const [updated] = await db.update(
+        TYPES_TABLE,
+        { id: input.id, owner_id: ctx.userId },
+        { name: input.name, color: input.color, updated_at: new Date().toISOString() },
+      );
+      // No row back = nothing was changed (deleted meanwhile, or RLS hid it).
+      if (!updated) return { error: "notFound" };
+      return toType(updated);
+    },
+
+    async deleteType(input, ctx) {
+      // shopping_list_type_links → types is ON DELETE CASCADE: the lists that
+      // carried this type lose it; the lists themselves are untouched.
+      await db.delete(TYPES_TABLE, { id: input.id, owner_id: ctx.userId });
+      return { id: input.id };
     },
 
     async setListType(input, ctx) {

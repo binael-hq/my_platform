@@ -41,7 +41,11 @@ const ANON = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const SECRET = process.env.SUPABASE_SECRET_KEY;
 if (!URL || !ANON || !SECRET) throw new Error("Missing Supabase env in root .env");
 
-const TEMP_PASSWORD = "123456";
+// Seeded users (seed.ts) were created before the password rule and keep
+// "123456" — signing in with it still works. Users THIS harness creates must meet
+// the platform rule (@platform/auth isPasswordStrong: 8+, upper, lower, digit).
+const SEED_PASSWORD = "123456";
+const NEW_USER_PASSWORD = "Test1234";
 
 // Fixtures created by THIS harness (seeded data is never touched). Rows carry a
 // unique name prefix so the pre-clean can find leftovers from a failed run.
@@ -62,11 +66,11 @@ function check(label: string, ok: boolean, detail = ""): void {
 }
 
 /** Sign in and return an authenticated client (RLS applies as that user). */
-async function signInClient(email: string): Promise<{ client: SupabaseClient; userId: string }> {
+async function signInClient(email: string, password: string = SEED_PASSWORD): Promise<{ client: SupabaseClient; userId: string }> {
   const client = createClient(URL!, ANON!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data, error } = await client.auth.signInWithPassword({ email, password: TEMP_PASSWORD });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error || !data.user) throw new Error(`sign in ${email}: ${error?.message ?? "no user"}`);
   return { client, userId: data.user.id };
 }
@@ -181,7 +185,7 @@ async function main(): Promise<void> {
     parentOrganizationId: orgA,
     email: EMP_EMAIL,
     displayName: "APR Child Employee",
-    password: TEMP_PASSWORD,
+    password: NEW_USER_PASSWORD,
   });
   check("child org provisioned (error null)", child.error === null, child.error ?? "");
 
@@ -194,7 +198,7 @@ async function main(): Promise<void> {
   const childOrg = child.organizationId;
   const empId = child.userId;
 
-  const { client: empClient } = await signInClient(EMP_EMAIL);
+  const { client: empClient } = await signInClient(EMP_EMAIL, NEW_USER_PASSWORD);
   const insChild = await empClient
     .from("inventory_items")
     .insert({
@@ -260,7 +264,7 @@ async function main(): Promise<void> {
   check("promotion took — employee holds the child's is_admin role", await holdsRole(admin, empId, childOrg, true));
 
   // Fresh sign-in so the check runs with the promoted role in place.
-  const { client: empAdminClient } = await signInClient(EMP_EMAIL);
+  const { client: empAdminClient } = await signInClient(EMP_EMAIL, NEW_USER_PASSWORD);
   check(
     "child-org admin still reads their OWN private row (positive control)",
     await canRead(empAdminClient, childPrivateRow)
