@@ -626,8 +626,23 @@ not the org's name. See ARCHITECTURE.md #38.
       (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
       existing `auth_user_has_permission` (a small copy remains only to ask
       about another person, by decision).
-    - Next (PR 4/5): the intents that call these functions must set
-      `redactInLog` for the code (the ai_log trigger is the second lock).
+    - PR 4/5 (the page and the join): IN REVIEW (draft, on top of #41).
+      `/i/<code>` shows "<inviter> invited you to the list '<list>'" through
+      `get_public_invite` only; one line for every dead link; signed out →
+      sign in / sign up with `next=/i/<code>`; signed in → "Continue",
+      "signed in as X", sign out. Opening the page never joins. The join is a
+      server action (identity from getCurrentUser, not requireSession: a
+      newcomer has no org) calling `join_invite_link` as the user; success sets
+      the active-org cookie and opens `/tools/shopping?list=<id>`; each #41
+      refusal has its own line. Not an intent, so nothing reaches `ai_log`
+      (no `redactInLog` needed; the trigger stays the second lock). Tests:
+      `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
+      Docker Postgres (28). ARCHITECTURE.md #56.
+    - Open (from PR 4): the page cannot tell a member who reopens a USED
+      link that they are in (`get_public_invite` says only "invalid"); the
+      page offers a quiet "already joined? open the list" button for signed-in
+      visitors, which the database lets through only for members.
+    - Next (PR 5/5): the "invite" button, the member list, remove and leave.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
