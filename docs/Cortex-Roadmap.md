@@ -481,6 +481,28 @@ not the org's name. See ARCHITECTURE.md #38.
     and an alignment decision); a long item name is visible only in edit; the
     midnight theme's scrim is weak; skeletons announce nothing; Escape doesn't
     cancel the inline item edit; an armed "Delete?" never disarms.
+  - Polish 2 (from that list): "Couldn't load" now has "Try again" (lists,
+    a list, the Home card — there it does not open the tool); dialogs and the
+    ☰ menu move focus inside, trap Tab and give it back on close; ☰ moves by
+    arrows / Home / End and closes on Escape; while a list loads the bar shows
+    "Bought" with no number and a screen reader hears "Loading…"; Escape
+    cancels the inline item edit; an armed "Delete?" takes focus and disarms
+    after 5 s or a tap elsewhere.
+  - Logic tests: `smoke:shopping` (apps/cortex, the same tsx + in-memory db
+    harness as `smoke:inventory`; no new package, CI unchanged — run by hand).
+    Lists, items, tick, counts, types (incl. a duplicate name), memory, clear
+    bought. Not covered: RLS / grants / cascades and the create / delete
+    orchestration against Supabase.
+  - Bar v2 (A + C from `explore/shopping-bar`): the bar never changes shape.
+    ＋ (add, with the item memory) and 🏷 (types filter) open a row ABOVE the
+    bar, the button stays lit; 🔍 opens the search field at the TOP of the
+    screen. One at a time (the screen holds the mode); switching or closing
+    drops the search text / type filter, and ✕ / Escape give the focus back to
+    the bar button. The bar is there from the first frame (also while the list
+    itself loads, as a disabled placeholder); ☰ / 🏷 wait disabled for the
+    types; the bought count keeps its room. Bar and row buttons, chips, menu
+    items and suggestions are at least 44px. A failed types RE-read keeps the
+    last types.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
 
