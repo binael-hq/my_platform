@@ -240,8 +240,19 @@ async function main(): Promise<void> {
     check("no link for a tool not installed in the org", errIs(c3, "invite_tool_not_installed"), fmt(c3));
     const c3b = await asUser(pg, owner, "select public.create_invite_link($1, 'shopping', $2, 'guest')", [L.org, listL]);
     check("mode 'guest' is refused for now", errIs(c3b, "invite_mode_not_supported"), fmt(c3b));
+    // Install `tasks` in L first, so the refusal below can only come from the
+    // allow-list (invite_target_ok), not from "tool not installed".
+    await pg.query(
+      "insert into public.app_instances (definition_id, owner_id, org_id) select id, $1, $2 from public.app_definitions where key = 'tasks'",
+      [owner, L.org],
+    );
+    const tasksInL = await pg.query(
+      "select 1 from public.app_instances ai join public.app_definitions d on d.id = ai.definition_id where ai.org_id = $1 and d.key = 'tasks'",
+      [L.org],
+    );
+    check("(setup) the tasks tool is installed in L", tasksInL.rows.length === 1);
     const c3c = await createLink(pg, owner, L.org, listL, "tasks");
-    check("a tool outside the allow-list is refused", c3c.error !== null, fmt(c3c));
+    check("a tool outside the allow-list is refused (installed, still refused)", errIs(c3c, "invite_bad_target"), fmt(c3c));
     const c4 = await createLink(pg, owner, L.org, listL);
     const code1 = codeOf(c4);
     check("manager creates a link: 32 random chars", /^[A-Za-z0-9_-]{32}$/.test(code1), code1.length.toString());
