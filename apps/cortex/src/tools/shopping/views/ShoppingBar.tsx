@@ -152,6 +152,7 @@ export function ShoppingBar({
   onClearBought,
   onSetType,
   toBuyNames,
+  disabled,
 }: {
   /** Resolves true when the item was added (the fields then clear). */
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
@@ -170,12 +171,20 @@ export function ShoppingBar({
   onSetType?: () => void;
   /** The list's items still to buy — never suggested again while adding. */
   toBuyNames: readonly string[];
+  /** The same bar, not yet usable — while the list itself loads (BarPlaceholder). */
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
   const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
   // Nothing bought — or not known yet — means nothing to show or clear.
   const noBought = boughtCount === null || boughtCount === 0;
-  const toggle = (m: BarMode) => onModeChange(mode === m ? "rest" : m);
+  const toggle = (m: "add" | "search") => {
+    if (mode !== m) return onModeChange(m);
+    // Closing by its own button: the row goes, the focus stays on the button
+    // (iOS does not focus a tapped button by itself).
+    onModeChange("rest");
+    focusBarButton(m);
+  };
 
   const bar = (
     <div className={`${capsule} w-fit`}>
@@ -190,7 +199,7 @@ export function ShoppingBar({
               type="button"
               role="menuitem"
               onClick={() => choose(onRename)}
-              className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+              className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
             >
               {t("shopping.renameList")}
             </button>
@@ -199,7 +208,7 @@ export function ShoppingBar({
                 type="button"
                 role="menuitem"
                 onClick={() => choose(onSetType)}
-                className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+                className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
               >
                 {t("shopping.listType")}
               </button>
@@ -210,7 +219,7 @@ export function ShoppingBar({
               // Nothing bought = nothing to clear.
               disabled={noBought}
               onClick={() => choose(onClearBought)}
-              className={`rounded-md px-sm py-xs text-start type-label text-ink interactive ${
+              className={`flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive ${
                 noBought ? disabledLook : ""
               }`}
             >
@@ -220,7 +229,7 @@ export function ShoppingBar({
               type="button"
               role="menuitem"
               onClick={() => choose(onDelete)}
-              className="rounded-md px-sm py-xs text-start type-label text-danger interactive"
+              className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-danger interactive"
             >
               {t("shopping.deleteList")}
             </button>
@@ -232,6 +241,7 @@ export function ShoppingBar({
           aria-label={t("shopping.menu")}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
+          disabled={disabled}
           onClick={() => setMenuOpen((v) => !v)}
           className={`${iconButton} ${menuOpen ? lit : "text-muted"}`}
         >
@@ -241,6 +251,7 @@ export function ShoppingBar({
       <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
       <button
         type="button"
+        disabled={disabled}
         data-bar-button="add"
         aria-label={t("shopping.addItem")}
         aria-expanded={mode === "add"}
@@ -251,6 +262,7 @@ export function ShoppingBar({
       </button>
       <button
         type="button"
+        disabled={disabled}
         data-bar-button="search"
         aria-label={t("shopping.search")}
         aria-expanded={mode === "search"}
@@ -273,27 +285,50 @@ export function ShoppingBar({
         {t("shopping.boughtHeading")}
         {/* No number until the items are read — never a wrong "0" — but its
             room is kept (invisible "0"), so the bar does not grow when it comes. */}
-        <span dir="ltr" className={boughtCount === null ? "invisible" : undefined}>
+        <span dir="ltr" className={`tabular-nums ${boughtCount === null ? "invisible" : ""}`}>
           {boughtCount ?? 0}
         </span>
       </button>
     </div>
   );
 
-  if (mode !== "add") return bar;
   return (
-    // The add row opens ABOVE the bar; the bar stays as it is, ＋ lit.
+    // The add row opens ABOVE the bar; the bar stays as it is, ＋ lit. The
+    // wrapper is always there: the bar must not remount when the row comes
+    // or goes (a remount would drop the focus from its button).
     <div className="flex w-full flex-col items-center gap-xs">
-      <AddRow
-        onAdd={onAdd}
-        toBuyNames={toBuyNames}
-        onClose={() => {
-          onModeChange("rest");
-          focusBarButton("add");
-        }}
-      />
+      {mode === "add" ? (
+        <AddRow
+          onAdd={onAdd}
+          toBuyNames={toBuyNames}
+          onClose={() => {
+            onModeChange("rest");
+            focusBarButton("add");
+          }}
+        />
+      ) : null}
       {bar}
     </div>
+  );
+}
+
+/** The list's bar while the list itself is read — same size, nothing usable. */
+export function BarPlaceholder() {
+  const noop = () => {};
+  return (
+    <ShoppingBar
+      disabled
+      onAdd={async () => false}
+      mode="rest"
+      onModeChange={noop}
+      boughtCount={null}
+      showBought
+      onToggleBought={noop}
+      onRename={noop}
+      onDelete={noop}
+      onClearBought={noop}
+      toBuyNames={[]}
+    />
   );
 }
 
@@ -386,7 +421,7 @@ function AddRow({
               // Keep the focus in the name field while tapping an option.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => pick(s)}
-              className={`cursor-pointer truncate rounded-md px-sm py-xs text-start type-label interactive ${
+              className={`flex min-h-11 cursor-pointer items-center truncate rounded-md px-sm text-start type-label interactive ${
                 i === active ? "bg-app-amber/15 text-app-amber" : "text-ink"
               }`}
             >
@@ -481,7 +516,11 @@ export function ListsBar({
   const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
   const showTypes = types !== null || typesLoading;
   const typesReady = types !== null;
-  const toggle = (m: BarMode) => onModeChange(mode === m ? "rest" : m);
+  const toggle = (m: "search" | "types") => {
+    if (mode !== m) return onModeChange(m);
+    onModeChange("rest");
+    focusBarButton(m);
+  };
 
   const bar = (
     <div className={`${capsule} w-fit`}>
@@ -498,7 +537,7 @@ export function ListsBar({
                   type="button"
                   role="menuitem"
                   onClick={() => choose(() => setManaging(true))}
-                  className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+                  className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
                 >
                   {t("shopping.manageTypes")}
                 </button>
@@ -551,19 +590,21 @@ export function ListsBar({
     </div>
   );
 
-  if (mode !== "types" || !types) return bar;
   return (
-    // The types row opens ABOVE the bar; the bar stays as it is, 🏷 lit.
+    // The types row opens ABOVE the bar; the bar stays as it is, 🏷 lit. The
+    // wrapper is always there, so the bar never remounts (see ShoppingBar).
     <div className="flex w-full flex-col items-center gap-xs">
-      <TypeFilterRow
-        types={types}
-        value={typeFilter}
-        onChange={onTypeFilterChange}
-        onClose={() => {
-          onModeChange("rest");
-          focusBarButton("types");
-        }}
-      />
+      {mode === "types" && types ? (
+        <TypeFilterRow
+          types={types}
+          value={typeFilter}
+          onChange={onTypeFilterChange}
+          onClose={() => {
+            onModeChange("rest");
+            focusBarButton("types");
+          }}
+        />
+      ) : null}
       {bar}
     </div>
   );
@@ -591,7 +632,7 @@ function TypeFilterRow({
   const { t } = useI18n();
   const [creating, setCreating] = useState(false);
   const chip = (active: boolean, filled: string) =>
-    `flex h-11 shrink-0 items-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
+    `flex h-11 min-w-11 shrink-0 items-center justify-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
       active ? filled : "text-ink"
     }`;
 
@@ -718,9 +759,17 @@ export function SearchRow({
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        // Escape closes the search, like the other rows and the dialogs.
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            onClose();
+          }
+        }}
         placeholder={t(placeholderKey)}
         aria-label={t(placeholderKey)}
-        className="min-w-0 flex-1 bg-transparent py-2xs type-label text-ink outline-none placeholder:text-muted"
+        // Our ✕ closes; the browser's own clear (×) would be a second one.
+        className="min-w-0 flex-1 bg-transparent py-2xs type-label text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />
       <button
         type="button"

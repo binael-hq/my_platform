@@ -262,7 +262,7 @@ export function ListScreen({ list }: { list: List }) {
         <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
       ) : allToBuy.length === 0 && allBought.length === 0 ? (
         <EmptyCard titleKey="shopping.emptyItemsTitle" hintKey="shopping.emptyItemsHint" />
-      ) : needle !== "" && toBuy.length === 0 && bought.length === 0 ? (
+      ) : needle !== "" && toBuy.length === 0 && (bought.length === 0 || !showBought) ? (
         <p className="py-sm type-label text-muted">{t("shopping.noMatches")}</p>
       ) : (
         <>

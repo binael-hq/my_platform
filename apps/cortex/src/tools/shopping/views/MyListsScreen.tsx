@@ -90,7 +90,7 @@ export function MyListsScreen({
                 list={l}
                 // undefined = types unavailable (no stripe); null = no type —
                 // also while the types load, so the stripe is there at once.
-                type={typesQ.available ? typesQ.typeOf(l.id) : typesQ.isLoading ? null : undefined}
+                type={typesQ.available ? typesQ.typeOf(l.id) : typesQ.isPending ? null : undefined}
                 onOpen={() => onOpen(l.id)}
               />
             </li>
@@ -125,7 +125,8 @@ export function MyListsScreen({
           mode={mode}
           onModeChange={changeMode}
           types={typesQ.available ? typesQ.types : null}
-          typesLoading={typesQ.isLoading}
+          // isPending, not isLoading: offline it is paused, still "not known yet".
+          typesLoading={typesQ.isPending}
           typeFilter={typeFilter}
           onTypeFilterChange={setTypeFilter}
         />

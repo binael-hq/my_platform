@@ -16,6 +16,7 @@ import { useI18n } from "@/i18n";
 import { useShoppingListById } from "@/lib/query/useShoppingList";
 import { useShoppingNav } from "../nav";
 import { ListScreen } from "./ListScreen";
+import { BarPlaceholder } from "./ShoppingBar";
 import { MyListsScreen } from "./MyListsScreen";
 import { NewListModal } from "./NewListModal";
 import { EmptyCard, IconAddButton, LoadingAnnouncement, RetryButton, SKELETON, ToolHeader } from "./shared";
@@ -64,13 +65,21 @@ function OpenList({ listId }: { listId: string }) {
   return (
     <>
       <ToolHeader title={list ? list.name : t("shopping.name")} subtitle={list ? t("shopping.name") : undefined} />
-      {isLoading ? (
+      {isLoading || isError ? (
         <>
-          <LoadingAnnouncement />
-          <div className={`h-32 w-full ${SKELETON}`} aria-hidden="true" />
+          {isLoading ? (
+            <>
+              <LoadingAnnouncement />
+              <div className={`h-32 w-full ${SKELETON}`} aria-hidden="true" />
+            </>
+          ) : (
+            <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
+          )}
+          {/* The bar from the first frame (bar v2): the same dock as ListScreen. */}
+          <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
+            <BarPlaceholder />
+          </div>
         </>
-      ) : isError ? (
-        <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
       ) : list ? (
         <ListScreen list={list} />
       ) : (
