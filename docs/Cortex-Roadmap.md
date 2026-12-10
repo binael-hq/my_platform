@@ -136,6 +136,40 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Staff by phone + bulk add: built, not merged** (branch
+  `feat/staff-phone-bulk`, on top of `feat/staff-redesign`). No migration, no
+  `packages` change. ARCHITECTURE.md #47.
+  - Add form: optional Israeli mobile (`lib/israeli-phone.ts`: any common
+    spelling → `9725XXXXXXXX`). `staff.add_member` takes `phone` (checked first →
+    `invalidPhone`, nothing created); for an account the add CREATED it is stored
+    as `app_metadata.cortex_staff_phone` in the same write as the two flags. The
+    link (`staff.issue_login_link`, incl. "send again") returns `phone`, and
+    "Send on WhatsApp" opens `wa.me/972…` — a chat with the employee.
+  - "Several employees": up to 20 rows, typed or pasted (`tools/staff/bulk.ts`:
+    one per line, split on tab/comma/semicolon, pieces read by shape). Rows go
+    ONE AT A TIME through the same `staff.add_member` + `staff.issue_login_link`
+    (no new write, no new permission). Results: a WhatsApp + copy per employee;
+    failed rows stay in the editor with their reason.
+  - Open (small): the phone sits in `ai_log` (the add's input and the link's
+    output), like the email already does — add `phone` to `redactInLog` if
+    phones should not be audited; `cortex_staff_phone` is not cleared after the
+    first sign-in (it stays in app_metadata / the JWT) — could be cleared with
+    the links flag. A batch left mid-way (navigating away) still adds the rest;
+    their links are on the Employees tab ("send again").
+  - **Open — an employee with NO email.** Email is still required. Options:
+    1. Internal email (e.g. `9725XXXXXXXX@staff.<our-domain>`): no SMS, no
+       Supabase change; the first-login link works as today. But "forgot
+       password" can't reach them (the manager re-sends a link instead), the
+       login screen needs "phone or email" (phone → that address), and the fake
+       address shows in lists. App-only, no migration.
+    2. Supabase phone accounts (`createUser({ phone, phone_confirm: true })`): a
+       real phone identity; needs the Phone provider ON in Supabase (which wants
+       an SMS provider configured — Twilio etc., paid), and phone sign-in.
+       `addMemberToOrg` (packages/auth) is email-only today and
+       `public.users.email` is required → a packages change + a migration.
+    3. Recommended: **option 1** now (cheap, no SMS cost, fits the WhatsApp-link
+       flow), on a domain we own so the addresses are never deliverable to
+       someone else; option 2 only if employees must sign in by SMS code.
 - **Staff redesign: built, not merged** (branch `feat/staff-redesign`). No
   migration, no logic or permission change. The staff tool now has the other
   tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:

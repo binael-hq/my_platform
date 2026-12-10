@@ -1295,3 +1295,17 @@ actor's active org, without the link), before the mint for an eligible target.
 power lives only in server code behind an app check, with no RLS widened. Sharing
 the staff rule means there is one definition of "this account may still get a
 link", and a 404 does not confirm the screen exists.
+
+---
+
+## 47. A Staff Member's Phone Lives in `app_metadata`, Written Once at Creation
+
+**Decision:** The optional Israeli mobile a manager types when adding an employee
+is normalized (`9725XXXXXXXX`) and stored as `app_metadata.cortex_staff_phone`,
+by the service role, only on an account the add just created (in the same write
+as the #42 flags). It is used only to point the WhatsApp link at that number.
+Bulk add reuses the single add intent row by row. There is no bulk write.
+
+**Reasoning:** This needs no migration. Only the server can write the value, and an
+existing account the manager merely linked is never touched. Going through the
+same intent keeps one set of checks and permissions for one employee or twenty.
