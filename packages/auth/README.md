@@ -84,7 +84,9 @@ split as above (`actingClient` = the actor's JWT for the RLS-scoped checks;
 
 - `createOrganizationForCurrentUser(actingClient, serviceClient, input)` →
   `{ error, organizationId }` — spins up a new **root** org and makes the caller
-  its first admin.
+  its first admin. Optional `input.kind` (`OrganizationKind`: `general` default,
+  `shopping_list` for a list's own org) is set at creation only; the database
+  refuses any later change (migration `20261211000000`, ARCHITECTURE.md #52).
 - `hideOrganizationForCurrentUser(actingClient, serviceClient, input)` →
   `{ error }` — **soft-deletes the ORG** (`organizations.deleted_at`). Solo orgs
   only; refuses on `cannotHideLastOrg` / `orgHasOtherMembers`.

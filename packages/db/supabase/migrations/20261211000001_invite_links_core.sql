@@ -12,7 +12,8 @@
 --   2. private.user_has_permission — auth_user_has_permission for ANOTHER user
 --      (the inviter, the person being removed). Callers use the existing one.
 --   3. public.create_invite_link   — members.manage in THAT org, the org is
---      standalone (root, no children), tool installed there, a valid target,
+--      standalone (root, no children) AND was created as kind 'shopping_list'
+--      (20261211000000), tool installed there, a valid target,
 --      at most 10 open links per org. Returns the code.
 --   4. public.get_public_invite    — anon-safe preview: list name, inviter's
 --      display name (never the email), valid or not. No ids.
@@ -167,6 +168,25 @@ $$;
 
 revoke all on function private.invite_org_is_standalone(uuid) from public;
 
+-- The org's kind must match the tool (20261211000000). Today: a shopping link
+-- opens only an org created as kind 'shopping_list'. A 'general' org (a
+-- restaurant, a family, …) never gets a link, whatever is installed in it.
+create or replace function private.invite_org_kind_ok(p_tool_key text, p_org_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.organizations o
+    where o.id = p_org_id
+      and o.kind = case p_tool_key when 'shopping' then 'shopping_list' end
+  );
+$$;
+
+revoke all on function private.invite_org_kind_ok(text, uuid) from public;
+
 -- Is the tool still installed in the org (by anyone)?
 create or replace function private.invite_tool_installed(p_definition_id uuid, p_org_id uuid)
 returns boolean
@@ -197,6 +217,9 @@ as $$
     and p_link.uses < p_link.max_uses
     and private.org_is_active(p_link.org_id)
     and private.invite_org_is_standalone(p_link.org_id)
+    and private.invite_org_kind_ok(
+          (select d.key from public.app_definitions d where d.id = p_link.definition_id),
+          p_link.org_id)
     and private.invite_tool_installed(p_link.definition_id, p_link.org_id)
     and private.user_has_permission(p_link.created_by, p_link.org_id, 'members.manage')
     and private.invite_target_ok(
@@ -260,6 +283,14 @@ begin
 
   if not private.invite_target_ok(p_tool_key, p_org_id, p_target_id) then
     raise exception 'invite_bad_target' using errcode = 'invalid_parameter_value';
+  end if;
+
+  -- Only an org CREATED as this tool's kind (a list's own org). A 'general'
+  -- org is refused even when standalone with a list and the tool installed.
+  -- (After the target check, so an unsupported tool still reads as a bad
+  -- target.)
+  if not private.invite_org_kind_ok(p_tool_key, p_org_id) then
+    raise exception 'invite_org_wrong_kind' using errcode = 'check_violation';
   end if;
 
   -- Cap: 10 open links per org. Serialize creators of the same org so two
@@ -507,6 +538,7 @@ begin
   -- org alive, still standalone, tool still installed, target still there.
   if not private.org_is_active(v_link.org_id)
      or not private.invite_org_is_standalone(v_link.org_id)
+     or not private.invite_org_kind_ok(v_tool, v_link.org_id)
      or not private.invite_tool_installed(v_link.definition_id, v_link.org_id)
      or not private.invite_target_ok(v_tool, v_link.org_id, v_link.target_id) then
     raise exception 'invite_invalid' using errcode = 'no_data_found';

@@ -97,7 +97,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   full-height tick target, named row actions; open findings in the roadmap.
   Invite links, PR 3/5: the database core (links table, create / preview /
   join / revoke / remove-member functions, one ticketed role-guard exception);
-  migrations `20261211000001`–`02`, not applied yet; no UI. ARCHITECTURE #52.
+  `organizations.kind` set at creation only (lists are `shopping_list`);
+  migrations `20261211000000`–`02`, not applied yet; no UI. ARCHITECTURE #52.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

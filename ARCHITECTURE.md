@@ -1350,9 +1350,9 @@ can never hand someone else's account to a manager.
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
 SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
-`members.manage` in that exact org, the org STANDALONE — no parent and no orgs
-under it, so a list inside a business is never a door into the business — the
-tool installed there, a valid target, at most 10 open links per org),
+`members.manage` in that exact org; the org CREATED as kind `shopping_list`, and
+also standalone — no parent and no orgs under it — as a second layer; the tool
+installed there, a valid target, at most 10 open links per org),
 `get_public_invite` (anon: list name, the inviter's
 display name, valid or not; no ids, never an email; unknown and invalid codes
 look the same), `join_invite_link` (one transaction, the link row locked; all
@@ -1369,6 +1369,21 @@ characters from 24 random bytes, made in the database. Tools are allow-listed;
 today only `shopping` (target = the list in that org). `mode` is `member`;
 `guest` is reserved and refused. Migration `20261211000001`.
 
+**What an org is** lives on the org: `organizations.kind` (`general` by default,
+or `shopping_list`), set only when the org is created (`@platform/auth`
+`createOrganizationForCurrentUser`, option `kind`; `shopping.create_list` passes
+`shopping_list`). A trigger refuses ANY later change of kind, for every caller,
+the service key and the table owner included, and nothing marks an existing org.
+The one exception is the migration itself, `20261211000000`: it marks existing
+list orgs only when all five hold (root with no children; name ending in
+` · <6 lowercase letters/digits>`; exactly one list; exactly one membership row;
+the shopping tool installed and no other tool). Every other org stays `general`
+and cannot get a link, so a miss fails closed. Its candidates are to be checked
+by hand with a read-only query before it runs. "Standalone" alone was not
+enough: a restaurant with no branches looks standalone, and its manager could
+install shopping, add a list and invite someone into the whole restaurant. The
+same column is meant to hide list orgs in the org switcher later.
+
 The role-escalation guard (20260717000003) gains ONE branch, (a3): an INSERT of
 the org's non-admin, zero-permission role named "Member", on the caller's own
 active membership, passes only if a ticket for exactly that row was written in
@@ -1377,9 +1392,11 @@ not even `service_role`); the only writer is `join_invite_link`, after every lin
 check passed. A ticket is deleted on use, and the function deletes any leftover.
 Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger that
 walks every depth: any field whose name contains "code" is redacted, and
-`/i/<code>` or its encoded form `%2Fi%2F<code>` inside any string (broad on
-purpose), plus a one-off fix of stored rows like 20261208000003. Migration `20261211000002`.
-Neither migration is applied yet.
+`/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
+32-character code-shaped string inside any string (broad on purpose). No fix of
+stored rows: no real link exists yet, and rewriting audit rows would change real
+data for good. Migration `20261211000002`.
+None of the three migrations (`20261211000000`–`02`) is applied yet.
 
 **Reasoning:** The join must run as the newcomer, so every check sees the real
 user, but a newcomer holds no role and the guard rightly refuses to let anyone

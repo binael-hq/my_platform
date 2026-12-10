@@ -13,6 +13,8 @@
  * Env: SUPABASE_DB_URL. Refuses any non-local host (db-guard), because it WRITES.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { Client } from "pg";
 
 import { ESCAPE_HATCH_VAR, LOCAL_DB_URL, evaluateTargets } from "./db-guard";
@@ -117,9 +119,17 @@ interface ListOrg {
 
 /** A list's root org as the app builds it: Admin + Member roles, the owner as
  *  Admin, the tool installed for the owner, and one list (unless noTool). */
-async function makeListOrg(pg: Client, ownerId: string, name: string, opts: { noTool?: boolean } = {}): Promise<ListOrg> {
-  const org = (await one<{ id: string }>(pg, "insert into public.organizations (name) values ($1) returning id", [
+async function makeListOrg(
+  pg: Client,
+  ownerId: string,
+  name: string,
+  opts: { noTool?: boolean; kind?: "general" | "shopping_list" } = {},
+): Promise<ListOrg> {
+  // A list org is created as kind 'shopping_list' (as shopping.create_list does);
+  // pass kind 'general' for an ordinary org.
+  const org = (await one<{ id: string }>(pg, "insert into public.organizations (name, kind) values ($1, $2) returning id", [
     `${PREFIX} — ${name}`,
+    opts.kind ?? "shopping_list",
   ])).id;
   const adminRole = (await one<{ id: string }>(
     pg,
@@ -290,6 +300,48 @@ async function main(): Promise<void> {
     const tj = await join(pg, joiner2, tCode);
     check("join refused once the tool is no longer installed", errIs(tj, "invite_invalid"), fmt(tj));
     check("…and previews as invalid", (await preview(pg, tCode)).rows[0]?.is_valid === false);
+
+    // --- [1d] Only an org CREATED as a list (organizations.kind) -------------
+    console.log("\n[1d] Only an org created as kind 'shopping_list'");
+    // The reviewer's case: a restaurant with no branches (standalone), its
+    // manager installs shopping and adds a list. Kind 'general' → no link.
+    const resto = await makeListOrg(pg, owner, "Lonely restaurant", { kind: "general" });
+    const rStandalone = await one<{ ok: boolean }>(pg, "select private.invite_org_is_standalone($1) as ok", [resto.org]);
+    const rHasList = await pg.query("select 1 from public.shopping_lists where org_id = $1", [resto.org]);
+    const rHasTool = await pg.query(
+      "select 1 from public.app_instances ai join public.app_definitions d on d.id = ai.definition_id where ai.org_id = $1 and d.key = 'shopping'",
+      [resto.org],
+    );
+    check("(setup) the restaurant is standalone, has a list and the shopping tool", rStandalone.ok && rHasList.rows.length === 1 && rHasTool.rows.length === 1);
+    const rLink = await createLink(pg, owner, resto.org, resto.list);
+    check("a 'general' org gets NO link, even standalone with a list and the tool", errIs(rLink, "invite_org_wrong_kind"), fmt(rLink));
+
+    const kindOf = async (org: string) => (await one<{ kind: string }>(pg, "select kind from public.organizations where id = $1", [org])).kind;
+    const kUser = await asUser(pg, owner, "update public.organizations set kind = 'shopping_list' where id = $1", [resto.org]);
+    check(
+      "the org's own admin cannot change its kind (API path)",
+      (kUser.error !== null || kUser.count === 0) && (await kindOf(resto.org)) === "general",
+      fmt(kUser),
+    );
+    const kService = await as(pg, "service_role", owner, "update public.organizations set kind = 'shopping_list' where id = $1", [resto.org]);
+    check(
+      "the service key cannot change a kind",
+      errIs(kService, "organization_kind_immutable") && (await kindOf(resto.org)) === "general",
+      fmt(kService),
+    );
+    let ownerErr = "";
+    try {
+      await pg.query("update public.organizations set kind = 'shopping_list' where id = $1", [resto.org]);
+    } catch (e) {
+      ownerErr = e instanceof Error ? e.message : String(e);
+    }
+    check("not even the table's owner (the migration role)", ownerErr.includes("organization_kind_immutable") && (await kindOf(resto.org)) === "general", ownerErr);
+    const kBack = await as(pg, "service_role", owner, "update public.organizations set kind = 'general' where id = $1", [L.org]);
+    check("a list org cannot be turned into 'general' either", errIs(kBack, "organization_kind_immutable") && (await kindOf(L.org)) === "shopping_list", fmt(kBack));
+    const kName = await as(pg, "service_role", owner, "update public.organizations set name = name where id = $1", [resto.org]);
+    check("(control) other org updates still work", kName.error === null && kName.count === 1, fmt(kName));
+    const plainOrg = await one<{ kind: string }>(pg, "insert into public.organizations (name) values ($1) returning kind", [`${PREFIX} — default kind`]);
+    check("an org created without a kind is 'general'", plainOrg.kind === "general");
 
     // --- [2] Nobody reads the table ------------------------------------------
     console.log("\n[2] The table is closed");
@@ -618,6 +670,83 @@ async function main(): Promise<void> {
     check("an encoded %2Fi%2F<code> is hidden (upper and lower case)", !encLog.includes(secret) && encLog.includes("[redacted]"), encLog);
     const inner = await logAndRead("invitetest.inner", { msg: { text: [`open /i/${secret} now`] } }, null);
     check("/i/<code> inside an inner string field is hidden", !inner.includes(secret), inner);
+    const bareLog = await logAndRead("invitetest.bare", { text: `the code is ${secret}.` }, { list: [secret, `x ${secret}`] });
+    check("a bare 32-character code anywhere in text is hidden", !bareLog.includes(secret) && bareLog.includes("[redacted]"), bareLog);
+    const keepUuid = await logAndRead("invitetest.uuid", { id: L.org, longer: `${secret}X` }, null);
+    check(
+      "(control) a dashed uuid and a 33-character run are NOT hidden",
+      keepUuid.includes(L.org) && keepUuid.includes(`${secret}X`),
+      keepUuid,
+    );
+
+    // --- [14] Marking EXISTING list orgs (the migration's backfill) ----------
+    console.log("\n[14] Marking existing list orgs: all five conditions, nothing else");
+    // Runs the EXACT block between the BACKFILL markers of 20261211000000 on
+    // 'general' fixtures, inside a transaction that is rolled back. The kind
+    // lock is switched off only inside that transaction (the migration runs the
+    // block before the lock exists).
+    const migrationSql = readFileSync(
+      resolve(__dirname, "../supabase/migrations/20261211000000_organizations_kind.sql"),
+      "utf8",
+    );
+    const block = /-- BACKFILL BEGIN[^\n]*\n([\s\S]*?)-- BACKFILL END/.exec(migrationSql)?.[1];
+    check("(setup) the backfill block is found in the migration", typeof block === "string" && block.includes("update public.organizations"));
+    const bfOwner = await makeUser(pg, "bfowner", "BF Owner");
+    const bfOther = await makeUser(pg, "bfother", "BF Other");
+    const sfx = " · abc123";
+    const good = await makeListOrg(pg, bfOwner, `Groceries${sfx}`, { kind: "general" });
+    const withParent = await makeListOrg(pg, bfOwner, `Child${sfx}`, { kind: "general" });
+    await pg.query("update public.organizations set parent_id = $1 where id = $2", [good.org, withParent.org]);
+    const good2 = await makeListOrg(pg, bfOwner, `Pharmacy${sfx}`, { kind: "general" });
+    const withChild = await makeListOrg(pg, bfOwner, `Has child${sfx}`, { kind: "general" });
+    const itsChild = await makeListOrg(pg, bfOwner, "plain child", { kind: "general", noTool: true });
+    await pg.query("update public.organizations set parent_id = $1 where id = $2", [withChild.org, itsChild.org]);
+    const badName = await makeListOrg(pg, bfOwner, "Pizza place", { kind: "general" });
+    const noList = await makeListOrg(pg, bfOwner, `Empty${sfx}`, { kind: "general" });
+    await pg.query("delete from public.shopping_lists where org_id = $1", [noList.org]);
+    const twoMembers = await makeListOrg(pg, bfOwner, `Shared${sfx}`, { kind: "general" });
+    await addMembership(pg, bfOther, twoMembers.org);
+    const leftMember = await makeListOrg(pg, bfOwner, `Was shared${sfx}`, { kind: "general" });
+    await addMembership(pg, bfOther, leftMember.org);
+    await pg.query("update public.memberships set deleted_at = now() where user_id = $1 and organization_id = $2", [bfOther, leftMember.org]);
+    const otherTool = await makeListOrg(pg, bfOwner, `Plus tasks${sfx}`, { kind: "general" });
+    await pg.query(
+      "insert into public.app_instances (definition_id, owner_id, org_id) select id, $1, $2 from public.app_definitions where key = 'tasks'",
+      [bfOwner, otherTool.org],
+    );
+    const noTool = await makeListOrg(pg, bfOwner, `No tool${sfx}`, { kind: "general" });
+    await pg.query("delete from public.app_instances where org_id = $1", [noTool.org]);
+
+    const cases: Array<[string, string, string]> = [
+      ["all five hold (root, no children)", good2.org, "shopping_list"],
+      ["has a parent", withParent.org, "general"],
+      ["has an org under it", withChild.org, "general"],
+      ["name without the ' · xxxxxx' ending", badName.org, "general"],
+      ["no list in it", noList.org, "general"],
+      ["two members", twoMembers.org, "general"],
+      ["a member who left still counts", leftMember.org, "general"],
+      ["another tool installed too", otherTool.org, "general"],
+      ["shopping tool not installed", noTool.org, "general"],
+    ];
+    await pg.query("begin");
+    try {
+      await pg.query("alter table public.organizations disable trigger organizations_kind_immutable");
+      await pg.query(block ?? "select 1");
+      for (const [label, org, expected] of cases) {
+        const k = (await one<{ kind: string }>(pg, "select kind from public.organizations where id = $1", [org])).kind;
+        check(`backfill: ${label} → ${expected}`, k === expected, `kind=${k}`);
+      }
+      const goodParent = (await one<{ kind: string }>(pg, "select kind from public.organizations where id = $1", [good.org])).kind;
+      check("backfill: a parent of another org stays general", goodParent === "general", `kind=${goodParent}`);
+    } finally {
+      await pg.query("rollback");
+    }
+    check("(cleanup) the backfill was rolled back", (await kindOf(good2.org)) === "general");
+    const lockOn = await one<{ on: string }>(
+      pg,
+      "select tgenabled as on from pg_trigger where tgname = 'organizations_kind_immutable'",
+    );
+    check("(cleanup) the kind lock is switched on again", lockOn.on === "O");
 
     await cleanup(pg);
     console.log("\n(cleaned up test data)\n");
