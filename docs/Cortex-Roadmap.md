@@ -432,7 +432,10 @@ profile shows** (ARCHITECTURE.md #35).
   training had a scrim that could not). ARCHITECTURE.md #52.
   - **Shopping: built, not merged** (branch `feat/floating-bar-shopping`): both
     shopping bars and their rows use the shared parts at the `lg` size; same look
-    and behaviour. Next: tasks, then the tools without a bar.
+    and behaviour.
+  - **Tasks: built, not merged** (branch `feat/floating-bar-tasks`, after
+    shopping): ☰ is a regular menu — "סינון" / "תצוגה" swap the segments (the
+    filters, or list / week). Next: the tools without a bar.
 
 - **Auto-install for added employees: done** (#42). Adding a member in the shifts tool also installs
   the tool on their home screen in that org (service client, no duplicate,

@@ -1422,8 +1422,10 @@ Their look is unchanged, and orders/training lose the old full-screen scrim that
 could not close the menu. Shopping uses it too, at the `lg` size (44px
 buttons). For that the component gained `BarIconButton` (plain / filled, lit
 when its row is open), disabled ☰ and menu items, and the exported
-`BAR_SURFACE` / `BAR_CAPSULE` chrome for rows opened next to the bar. Tasks
-follows in its own PR, and the tools without a bar get one tool by tool.
+`BAR_SURFACE` / `BAR_CAPSULE` chrome for rows opened next to the bar. Tasks uses
+it too, in violet: its ☰ used to swap the segments on each tap; it is now a
+regular menu ("סינון" / "תצוגה") whose items swap them. The tools without a bar
+get one tool by tool.
 
 **Reasoning:** Each tool had copied the bar, and the copies had drifted: two
 ways of closing the menu, one of them broken by the bar's backdrop-blur. One

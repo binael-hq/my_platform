@@ -31,9 +31,9 @@ import {
   CheckIcon,
   CloseIcon,
   InfoIcon,
-  MenuIcon,
   ComposeIcon,
 } from "@/components/icons";
+import { BarDivider, BarMenu, BarSegments, FloatingBar } from "@/components/floating-bar/FloatingBar";
 import type { Task, TaskScheduling } from "../logic";
 import { useTasksList, TASKS_LIST_KEY } from "@/lib/query/useTasksList";
 import {
@@ -560,17 +560,16 @@ export function FullScreen(_props: ToolViewProps) {
  * scroll. Transparent card surface + backdrop blur so the list is visible moving
  * underneath it.
  *
- * The leading hamburger no longer opens a popover — it SWAPS the segments to
- * its right between two independent axes, via local `barMode` ("filter" |
- * "view", transient UI — unlike `filter`/`view` themselves, which FullScreen
- * owns since it decides what renders). Switching `barMode` touches NEITHER
- * `filter` nor `view`: each keeps its own last selection, so leaving "view"
- * mode and coming back to "filter" mode still shows whichever filter was
- * active before. Filtering itself is a pure client-side narrowing of the
- * already shared task list — it never triggers a fetch; `view` is a SEPARATE
- * axis (how the filtered set is laid out), never conflated with `filter`
- * (which tasks are in that set) — `barMode` is a THIRD, independent thing on
- * top of both: which of the two this control is currently showing.
+ * Built from the shared floating bar (components/floating-bar, ARCHITECTURE.md
+ * #52), in violet: ☰ opens a menu like the other tools' — "סינון" (filter) and
+ * "תצוגה" (view, list or week). Choosing one SWAPS the segments next to ☰
+ * between those two independent axes, via local `barMode` ("filter" | "view",
+ * transient UI — unlike `filter`/`view` themselves, which FullScreen owns
+ * since it decides what renders). Switching `barMode` touches NEITHER
+ * `filter` nor `view`: each keeps its own last selection. Filtering is a pure
+ * client-side narrowing of the already shared task list — it never triggers a
+ * fetch; `view` is a SEPARATE axis (how the filtered set is laid out), never
+ * conflated with `filter` (which tasks are in that set).
  */
 function FilterBar({
   filter,
@@ -598,58 +597,32 @@ function FilterBar({
   const [barMode, setBarMode] = useState<"filter" | "view">("filter");
 
   return (
-    <div className="sticky bottom-sm z-40 mt-auto flex w-fit shrink-0 items-center gap-2xs self-center rounded-pill border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md">
-      {/* The mode switch itself marks where you are: a subtle accent fill +
-          icon while showing "view" segments, plain/muted (same as always)
-          while showing "filter" segments. */}
-      <button
-        type="button"
-        aria-label={t("tasks.filterMenu")}
-        aria-pressed={barMode === "view"}
-        onClick={() => setBarMode((m) => (m === "filter" ? "view" : "filter"))}
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97] ${
-          barMode === "view" ? "bg-app-violet/15 text-app-violet" : "text-muted"
-        }`}
-      >
-        <MenuIcon width={18} height={18} />
-      </button>
-      <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
-      {/* Same segment markup/style either way — only which array (and which
-          setter) is wired up changes with `barMode`. */}
-      {barMode === "filter"
-        ? segments.map((segment) => {
-            const active = filter === segment.key;
-            return (
-              <button
-                key={segment.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onChange(segment.key)}
-                className={`rounded-pill px-sm py-2xs type-label interactive motion-safe:active:scale-[0.97] ${
-                  active ? "bg-app-violet text-on-fill" : "text-muted"
-                }`}
-              >
-                {t(segment.labelKey)}
-              </button>
-            );
-          })
-        : viewOptions.map((option) => {
-            const active = view === option.key;
-            return (
-              <button
-                key={option.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onViewChange(option.key)}
-                className={`rounded-pill px-sm py-2xs type-label interactive motion-safe:active:scale-[0.97] ${
-                  active ? "bg-app-violet text-on-fill" : "text-muted"
-                }`}
-              >
-                {t(option.labelKey)}
-              </button>
-            );
-          })}
-    </div>
+    <FloatingBar label={t("tasks.barLabel")}>
+      <BarMenu
+        label={t("tasks.menu")}
+        accent="violet"
+        items={[
+          { key: "filter", label: t("tasks.menuFilter"), onSelect: () => setBarMode("filter") },
+          { key: "view", label: t("tasks.menuView"), onSelect: () => setBarMode("view") },
+        ]}
+      />
+      <BarDivider />
+      {barMode === "filter" ? (
+        <BarSegments
+          accent="violet"
+          segments={segments.map((s) => ({ key: s.key, label: t(s.labelKey) }))}
+          active={filter}
+          onChange={onChange}
+        />
+      ) : (
+        <BarSegments
+          accent="violet"
+          segments={viewOptions.map((o) => ({ key: o.key, label: t(o.labelKey) }))}
+          active={view}
+          onChange={onViewChange}
+        />
+      )}
+    </FloatingBar>
   );
 }
 
