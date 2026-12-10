@@ -1407,3 +1407,24 @@ by itself. Gating on the RLS insert keeps the rule in the database (only who may
 manage shifts, only members of this org); the service client is needed only
 because `app_instances` has no client write policy. No migration, no `packages`
 change.
+
+---
+
+## 53. After Sign-In, Go Back to `next` — Sanitised by `lib/safe-next.ts` Only
+
+**Decision:** `/login?next=<path>` brings the user back to `<path>` after a
+password login (email or phone), signup, a fingerprint sign-in, and when an
+already-signed-in user opens `/login?next=…`. Every `next` goes through
+`safeRelativePath` in `lib/safe-next.ts` (via `readNext` in
+`lib/post-auth-next.ts`); nothing else validates it. Unsafe or absent → `/`,
+exactly as before. An account that has not chosen a password yet goes straight
+to `/set-password?required=1&next=<path>` (requireSession's own redirect would
+drop `next`), and that screen continues to `next` once a password is saved. The
+fingerprint button lands on `/` as before, or, with a real `next`, on
+`/login?next=…` so the login page's server guard makes that decision. Google
+(#49) is unchanged: its button on the login screen still returns to `/`.
+`requireSession()`, `proxy.ts` and `/join` are unchanged. No migration.
+
+**Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
+to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
+every hop means one place to harden against open redirects.

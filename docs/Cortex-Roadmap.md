@@ -136,6 +136,16 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Invite links PR 2 — back to `next` after sign-in: in review.** No migration,
+  no `packages` change. ARCHITECTURE.md #53.
+  - `/login?next=<path>` is honoured by login (email or phone), signup,
+    fingerprint and an already-signed-in visit; a "no password yet" account goes
+    to `/set-password?required=1&next=<path>`. Unsafe → `/`.
+  - Smoke test: `pnpm --filter @platform/cortex smoke:safe-next`.
+  - Open: Google sign-in on the login screen still returns to `/` (left
+    unchanged on purpose); pass `next` to its button in a later PR.
+  - Open: `proxy.ts` / `requireSession()` still send a signed-out visitor to
+    `/login` without `next`; PR 4 (`/i/<code>`) builds the `next` itself.
 - **Passkeys (fingerprint / Face ID / phone PIN): done** (#38). Off unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`. No
   migration, no `packages` change. ARCHITECTURE.md #50.
   - Login: "כניסה עם טביעת אצבע" under the form (only on a device with a

@@ -14,6 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
+  fingerprint and "already signed in" honour `/login?next=<path>`; an account
+  with no password yet goes to set-password carrying `next`. Checked only by
+  `lib/safe-next.ts`; unsafe → `/` (ARCHITECTURE.md #53). No migration.
 - **Shifts auto-install (in progress):** a member the manager adds to the
   shifts tool gets "משמרות" on their home screen by itself; an employee with no
   tools sees "המנהל עוד לא חיבר אותך לכלים" (ARCHITECTURE.md #51). No migration.
