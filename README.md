@@ -53,6 +53,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   הנתונים" · משתמשים · עסקים · 🔍), a chip in the tools row and the profile row,
   both for platform owners only. Never in "+"; `/profile/admin` forwards owners
   and 404s everyone else (ARCHITECTURE.md #54). No migration.
+- **Platform admin 2 (in progress):** ☰ adds "סקירה" (user / business counts,
+  new this week / month, signed in this week, blocked) and "יומן פעילות" (what
+  platform admins did); a user can be blocked / unblocked (a Supabase ban — no
+  sign-in, sessions refused; never yourself or a platform admin; every action
+  logged). ARCHITECTURE.md #55. No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —

@@ -269,6 +269,11 @@ profile shows** (ARCHITECTURE.md #35).
   chip in the tools row + the profile row for platform owners only (decoration;
   the page is the gate). `/profile/admin` → owners are redirected, everyone else
   404. ARCHITECTURE.md #54. No migration.
+- **Platform admin 2: built, not merged** (branch `feat/admin-tool-2`, on top
+  of `feat/admin-tool`). ☰ "סקירה" (counts; week/month = last 7/30 days) and
+  "יומן פעילות" (last 100 `platform_admin.*` ai_log rows); block / unblock per
+  user = a GoTrue ban (`ban_duration`), refused for yourself and for
+  `platform_admins`, audited before the change. ARCHITECTURE.md #55. No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

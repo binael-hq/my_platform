@@ -27,5 +27,12 @@ export default async function PlatformAdminToolPage() {
   const overview = await loadPlatformOverview({ rlsDb, serviceDb: createCortexAdminClient() });
   if (!overview) notFound();
 
-  return <AdminTool users={overview.users} orgs={overview.orgs} />;
+  return (
+    <AdminTool
+      users={overview.users}
+      orgs={overview.orgs}
+      stats={overview.stats}
+      activity={overview.activity}
+    />
+  );
 }

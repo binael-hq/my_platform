@@ -1477,3 +1477,25 @@ redirects only an owner; everyone else still gets 404. No migration.
 never be discoverable by a regular user. Keeping it out of the registry and
 catalog makes it invisible by construction, and the server check stays the one
 real gate.
+
+## 55. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
+
+**Decision:** The admin tool (#54) gains three things, with no migration. ☰
+now holds "סקירה" (counts: users, businesses, new in the last 7 / 30 days,
+signed in during the last 7 days, blocked), "יומן פעילות" (the last 100
+`platform_admin.*` rows of `ai_log`: who did what to whom, refusals marked) and
+"רענון הנתונים". Each user card gets "חסימה" / "שחרור חסימה" behind a
+confirm. Blocking is a GoTrue ban through the service client
+(`auth.admin.updateUserById(id, { ban_duration: "876000h" })`, lifted with
+`"none"`): a banned user cannot sign in ("login.notPermitted"), and GoTrue
+refuses its existing access and refresh tokens at once (checked: `getUser` →
+"User is banned"), so `requireSession` sends it to `/login` on the next request.
+Memberships and data are untouched. `setUserBlockedCore` re-checks the owner,
+then refuses the caller themself and any `platform_admins` row (decided on the
+server; the button is hidden for them too). Every attempt is audited as
+`platform_admin.block_user` / `.unblock_user`, written BEFORE the ban (no audit
+row → no change; a failed change writes a second row with the error).
+
+**Reasoning:** A ban is exactly "this account may not sign in", is reversible,
+and needs no new column or policy. Auditing first keeps the log complete, and
+the self / owner refusals stop a platform from locking out its own admins.
