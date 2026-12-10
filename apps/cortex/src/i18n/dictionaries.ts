@@ -94,6 +94,7 @@ const he = {
   google: {
     continue: "המשך עם Google",
     failed: "החיבור ל-Google לא הצליח. נסה שוב, או בחר סיסמה.",
+    mismatch: "חשבון ה-Google שבחרת שייך למייל אחר. בחר את חשבון ה-Google של המייל שלך, או בחר סיסמה.",
   },
   setPassword: {
     title: "בחירת סיסמה",
@@ -507,6 +508,7 @@ const en: Messages = {
   google: {
     continue: "Continue with Google",
     failed: "Connecting Google didn't work. Try again, or choose a password.",
+    mismatch: "That Google account belongs to a different email. Pick the Google account for your email, or choose a password.",
   },
   setPassword: {
     title: "Choose a password",

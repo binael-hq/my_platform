@@ -29,12 +29,13 @@ const initialState: SetPasswordState = { error: null };
 export function SetPasswordForm({
   next,
   required = false,
-  googleFailed = false,
+  googleError = null,
 }: {
   next: string;
   required?: boolean;
-  /** Back from /google-linked after a failed link (ARCHITECTURE.md #49). */
-  googleFailed?: boolean;
+  /** Back from /google-linked after a failed or refused link (ARCHITECTURE.md #49).
+   * Always null while the feature is off. */
+  googleError?: "failed" | "mismatch" | null;
 }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(setPasswordAction, initialState);
@@ -118,9 +119,9 @@ export function SetPasswordForm({
       {/* Forced mode only: instead of a password, link Google to this account
           (renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off). */}
       {required ? <GoogleButton mode="link" next={next} /> : null}
-      {required && googleFailed ? (
+      {required && googleError ? (
         <p role="alert" className="type-label text-danger">
-          {t("google.failed")}
+          {t(googleError === "mismatch" ? "google.mismatch" : "google.failed")}
         </p>
       ) : null}
 

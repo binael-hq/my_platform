@@ -17,6 +17,7 @@ import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
 import { mustSetPassword } from "@/lib/pending-password";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { SetPasswordForm } from "./SetPasswordForm";
 
 export default async function SetPasswordPage({
@@ -44,7 +45,9 @@ export default async function SetPasswordPage({
     <SetPasswordForm
       next={next}
       required={required === "1" || mustSetPassword(user)}
-      googleFailed={google === "failed"}
+      googleError={
+        !GOOGLE_AUTH_ENABLED ? null : google === "mismatch" ? "mismatch" : google === "failed" ? "failed" : null
+      }
     />
   );
 }

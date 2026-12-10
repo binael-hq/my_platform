@@ -1304,7 +1304,9 @@ link", and a 404 does not confirm the screen exists.
 Google" button links a Google identity to the signed-in account
 (`linkIdentity`). The return route (`/google-linked`) exchanges the code, then
 re-reads the account with the service client and, only if it has a Google
-identity, clears the two first-login flags and voids any outstanding link — the
+identity WITH THE ACCOUNT'S OWN EMAIL, clears the two first-login flags (a Google
+identity for another email is unlinked at once — the manager also holds the link
+and must not attach their own Google) and voids any outstanding link — the
 same order as choosing a password (`lib/google-link-server.ts`). The login screen
 gets "המשך עם Google" for signing in with a linked identity. Everything is hidden
 unless `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`.

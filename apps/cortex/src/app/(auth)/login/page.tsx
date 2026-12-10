@@ -33,6 +33,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { AuthPanel } from "./AuthPanel";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 
 /**
  * `?error=expired` arrives here from /confirm when a recovery/OTP link was
@@ -64,7 +65,11 @@ export default async function LoginPage({
   return (
     <AuthPanel
       notice={
-        error === "expired" ? "login.linkExpired" : error === "google" ? "google.failed" : null
+        error === "expired"
+          ? "login.linkExpired"
+          : error === "google" && GOOGLE_AUTH_ENABLED
+            ? "google.failed"
+            : null
       }
       initialMode={mode === "signup" ? "signup" : "login"}
     />

@@ -143,8 +143,17 @@ profile shows** (ARCHITECTURE.md #35).
     `/google-linked` (PKCE code exchange) → server re-reads the account; only
     with a Google identity: clear the links flag, void outstanding links, clear
     must-set (`lib/google-link-server.ts`). Failure → back with `google=failed`.
+  - The Google email must equal the account email; another Google account is
+    unlinked at once and the user sees "belongs to a different email". So a
+    phone-only employee (internal address) can't use Google.
   - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
     return route.
+  - `safeRelativePath` now also refuses control characters and backslashes
+    anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
+  - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,
+    any signed-in session can call `linkIdentity` straight against GoTrue, even
+    with our flag off — the email check runs only in our return route. Turn it on
+    only together with the flag.
   - Setup checklist (Google Cloud + Supabase): see the PR description.
   - Open: Supabase links a Google sign-in to an existing account with the same
     verified email automatically (that is the email's owner — accepted). A
