@@ -58,6 +58,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   platform admins did); a user can be blocked / unblocked (a Supabase ban — no
   sign-in, sessions refused; never yourself or a platform admin; every action
   logged). ARCHITECTURE.md #55. No migration.
+- **Account deletion (in progress):** "מחיקת חשבון" in "החשבון שלי" — a warning
+  and the password, then a request with 30 days to cancel (sign in and press
+  "ביטול המחיקה"). A manager of a business with other members is told the
+  business stays. The admin tool shows who is waiting. The real deletion after
+  30 days is only a plan (ARCHITECTURE.md #56). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —

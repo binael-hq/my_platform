@@ -274,6 +274,11 @@ profile shows** (ARCHITECTURE.md #35).
   "יומן פעילות" (last 100 `platform_admin.*` ai_log rows); block / unblock per
   user = a GoTrue ban (`ban_duration`), refused for yourself and for
   `platform_admins`, audited before the change. ARCHITECTURE.md #55. No migration.
+- **Account deletion (request + 30 days to cancel): built, not merged** (branch
+  `feat/account-deletion`, on top of `feat/admin-tool-2`). The request is
+  `app_metadata.cortex_deletion_requested_at` (service role), password
+  re-checked, audited. **Open:** the real deletion job after 30 days — planned in
+  ARCHITECTURE.md #56, not built. No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

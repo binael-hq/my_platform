@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * "My account" — change password + sign out. The same full-bleed Screen frame
+ * "My account" — change password, sign out, and account deletion (a request
+ * with 30 days to cancel — DeleteAccountSection, ARCHITECTURE.md #56). The same full-bleed Screen frame
  * and settings-list sections as the rest of the profile flow; the password form
  * uses the exact field / error / submit recipe of /set-password and the edit
  * profile screen (closed `.type-*` set, `.interactive`, tokens only).
@@ -23,10 +24,23 @@ import { useI18n } from "@/i18n";
 import { PasskeysSection } from "@/components/passkeys/PasskeysSection";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
 import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
+import { DeleteAccountSection } from "./DeleteAccountSection";
+
+/** What the deletion section needs (read by page.tsx; ARCHITECTURE.md #56). */
+export interface DeletionContext {
+  /** ISO time of a pending request, or null. */
+  requestedAt: string | null;
+  /** ISO time the account is due for deletion, or null. */
+  dueAt: string | null;
+  /** Businesses the user manages that have other members. */
+  businesses: Array<{ name: string; others: number }>;
+  /** Shared lists / plans (own small orgs) with other members. */
+  sharedCount: number;
+}
 
 const initialState: ChangePasswordState = { error: null, done: false };
 
-export function AccountView({ email }: { email: string }) {
+export function AccountView({ email, deletion }: { email: string; deletion: DeletionContext }) {
   const { t } = useI18n();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -164,6 +178,9 @@ export function AccountView({ email }: { email: string }) {
       <ListSection title={t("account.sectionSession")}>
         <SignOutRow email={email} />
       </ListSection>
+
+      {/* #56 — a request with 30 days to cancel; nothing is deleted yet. */}
+      <DeleteAccountSection deletion={deletion} />
     </Screen>
   );
 }
