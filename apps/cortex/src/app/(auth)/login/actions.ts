@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import type { MessageKey } from "@/i18n";
 import { isPasswordStrong } from "@/lib/password-rules";
+import { isInternalStaffEmail, loginEmailFor } from "@/lib/staff-email";
 
 export interface LoginState {
   /** A `login.*` i18n key, or null. NEVER a raw server message — see below. */
@@ -57,7 +58,8 @@ function toErrorKey(message: string): MessageKey {
  * to render; the raw error never reaches the client.
  */
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const email = String(formData.get("email") ?? "");
+  // "Phone or email": a phone becomes the employee's internal address (#48).
+  const email = loginEmailFor(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
 
   const supabase = await createSupabaseServerClient();
@@ -128,6 +130,10 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   // The app's password rule (lib/password-rules.ts) — the same one the form shows.
   // Checked before anything is provisioned; never trust the client's gate.
   if (!isPasswordStrong(password)) return { error: "password.weak" };
+
+  // The internal staff domain is built by the staff tool from a phone, never
+  // chosen (#48): nobody signs up with it.
+  if (isInternalStaffEmail(emailTrim)) return { error: "signup.invalidEmail" };
 
   // The admin client FAILS LOUD (throws) when the secret key is absent. Here we
   // want the login surface to degrade, not stack-trace, so we catch and report

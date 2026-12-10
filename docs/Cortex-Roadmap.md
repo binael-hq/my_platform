@@ -156,20 +156,54 @@ profile shows** (ARCHITECTURE.md #35).
     first sign-in (it stays in app_metadata / the JWT) — could be cleared with
     the links flag. A batch left mid-way (navigating away) still adds the rest;
     their links are on the Employees tab ("send again").
-  - **Open — an employee with NO email.** Email is still required. Options:
-    1. Internal email (e.g. `9725XXXXXXXX@staff.<our-domain>`): no SMS, no
-       Supabase change; the first-login link works as today. But "forgot
-       password" can't reach them (the manager re-sends a link instead), the
-       login screen needs "phone or email" (phone → that address), and the fake
-       address shows in lists. App-only, no migration.
-    2. Supabase phone accounts (`createUser({ phone, phone_confirm: true })`): a
-       real phone identity; needs the Phone provider ON in Supabase (which wants
-       an SMS provider configured — Twilio etc., paid), and phone sign-in.
-       `addMemberToOrg` (packages/auth) is email-only today and
-       `public.users.email` is required → a packages change + a migration.
-    3. Recommended: **option 1** now (cheap, no SMS cost, fits the WhatsApp-link
-       flow), on a domain we own so the addresses are never deliverable to
-       someone else; option 2 only if employees must sign in by SMS code.
+  - An employee with NO email: decided — option 1, an internal address
+    (see the next item).
+- **Staff without email: built, not merged** (branch `feat/staff-no-email`, on
+  top of `feat/staff-phone-bulk`). No migration, no `packages` change.
+  ARCHITECTURE.md #48.
+  - `lib/staff-email.ts`: no email → `9725XXXXXXXX@staff.binael.co`, built from
+    the phone. `staff.add_member` needs an email OR a phone (`contactMissing`);
+    an internal address is never typed (`invalidEmail`); a phone whose address
+    already exists is refused (`phoneInUse`) — never linked. If a concurrent add
+    wins the race, the linked membership is deleted and `phoneInUse` returned.
+  - Sign-in: one field "טלפון או אימייל" (a phone → its internal address).
+    Forgot password with a phone (or the internal address): no mail, one line
+    for every number — "ask your manager for a new login link".
+  - Shown nowhere: staff list + dashboard card, shifts, time entries, global
+    search, platform admin (incl. its search, by phone with or without dashes),
+    profile, "my account", /join. `contactLabel` shows the phone instead.
+  - Signup (`signupAction`) and the candidate invite refuse the domain.
+  - **Done — forgotten password of a phone-only employee:** the manager sends a
+    reset link from the staff screen ("שלח קישור לאיפוס סיסמה"). Only for an
+    internal-address account whose ONLY business is this one, never an admin;
+    same intent `staff.issue_login_link` (output `reset: true`), audited in
+    `ai_log` without the link. `list_pending_logins` returns `resetUserIds` too.
+  - Done — "יציאה" asks for confirmation on the profile and "My account"
+    screens (phone-only wording: ask the manager for a link). No auto sign-out
+    in code; check the hosted project's Auth → Sessions (timebox / inactivity
+    should stay off).
+  - Open (medium) — a removed phone-only employee can't be re-added by phone
+    (the account still exists → `phoneInUse`); same if the first-login flag
+    failed to save (logged only).
+  - Open (medium) — any business admin can probe whether a phone has an account
+    (`phoneInUse`) and can CLAIM a phone first (its internal account then
+    belongs to their business; the real employer gets `phoneInUse`). With email
+    the owner can reclaim via "forgot password"; with a phone nobody can. Needs a
+    decision (accept / operator tool to release a number / SMS verification).
+  - Open (low): two simultaneous phone-only adds of the same number to the SAME
+    business can both fail and leave the account with no membership.
+  - Open (low): signing in by phone works only for accounts added WITHOUT email;
+    an employee with email + phone signs in with the email.
+  - Open: self-signup STRAIGHT against GoTrue (not through the app) can still
+    create an address in the domain. It cannot take over anything: the add
+    refuses an existing address (`phoneInUse`), so the worst case is one phone
+    blocked until an operator deletes that account. Closing it fully needs a
+    Supabase "Before User Created" auth hook (a decision), or the domain's
+    address check in `packages/auth`.
+  - Open: `staff.binael.co` must have NO mail server (MX), so no mail to these
+    addresses is ever delivered.
+  - One phone = one internal account: the same person in a second business
+    needs a real email there (or a later "link existing employee" flow).
 - **Staff redesign: built, not merged** (branch `feat/staff-redesign`). No
   migration, no logic or permission change. The staff tool now has the other
   tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:

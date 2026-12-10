@@ -37,6 +37,7 @@ import { getOrganizationMembers, addMemberToOrg } from "@platform/auth";
 import type { Ctx } from "@platform/cortex-core";
 import { satisfyPasswordPolicy } from "@/lib/password-rules";
 import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
+import { fallbackName, internalStaffEmail, isInternalStaffEmail } from "@/lib/staff-email";
 import type { StaffLoginLink } from "./login-link-core";
 import type { StaffLoginLinkOps } from "./login-link-logic";
 
@@ -124,7 +125,8 @@ export interface ListPendingLoginsInput {}
 export interface AddMemberInput {
   email: string;
   displayName: string;
-  /** Optional Israeli mobile, for WhatsApp. Invalid → "invalidPhone". */
+  /** Optional Israeli mobile, for WhatsApp. Invalid → "invalidPhone". With no
+   * email it is REQUIRED and becomes the identity (an internal address, #48). */
   phone?: string;
 }
 
@@ -138,8 +140,12 @@ export interface StaffLogic {
   addMember(input: AddMemberInput, ctx: Ctx): Promise<{ userId: string }>;
   /** First-login link for an employee with no password yet (server-only, injected). */
   issueLoginLink(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
-  /** userIds in the active org that may still get a first-login link. */
-  listPendingLogins(input: ListPendingLoginsInput, ctx: Ctx): Promise<{ userIds: string[] }>;
+  /** userIds in the active org that may still get a first-login link, and the
+   * phone-only members who may get a reset link (#48). */
+  listPendingLogins(
+    input: ListPendingLoginsInput,
+    ctx: Ctx,
+  ): Promise<{ userIds: string[]; resetUserIds: string[] }>;
 }
 
 export function createStaffLogic({
@@ -152,6 +158,14 @@ export function createStaffLogic({
   /** Server-only (service client + request headers); a throwing stub on the client. */
   loginLinks: StaffLoginLinkOps;
 }): StaffLogic {
+  /** Does an account with this (internal) address exist already? Service read of
+   * public.users — the same lookup addMemberToOrg uses to decide "link". */
+  async function internalAddressTaken(email: string): Promise<boolean> {
+    const res = await service.from("users").select("id").eq("email", email.toLowerCase()).maybeSingle();
+    if (res.error) throw new Error("addFailed");
+    return res.data !== null;
+  }
+
   return {
     async listMembers(_input, ctx) {
       // Through the SAME per-user RLS client the data-layer uses — never service.
@@ -272,14 +286,22 @@ export function createStaffLogic({
       const rawPhone = (input.phone ?? "").trim();
       const phone = rawPhone ? normalizeIsraeliMobile(rawPhone) : null;
       if (rawPhone && !phone) throw new Error("invalidPhone");
+      const typedEmail = input.email.trim();
+      // Nobody types an internal address: it is built from the phone, never chosen.
+      if (isInternalStaffEmail(typedEmail)) throw new Error("invalidEmail");
+      // No email → the phone is the identity: an internal address built from it
+      // (lib/staff-email.ts, ARCHITECTURE.md #48). Neither → nothing to add.
+      if (!typedEmail && !phone) throw new Error("contactMissing");
+      const internal = !typedEmail;
+      const email = internal ? internalStaffEmail(phone!) : typedEmail;
+      if (internal && (await internalAddressTaken(email))) throw new Error("phoneInUse");
       const password = newUserPassword();
       const rls = await getRls();
       // The form labels the name optional, but the seam rejects an empty name with
-      // "invalidName". Fall back to the email local-part (as signup/ProfileView do)
-      // when the caller left it blank; harmless on the existing-identity link path,
-      // which never writes a profile.
-      const email = input.email.trim();
-      const displayName = input.displayName.trim() || (email.split("@")[0] ?? "");
+      // "invalidName". Fall back to the phone (internal address) or the email
+      // local-part (as signup/ProfileView do) when the caller left it blank;
+      // harmless on the existing-identity link path, which never writes a profile.
+      const displayName = input.displayName.trim() || fallbackName(email);
       const result = await addMemberToOrg(rls, service, {
         email,
         displayName,
@@ -288,6 +310,14 @@ export function createStaffLogic({
       });
       if (result.error) throw new Error(result.error);
       const userId = result.userId!;
+      // An internal address must belong to the account THIS add created. If another
+      // add won the race between the check above and here, addMemberToOrg LINKED
+      // that account into this org: undo exactly that membership (it did not exist
+      // before — that would have been "alreadyMember") and refuse.
+      if (internal && !result.created) {
+        await service.from("memberships").delete().eq("user_id", userId).eq("organization_id", ctx.orgId);
+        throw new Error("phoneInUse");
+      }
       // Only an account THIS add CREATED may be flagged "pending password" (the
       // flag is what allows first-login links). addMemberToOrg LINKS an existing
       // identity instead of creating one; `created` says which path actually ran,
@@ -295,9 +325,14 @@ export function createStaffLogic({
       // could be stale by the time the add runs).
       if (result.created) {
         // Best-effort: a failure here only means no login link for this
-        // employee (they can still use "forgot password"); the add stands.
+        // employee; the add stands. With a real email they can still use "forgot
+        // password". An internal-address employee cannot (no mailbox), so that
+        // failure is logged for the operator.
         // The phone (if any) is stamped in the same write, on this new account only.
-        await loginLinks.markPendingPassword(userId, ctx, phone).catch(() => false);
+        const marked = await loginLinks.markPendingPassword(userId, ctx, phone).catch(() => false);
+        if (!marked && internal) {
+          console.error("staff.add_member: no first-login flag on an internal-address account", userId);
+        }
       }
       return { userId };
     },
@@ -309,7 +344,8 @@ export function createStaffLogic({
     },
 
     async listPendingLogins(_input, ctx) {
-      return { userIds: await loginLinks.listPending(ctx) };
+      const { pending, reset } = await loginLinks.listPending(ctx);
+      return { userIds: pending, resetUserIds: reset };
     },
   };
 }

@@ -38,6 +38,7 @@ import {
   useMounted,
   type WriteErrorCode,
 } from "./shared";
+import { contactLabel } from "@/lib/staff-email";
 
 export function EmployeesScreen() {
   const { t, locale } = useI18n();
@@ -432,7 +433,7 @@ function AddEmployeesModal({ onClose }: { onClose: () => void }) {
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate type-body text-ink">{memberName(m)}</span>
                   <span dir="ltr" className="truncate text-start type-caption text-muted">
-                    {m.email}
+                    {contactLabel(m.email)}
                   </span>
                 </div>
                 <button

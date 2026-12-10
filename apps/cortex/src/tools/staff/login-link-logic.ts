@@ -18,7 +18,7 @@ import {
 
 export interface StaffLoginLinkOps {
   issue(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
-  listPending(ctx: Ctx): Promise<string[]>;
+  listPending(ctx: Ctx): Promise<{ pending: string[]; reset: string[] }>;
   /** After add_member CREATED the account (addMemberToOrg's `created`): stamp
    *  the pending-password flags. */
   markPendingPassword(userId: string, ctx: Ctx, phone?: string | null): Promise<boolean>;

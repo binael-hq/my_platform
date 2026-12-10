@@ -12,7 +12,7 @@
   "makeMember": "Make employee",
   "roleChangeFailed": "Couldn't change the role. Please try again.",
   "addMember": "Add employee",
-  "addMemberEmail": "Email address",
+  "addMemberEmail": "Email address (optional if there is a phone)",
   "addMemberName": "Name (optional)",
   "addMemberSubmit": "Add",
   "addMemberSubmitting": "Adding…",
@@ -52,7 +52,7 @@
   "addHint": "After adding, you get a personal login link to send the employee on WhatsApp. They sign in and choose their own password.",
   "rolesHint": "The business's roles and what each may do. Read-only.",
   "loginLinkTo": "Will open WhatsApp to",
-  "addPhone": "Mobile phone (optional, for WhatsApp)",
+  "addPhone": "Mobile phone (for WhatsApp, required without an email)",
   "invalidPhone": "Not a valid Israeli mobile number. Example: 050-1234567",
   "modeOne": "One employee",
   "modeMany": "Several employees",
@@ -72,5 +72,10 @@
   "bulkDoneTitle": "{count} employees added",
   "bulkLinked": "Added to the business. They already have an account, so they sign in with their own details (no link).",
   "bulkLinkFailed": "Added, but creating the link failed. You can send one from the Employees tab.",
-  "bulkEmailMissing": "Email is missing"
+  "contactMissing": "An email or a mobile number is needed",
+  "phoneInUse": "This number already has an account. It can't be added again without an email.",
+  "resetLinkSend": "Send a password reset link",
+  "resetLinkTitle": "Password reset link for {name}",
+  "resetLinkHint": "Send the employee the link. They sign in and choose a new password. The link works once, for {minutes} minutes.",
+  "resetLinkMessage": "Hi {name}, here is a link to choose a new password for {org} on Cortex: {link}"
 }
