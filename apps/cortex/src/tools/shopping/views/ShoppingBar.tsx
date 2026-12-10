@@ -42,6 +42,7 @@ import {
 } from "../logic";
 import { typeColorClasses } from "../typeColors";
 import { ManageTypesDialog, TypeDot, TypeFormModal } from "./TypeViews";
+import { BottomSheet, useBarVariant } from "./barVariant";
 
 type Mode = "rest" | "add" | "search";
 
@@ -64,6 +65,8 @@ export function ShoppingBar({
   onClearBought,
   onSetType,
   toBuyNames,
+  onRequestAdd,
+  adding,
 }: {
   /** Resolves true when the item was added (the fields then clear). */
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
@@ -80,8 +83,13 @@ export function ShoppingBar({
   onSetType?: () => void;
   /** The list's items still to buy — never suggested again while adding. */
   toBuyNames: readonly string[];
+  /** Explore (?bar=c): ＋ opens the add row at the TOP of the list instead. */
+  onRequestAdd?: () => void;
+  /** Explore (?bar=c): the top add row is open — ＋ stays lit. */
+  adding?: boolean;
 }) {
   const { t } = useI18n();
+  const variant = useBarVariant();
   const [mode, setMode] = useState<Mode>(search !== "" ? "search" : "rest");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -102,9 +110,10 @@ export function ShoppingBar({
     };
   }, [menuOpen]);
 
-  if (mode === "add") {
+  if (mode === "add" && variant === "now") {
     return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} />;
   }
+  const addLit = mode === "add" || adding === true;
 
   if (mode === "search") {
     return (
@@ -120,7 +129,7 @@ export function ShoppingBar({
     );
   }
 
-  return (
+  const rest = (
     <div className={`${capsule} w-fit`}>
       <div ref={menuRef} className="relative">
         {menuOpen ? (
@@ -194,8 +203,11 @@ export function ShoppingBar({
       <button
         type="button"
         aria-label={t("shopping.addItem")}
-        onClick={() => setMode("add")}
-        className={`${iconButton} bg-app-amber text-on-fill`}
+        aria-expanded={variant === "now" ? undefined : addLit}
+        onClick={() => (onRequestAdd ? onRequestAdd() : setMode(mode === "add" ? "rest" : "add"))}
+        className={`${iconButton} bg-app-amber text-on-fill ${
+          addLit ? "ring-2 ring-app-amber/40 ring-offset-2 ring-offset-card" : ""
+        }`}
       >
         <PlusIcon width={18} height={18} />
       </button>
@@ -227,17 +239,48 @@ export function ShoppingBar({
       </button>
     </div>
   );
+
+  const addRow = (wide: boolean) => (
+    <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} wide={wide} />
+  );
+  if (mode === "add" && variant === "a") {
+    // (a) The add row ABOVE the bar; the bar stays as it is.
+    return (
+      <div className="flex w-full flex-col items-center gap-xs">
+        {addRow(false)}
+        {rest}
+      </div>
+    );
+  }
+  if (mode === "add" && variant === "b") {
+    // (b) A bottom sheet with the add row; the bar stays under the scrim.
+    return (
+      <>
+        {rest}
+        <BottomSheet title={t("shopping.addItem")} onClose={() => setMode("rest")}>
+          {addRow(true)}
+        </BottomSheet>
+      </>
+    );
+  }
+  return rest;
 }
 
 /** ✕ · name · quantity · + — the bar as the add row. */
-function AddRow({
+export function AddRow({
   onAdd,
   onClose,
   toBuyNames,
+  wide,
+  suggestBelow,
 }: {
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
   onClose: () => void;
   toBuyNames: readonly string[];
+  /** Explore: full width (in a sheet / at the top of the list). */
+  wide?: boolean;
+  /** Explore (?bar=c): the row is at the top, so the suggestions open below. */
+  suggestBelow?: boolean;
 }) {
   const { t, locale } = useI18n();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -301,13 +344,15 @@ function AddRow({
   }
 
   return (
-    <form onSubmit={submit} className={`${capsule} relative w-[min(100%,28rem)]`}>
+    <form onSubmit={submit} className={`${capsule} relative ${wide ? "w-full" : "w-[min(100%,28rem)]"}`}>
       {open ? (
         <ul
           id={listboxId}
           role="listbox"
           aria-label={t("shopping.suggestions")}
-          className="absolute inset-x-0 bottom-full z-50 mb-xs flex flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
+          className={`absolute inset-x-0 z-50 flex flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted ${
+            suggestBelow ? "top-full mt-xs" : "bottom-full mb-xs"
+          }`}
         >
           {suggestions.map((s, i) => (
             <li
@@ -404,6 +449,7 @@ export function ListsBar({
   onTypeFilterChange: (next: TypeFilter) => void;
 }) {
   const { t } = useI18n();
+  const variant = useBarVariant();
   const [mode, setMode] = useState<"rest" | "search" | "types">(
     search !== "" ? "search" : typeFilter !== "all" ? "types" : "rest",
   );
@@ -441,7 +487,7 @@ export function ListsBar({
       />
     );
   }
-  if (mode === "types" && types) {
+  if (mode === "types" && types && variant === "now") {
     return (
       <TypeFilterRow
         types={types}
@@ -454,7 +500,12 @@ export function ListsBar({
       />
     );
   }
-  return (
+  const closeTypes = () => {
+    onTypeFilterChange("all");
+    setMode("rest");
+  };
+  const typesLit = mode === "types" || typeFilter !== "all";
+  const rest = (
     <div className={`${capsule} w-fit`}>
       {types ? (
         <>
@@ -503,18 +554,41 @@ export function ListsBar({
       >
         <SearchIcon width={18} height={18} />
       </button>
-      {types ? (
+      {types && variant !== "c" ? (
         <button
           type="button"
           aria-label={t("shopping.filterByType")}
-          onClick={() => setMode("types")}
-          className={`${iconButton} text-muted`}
+          aria-expanded={variant === "now" ? undefined : mode === "types"}
+          onClick={() => setMode(mode === "types" ? "rest" : "types")}
+          className={`${iconButton} ${typesLit && variant !== "now" ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
         >
           <TagIcon width={18} height={18} />
         </button>
       ) : null}
     </div>
   );
+
+  if (mode === "types" && types && variant === "a") {
+    // (a) The types row ABOVE the bar; the bar stays, 🏷 lit.
+    return (
+      <div className="flex w-full flex-col items-center gap-xs">
+        <TypeFilterRow types={types} value={typeFilter} onChange={onTypeFilterChange} onClose={closeTypes} />
+        {rest}
+      </div>
+    );
+  }
+  if (mode === "types" && types && variant === "b") {
+    // (b) A bottom sheet with the types; closing keeps the choice (🏷 stays lit).
+    return (
+      <>
+        {rest}
+        <BottomSheet title={t("shopping.filterByType")} onClose={() => setMode("rest")}>
+          <TypeFilterRow bare types={types} value={typeFilter} onChange={onTypeFilterChange} onClose={closeTypes} />
+        </BottomSheet>
+      </>
+    );
+  }
+  return rest;
 }
 
 /** "All" / one type / "No type" — the lists filter on "My lists". */
@@ -525,16 +599,20 @@ export type TypeFilter = "all" | "none" | string;
  * chips wrap onto more lines when there are many (never cut off); ＋ creates a
  * type (NewTypeModal).
  */
-function TypeFilterRow({
+export function TypeFilterRow({
   types,
   value,
   onChange,
   onClose,
+  bare,
 }: {
   types: readonly ListType[];
   value: TypeFilter;
   onChange: (next: TypeFilter) => void;
-  onClose: () => void;
+  /** ✕ — clear and close. Explore (?bar=c, always shown): none. */
+  onClose?: () => void;
+  /** Explore: no floating chrome (in a sheet / at the top of the screen). */
+  bare?: boolean;
 }) {
   const { t } = useI18n();
   const [creating, setCreating] = useState(false);
@@ -548,15 +626,17 @@ function TypeFilterRow({
     // the ＋). So the capsule is rounded-xl, not a pill: one line looks the
     // same (40px tall), two lines still look like one floating surface.
     // ✕ and ＋ stay on the first line (items-start).
-    <div className={`${surface} w-[min(100%,28rem)] items-start rounded-xl`}>
-      <button
-        type="button"
-        aria-label={t("shopping.closeTypeFilter")}
-        onClick={onClose}
-        className={`${iconButton} text-muted`}
-      >
-        <CloseIcon width={14} height={14} />
-      </button>
+    <div className={bare ? "flex w-full items-start gap-2xs" : `${surface} w-[min(100%,28rem)] items-start rounded-xl`}>
+      {onClose ? (
+        <button
+          type="button"
+          aria-label={t("shopping.closeTypeFilter")}
+          onClick={onClose}
+          className={`${iconButton} text-muted`}
+        >
+          <CloseIcon width={14} height={14} />
+        </button>
+      ) : null}
       <div role="radiogroup" aria-label={t("shopping.filterByType")} className="flex min-w-0 flex-1 flex-wrap gap-2xs">
         <button
           type="button"

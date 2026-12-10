@@ -24,7 +24,8 @@ import { SHOPPING_LISTS_KEY } from "@/lib/query/useShoppingList";
 import { ITEM_SUGGESTIONS_KEY, useItemSuggestions } from "@/lib/query/useItemSuggestions";
 import { rememberItem, type Item, type ItemSuggestion, type List } from "../logic";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
-import { ShoppingBar } from "./ShoppingBar";
+import { AddRow, ShoppingBar } from "./ShoppingBar";
+import { useBarVariant } from "./barVariant";
 import { ClearBoughtDialog, DeleteListDialog, RenameListModal } from "./ListDialogs";
 import { ListTypeDialog } from "./TypeViews";
 import { ItemForm } from "./ItemForm";
@@ -36,6 +37,9 @@ export function ListScreen({ list }: { list: List }) {
   // This list's items, A–Z (by id — the list may sit in any of the user's orgs).
   const { toBuy: allToBuy, bought: allBought, isLoading, isError } = useListItems(list.id);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const variant = useBarVariant();
+  // Explore (?bar=c): the add row at the TOP of the list (the bar stays).
+  const [addingTop, setAddingTop] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<WriteErrorCode | null>(null);
   const [search, setSearch] = useState("");
@@ -178,6 +182,18 @@ export function ListScreen({ list }: { list: List }) {
     <>
       <WriteErrorBanner code={writeError} />
 
+      {variant === "c" && addingTop ? (
+        <div className="sticky top-sm z-30">
+          <AddRow
+            wide
+            suggestBelow
+            onAdd={addItem}
+            onClose={() => setAddingTop(false)}
+            toBuyNames={allToBuy.map((i) => i.name)}
+          />
+        </div>
+      ) : null}
+
       {isLoading ? (
         <ul className="flex flex-col divide-y divide-hairline" aria-hidden="true">
           {[0, 1, 2].map((i) => (
@@ -223,6 +239,8 @@ export function ListScreen({ list }: { list: List }) {
           onClearBought={() => setClearingBought(true)}
           onSetType={typesAvailable ? () => setSettingType(true) : undefined}
           toBuyNames={allToBuy.map((i) => i.name)}
+          onRequestAdd={variant === "c" ? () => setAddingTop((v) => !v) : undefined}
+          adding={addingTop}
         />
       </div>
 

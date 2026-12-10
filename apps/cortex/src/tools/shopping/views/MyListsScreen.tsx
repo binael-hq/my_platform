@@ -20,7 +20,8 @@ import { useShoppingLists } from "@/lib/query/useShoppingList";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import type { ListSummary, ListType } from "../logic";
 import { typeColorClasses } from "../typeColors";
-import { ListsBar, type TypeFilter } from "./ShoppingBar";
+import { ListsBar, TypeFilterRow, type TypeFilter } from "./ShoppingBar";
+import { useBarVariant } from "./barVariant";
 import { AddButton, EmptyCard, SKELETON } from "./shared";
 
 export function MyListsScreen({
@@ -35,6 +36,7 @@ export function MyListsScreen({
   const typesQ = useShoppingTypes();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const variant = useBarVariant();
 
   const needle = search.trim().toLocaleLowerCase(locale);
   const matchesType = (l: ListSummary) => {
@@ -59,6 +61,10 @@ export function MyListsScreen({
 
   return (
     <>
+      {/* Explore (?bar=c): the types filter always at the top, not in the bar. */}
+      {variant === "c" && typesQ.available ? (
+        <TypeFilterRow bare types={typesQ.types} value={typeFilter} onChange={setTypeFilter} />
+      ) : null}
       {lists.length === 0 ? (
         // No lists yet — the bar below still shows (🏷 can create types now).
         <EmptyCard
