@@ -279,6 +279,11 @@ profile shows** (ARCHITECTURE.md #35).
   `app_metadata.cortex_deletion_requested_at` (service role), password
   re-checked, audited. **Open:** the real deletion job after 30 days — planned in
   ARCHITECTURE.md #56, not built. No migration.
+- **Email change: built, not merged** (branch `feat/email-change`, on top of
+  `feat/account-deletion`). GoTrue's confirmed email change; `/confirm`
+  type=email_change returns to My account. **Open:** the real email (Resend,
+  after 14.12) — set the "Change Email Address" template to the `/confirm`
+  token_hash link and test end to end (ARCHITECTURE.md #57). No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

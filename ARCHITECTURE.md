@@ -1527,3 +1527,25 @@ retention, what happens to `owner_id` columns).
 **Reasoning:** A mistaken or hijacked deletion must be undoable, and a business
 must never lose its data or its only manager because one person left. Storing a
 date, not deleting, makes the first step safe to ship on its own.
+
+## 57. Changing the Email Goes Through GoTrue's Confirmed Email Change
+
+**Decision:** "החשבון שלי" gets "שינוי אימייל": the new address and the
+password (proven with a real sign-in, as for every account change), then
+`auth.updateUser({ email }, { emailRedirectTo: <site>/confirm })`. GoTrue sends a
+link to the NEW address (and, with "secure email change" on, to the old one as
+well); the email changes only when it is confirmed. Until then the user signs in
+with the old address and the screen shows the pending `new_email`. The link
+lands on `/confirm` (type `email_change`), whose default `next` for that type is
+`/profile/account?email=confirmed`. Not offered to an employee added by phone
+(#48) — the section is hidden and the action refuses — and the internal staff
+domain is never accepted as a new address. No migration.
+
+**Setup outside the repo (Supabase dashboard, with the Resend SMTP):** the
+"Change Email Address" template must build the link `/confirm` expects —
+`{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email_change` — and the
+site's `/confirm` must be an allowed Redirect URL (it already is for recovery).
+
+**Reasoning:** The address is the sign-in identity; changing it without proof
+of the new mailbox (and of the password) would let a typo or a borrowed phone
+lock the owner out. GoTrue already implements the confirmed change.

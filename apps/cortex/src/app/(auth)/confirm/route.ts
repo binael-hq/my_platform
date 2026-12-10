@@ -13,6 +13,11 @@
  * to /login; the expired case carries `?error=expired` so the login page can say
  * so, quietly, above the form.
  *
+ * An EMAIL CHANGE link (type=email_change, ARCHITECTURE.md #57) defaults `next`
+ * to "/profile/account?email=confirmed" instead. With "secure email change" on,
+ * GoTrue needs BOTH addresses to confirm; after the first click the change is
+ * still pending, and "My account" keeps saying so (it reads `new_email`).
+ *
  * `type` defaults to "recovery" (the password-reset link) and is validated against
  * the set of email OTP types — an unknown value falls back to "recovery" rather
  * than reaching GoTrue. `next` is sanitised to a same-origin relative path (via the
@@ -41,12 +46,16 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const tokenHash = url.searchParams.get("token_hash");
   const rawType = url.searchParams.get("type");
-  // The recovery screen is the default when `next` is absent or off-site.
-  const next = safeRelativePath(url.searchParams.get("next"), "/set-password");
-
   const type: EmailOtpType = EMAIL_OTP_TYPES.includes(rawType as EmailOtpType)
     ? (rawType as EmailOtpType)
     : "recovery";
+
+  // Where to go when `next` is absent or off-site: the recovery screen, except
+  // for an email change (#57), which returns to "My account" with a notice.
+  const next = safeRelativePath(
+    url.searchParams.get("next"),
+    type === "email_change" ? "/profile/account?email=confirmed" : "/set-password",
+  );
 
   const supabase = await createSupabaseServerClient();
   // No env, or no hash to verify — nothing to do but send them to sign in.

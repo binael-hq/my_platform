@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * "My account" — change password, sign out, and account deletion (a request
+ * "My account" — change email (#57; not for a phone employee), change password,
+ * sign out, and account deletion (a request
  * with 30 days to cancel — DeleteAccountSection, ARCHITECTURE.md #56). The same full-bleed Screen frame
  * and settings-list sections as the rest of the profile flow; the password form
  * uses the exact field / error / submit recipe of /set-password and the edit
@@ -25,6 +26,15 @@ import { PasskeysSection } from "@/components/passkeys/PasskeysSection";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
 import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
 import { DeleteAccountSection } from "./DeleteAccountSection";
+import { ChangeEmailSection } from "./ChangeEmailSection";
+
+/** Email-change state (page.tsx; ARCHITECTURE.md #57). */
+export interface EmailChangeContext {
+  /** The address waiting for its confirmation link, or null. */
+  pendingEmail: string | null;
+  /** Just back from a confirmation link. */
+  confirmed: boolean;
+}
 
 /** What the deletion section needs (read by page.tsx; ARCHITECTURE.md #56). */
 export interface DeletionContext {
@@ -40,7 +50,15 @@ export interface DeletionContext {
 
 const initialState: ChangePasswordState = { error: null, done: false };
 
-export function AccountView({ email, deletion }: { email: string; deletion: DeletionContext }) {
+export function AccountView({
+  email,
+  emailChange,
+  deletion,
+}: {
+  email: string;
+  emailChange: EmailChangeContext;
+  deletion: DeletionContext;
+}) {
   const { t } = useI18n();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -93,6 +111,11 @@ export function AccountView({ email, deletion }: { email: string; deletion: Dele
             {contactLabel(email)}
           </span>
         </div>
+      ) : null}
+
+      {/* #57 — not for an employee added by phone (no mailbox behind the address). */}
+      {email && !isInternalStaffEmail(email) ? (
+        <ChangeEmailSection email={email} change={emailChange} />
       ) : null}
 
       <ListSection title={t("account.sectionPassword")}>

@@ -4,7 +4,8 @@
  *
  * Read through the RLS-scoped server client — the caller's own identity, never
  * the admin client:
- *   - the auth email (which account this is) and a pending deletion request
+ *   - the auth email (which account this is), a pending email change
+ *     (`new_email`, #57) and a pending deletion request
  *     (app_metadata, lib/account-deletion.ts — ARCHITECTURE.md #56);
  *   - for the deletion warning: the businesses where the caller is an ADMIN and
  *     other people are members too. A shopping list / training plan is its own
@@ -69,8 +70,14 @@ async function deletionContext(
   return { businesses, sharedCount };
 }
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ email?: string | string[] }>;
+}) {
   const session = await requireSession();
+  // Back from an email-change confirmation link (/confirm, #57).
+  const emailConfirmed = (await searchParams).email === "confirmed";
 
   const supabase = await createSupabaseServerClient();
   const user = supabase ? await getCurrentUser(supabase) : null;
@@ -80,6 +87,11 @@ export default async function AccountPage() {
   return (
     <AccountView
       email={user?.email ?? ""}
+      emailChange={{
+        // A change waiting for its confirmation link(s): GoTrue's `new_email`.
+        pendingEmail: user?.new_email ?? null,
+        confirmed: emailConfirmed,
+      }}
       deletion={{
         requestedAt,
         dueAt: requestedAt ? deletionDueAt(requestedAt) : null,
