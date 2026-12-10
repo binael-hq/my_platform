@@ -20,6 +20,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { PasswordRules } from "@/components/PasswordRules";
 import { isPasswordStrong } from "@/lib/password-rules";
 import { useI18n } from "@/i18n";
+import { PasskeysSection } from "@/components/passkeys/PasskeysSection";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
 import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
 
@@ -155,6 +156,9 @@ export function AccountView({ email }: { email: string }) {
           </button>
         </form>
       </ListSection>
+
+      {/* #50 — nothing unless NEXT_PUBLIC_PASSKEYS_ENABLED=true. */}
+      <PasskeysSection />
 
       {/* Sign-out — the same lone destructive row as on the profile screen. */}
       <ListSection title={t("account.sectionSession")}>

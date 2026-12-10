@@ -53,7 +53,7 @@ export async function createShoppingListCore(
   { name, userId }: CreateShoppingListInput,
 ): Promise<CreateShoppingListResult> {
   // (a) The list's own root org, created as kind `shopping_list` — the only
-  //     kind an invite link may open (ARCHITECTURE.md #52). Set now or never.
+  //     kind an invite link may open (ARCHITECTURE.md #54). Set now or never.
   const org = await createOrganizationForCurrentUser(rlsDb, serviceDb, {
     organizationName: `${name} · ${randomSuffix()}`,
     kind: "shopping_list",

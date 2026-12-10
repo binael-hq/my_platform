@@ -1209,7 +1209,7 @@ export async function createChildOrgWithMember(
 /**
  * What an organization IS, fixed when it is created and never changed after
  * (the database refuses any change, even with the service key; migration
- * 20261211000000, ARCHITECTURE.md #52). `general` is every ordinary org;
+ * 20261211000000, ARCHITECTURE.md #54). `general` is every ordinary org;
  * `shopping_list` is a list's own root org (ARCHITECTURE.md #38), the only kind
  * an invite link may open.
  */

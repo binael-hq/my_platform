@@ -2,7 +2,7 @@
 -- Migration: never keep an invite code (/i/<code>) in public.ai_log
 -- =============================================================================
 --
--- ARCHITECTURE.md #52. Same idea as 20261208000003 (login links): a secret
+-- ARCHITECTURE.md #54. Same idea as 20261208000003 (login links): a secret
 -- that lets someone in must not sit in a long-lived audit table.
 --
 -- Two parts:

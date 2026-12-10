@@ -96,6 +96,12 @@ const he = {
   },
   // Set-password screen (the recovery link's destination, via /confirm). Same
   // never-render-raw rule as login: every error is one of these keys.
+  // "Continue with Google" (ARCHITECTURE.md #49) — shown only when enabled.
+  google: {
+    continue: "המשך עם Google",
+    failed: "החיבור ל-Google לא הצליח. נסה שוב, או בחר סיסמה.",
+    mismatch: "חשבון ה-Google שבחרת שייך למייל אחר. בחר את חשבון ה-Google של המייל שלך, או בחר סיסמה.",
+  },
   setPassword: {
     title: "בחירת סיסמה",
     subtitle: "בחר סיסמה חדשה כדי להמשיך",
@@ -164,6 +170,30 @@ const he = {
       'בטוח? כדי להיכנס שוב תצטרך את הסיסמה. אם תשכח אותה, אפשר לאפס אותה דרך "שכחתי סיסמה?" במסך הכניסה.',
     signOutConfirmPhone:
       "בטוח? כדי להיכנס שוב תצטרך את הסיסמה. אם תשכח אותה, תצטרך לבקש קישור מהמנהל.",
+  },
+  // Passkeys (#50) — shown only with NEXT_PUBLIC_PASSKEYS_ENABLED=true.
+  passkeys: {
+    signIn: "כניסה עם טביעת אצבע",
+    signingIn: "מחכה לטביעת האצבע…",
+    signInFailed: "הכניסה עם טביעת אצבע לא הצליחה. אפשר להיכנס עם סיסמה.",
+    offerTitle: "להוסיף כניסה עם טביעת אצבע?",
+    offerHint: "בפעם הבאה תוכל להיכנס במכשיר הזה עם טביעת אצבע, Face ID או קוד הטלפון, בלי להקליד סיסמה.",
+    offerYes: "כן, להוסיף",
+    offerLater: "לא עכשיו",
+    added: "נוסף. מעכשיו אפשר להיכנס במכשיר הזה עם טביעת אצבע.",
+    addFailed: "לא הצלחנו להוסיף. אפשר לנסות שוב מ\"החשבון שלי\".",
+    section: "כניסה עם טביעת אצבע",
+    sectionHint: "המכשירים שבהם אפשר להיכנס בלי סיסמה. הסיסמה ממשיכה לעבוד.",
+    addThisDevice: "הוספת המכשיר הזה",
+    adding: "מוסיף…",
+    none: "עדיין אין מכשירים.",
+    unnamed: "מכשיר",
+    addedOn: "נוסף ב-{date}",
+    lastUsed: "שימוש אחרון: {date}",
+    remove: "מחיקה",
+    removeConfirm: "למחוק את המכשיר הזה? אחרי זה לא יהיה אפשר להיכנס ממנו עם טביעת אצבע.",
+    removeFailed: "המחיקה לא הצליחה. נסה שוב.",
+    loadFailed: "לא הצלחנו לטעון את הרשימה.",
   },
   // The (app) route-group error boundary. Calm and non-alarming by design —
   // never a crash dump; the technical error goes to the console only.
@@ -281,6 +311,9 @@ const he = {
     dashboardLabel: "לוח מחוונים",
     emptyInstalledTitle: "עדיין לא הוספת כלים",
     emptyInstalledHint: "הקש על + כדי להוסיף כלים ללוח שלך.",
+    // An employee (not an org admin) with no tools yet (#51).
+    emptyMemberTitle: "המנהל עוד לא חיבר אותך לכלים",
+    emptyMemberHint: "אפשר להוסיף כלים ב-+",
   },
   catalog: {
     title: "כל הכלים",
@@ -514,6 +547,11 @@ const en: Messages = {
     failed: "Updating the password failed, please try again",
     sectionSession: "Session",
   },
+  google: {
+    continue: "Continue with Google",
+    failed: "Connecting Google didn't work. Try again, or choose a password.",
+    mismatch: "That Google account belongs to a different email. Pick the Google account for your email, or choose a password.",
+  },
   setPassword: {
     title: "Choose a password",
     subtitle: "Set a new password to continue",
@@ -574,6 +612,29 @@ const en: Messages = {
       'Are you sure? To sign in again you will need your password. If you forget it, you can reset it with "Forgot password?" on the sign-in screen.',
     signOutConfirmPhone:
       "Are you sure? To sign in again you will need your password. If you forget it, you will need to ask your manager for a link.",
+  },
+  passkeys: {
+    signIn: "Sign in with fingerprint",
+    signingIn: "Waiting for your fingerprint…",
+    signInFailed: "Fingerprint sign-in didn't work. You can sign in with your password.",
+    offerTitle: "Add fingerprint sign-in?",
+    offerHint: "Next time you can sign in on this device with your fingerprint, Face ID or phone PIN, without typing a password.",
+    offerYes: "Yes, add it",
+    offerLater: "Not now",
+    added: "Added. You can now sign in on this device with your fingerprint.",
+    addFailed: "Couldn't add it. You can try again from \"My account\".",
+    section: "Fingerprint sign-in",
+    sectionHint: "Devices that can sign in without a password. Your password keeps working.",
+    addThisDevice: "Add this device",
+    adding: "Adding…",
+    none: "No devices yet.",
+    unnamed: "Device",
+    addedOn: "Added {date}",
+    lastUsed: "Last used: {date}",
+    remove: "Remove",
+    removeConfirm: "Remove this device? It will no longer sign in with a fingerprint.",
+    removeFailed: "Couldn't remove it. Try again.",
+    loadFailed: "Couldn't load the list.",
   },
   error: {
     title: "Something didn't go as planned",
@@ -687,6 +748,8 @@ const en: Messages = {
     dashboardLabel: "Dashboard",
     emptyInstalledTitle: "No apps yet",
     emptyInstalledHint: "Tap + to add apps to your board.",
+    emptyMemberTitle: "Your manager hasn't connected you to any tools yet",
+    emptyMemberHint: "You can add tools with +",
   },
   catalog: {
     title: "All tools",

@@ -1345,7 +1345,91 @@ can never hand someone else's account to a manager.
 
 ---
 
-## 52. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+## 49. "Continue with Google" Links Google to the Account the Link Opened; Off by Default
+
+**Decision:** On the forced set-password screen (the first-login link), a "המשך עם
+Google" button links a Google identity to the signed-in account
+(`linkIdentity`). The return route (`/google-linked`) exchanges the code, then
+re-reads the account with the service client and, only if it has a Google
+identity WITH THE ACCOUNT'S OWN EMAIL, clears the two first-login flags (a Google
+identity for another email is unlinked at once — the manager also holds the link
+and must not attach their own Google) and voids any outstanding link — the
+same order as choosing a password (`lib/google-link-server.ts`). The login screen
+gets "המשך עם Google" for signing in with a linked identity. Everything is hidden
+unless `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`.
+
+**Reasoning:** An employee who would rather not invent a password gets a sign-in
+they already own, without a second account; the flags are the gate for manager
+links, so they may only drop on a fact the server verified. A build-time switch
+keeps the app byte-for-byte as before until Google and Supabase are configured.
+
+---
+
+## 50. Passkeys (Fingerprint / Face ID) Through Supabase's Beta API, Behind a Flag
+
+**Decision:** Sign-in with a passkey uses Supabase Auth's beta passkey API
+(`@supabase/auth-js` 2.108, `signInWithPasskey` / `registerPasskey` /
+`auth.passkey.list|update|delete`). Everything is hidden unless
+`NEXT_PUBLIC_PASSKEYS_ENABLED=true` (inlined at build time); with it unset no
+component renders and no passkey request is made. When on: a "כניסה עם טביעת
+אצבע" button under the login form, a one-time "add fingerprint sign-in?" card in
+the shell (per user per device, only if the device has a built-in authenticator
+and the user has no passkey yet), and a device list with delete in My account.
+The password keeps working; a passkey sign-in lands on `/` and the page guards
+apply as after a password login (forced set-password included). No migration:
+Supabase stores the public keys. The beta client flag
+(`auth.experimental.passkey`) is set in one place, `lib/passkeys.ts`, on the
+shared browser client, because `createBrowserDbClient` takes no auth options and
+`packages` is out of scope here. The clean follow-up is an optional option there.
+
+**Reasoning:** Supabase's own passkeys keep the session model identical to a
+password login (same cookies, same guards, same RLS), with no WebAuthn server
+code of ours. The API is beta and may change, so the flag keeps production
+unchanged until the project setting is on and the flow is tried on real phones.
+
+---
+
+## 51. Adding an Employee to Shifts Also Puts Shifts on Their Home Screen
+
+**Decision:** Installed tools stay per user per org (`app_instances`). When a
+manager adds members in the shifts tool (`shifts.add_employees`), every member
+whose `shift_employees` insert succeeded on the manager's RLS client also gets
+the shifts tool installed in that org, by the service client
+(`tools/shifts/install-logic.ts`), with `ignoreDuplicates` on the existing unique
+(owner, org, definition), so no duplicate. It is best-effort: a failed install
+never undoes the add. An employee (not an org admin) with no tools sees "המנהל
+עוד לא חיבר אותך לכלים — אפשר להוסיף כלים ב-+" on Home instead of the generic
+empty state.
+
+**Reasoning:** A new employee had an empty home screen and no hint why; being
+added to a tool is the manager's decision to connect them, so it should show up
+by itself. Gating on the RLS insert keeps the rule in the database (only who may
+manage shifts, only members of this org); the service client is needed only
+because `app_instances` has no client write policy. No migration, no `packages`
+change.
+
+---
+
+## 52. One Floating Bar Component for the Tools
+
+**Decision:** The tools' floating bottom bar is one component,
+`apps/cortex/src/components/floating-bar/FloatingBar.tsx`. It is made of small
+parts: `FloatingBar` (the pill, sticky or `docked`), `BarMenu` (☰ + menu),
+`BarDivider`, `BarSegments` and `BarSearch`, with a per-tool `BarAccent`. The
+menu closes on a tap outside or on Escape through a document listener, with the
+shopping bar's keyboard handling. Shifts, staff, orders and training use it.
+Their look is unchanged, and orders/training lose the old full-screen scrim that
+could not close the menu. Shopping and tasks keep their own bars for now (later
+PRs), and the tools without a bar get one tool by tool.
+
+**Reasoning:** Each tool had copied the bar, and the copies had drifted: two
+ways of closing the menu, one of them broken by the bar's backdrop-blur. One
+component makes the tools look and behave the same, and a fix lands everywhere
+at once. Text comes in already translated, so the component knows no tool.
+
+---
+
+## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
 
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five

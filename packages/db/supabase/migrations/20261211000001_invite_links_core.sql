@@ -2,7 +2,7 @@
 -- Migration: invite links — the core in the database (invites PR 3/5)
 -- =============================================================================
 --
--- ARCHITECTURE.md #52. A manager of a small root org (a shopping list's org,
+-- ARCHITECTURE.md #54. A manager of a small root org (a shopping list's org,
 -- ARCHITECTURE.md #38) creates a one-time link; someone opens /i/<code> and
 -- joins that org as a plain "Member". No UI in this migration, no app code.
 --
@@ -64,7 +64,7 @@ create table public.invite_links (
   revoked_at    timestamptz
 );
 
-comment on table  public.invite_links        is 'One-time invite links (/i/<code>). RLS on with NO policies and NO grants: reachable only through create_invite_link / get_public_invite / join_invite_link / revoke_invite_link. ARCHITECTURE.md #52.';
+comment on table  public.invite_links        is 'One-time invite links (/i/<code>). RLS on with NO policies and NO grants: reachable only through create_invite_link / get_public_invite / join_invite_link / revoke_invite_link. ARCHITECTURE.md #54.';
 comment on column public.invite_links.code   is '32 random base64url characters, made in the database. A secret: never logged (see 20261211000002).';
 comment on column public.invite_links.mode   is '''member'' today. ''guest'' is reserved for a later PR and is refused by create_invite_link.';
 comment on column public.invite_links.target_id is 'What the link opens inside the tool, e.g. the shopping list id. Checked against the org at create and at join.';
@@ -366,7 +366,7 @@ create table private.invite_role_tickets (
   primary key (txid, membership_id, role_id)
 );
 
-comment on table private.invite_role_tickets is 'One-shot permission slip, written ONLY by public.join_invite_link inside its own transaction and consumed by private.enforce_no_role_escalation. Never readable or writable by any client. ARCHITECTURE.md #52.';
+comment on table private.invite_role_tickets is 'One-shot permission slip, written ONLY by public.join_invite_link inside its own transaction and consumed by private.enforce_no_role_escalation. Never readable or writable by any client. ARCHITECTURE.md #54.';
 
 alter table private.invite_role_tickets enable row level security;
 revoke all on table private.invite_role_tickets from public, anon, authenticated, service_role;
@@ -457,7 +457,7 @@ begin
   -- (b) INSERT / UPDATE: you must be entitled to confer the role you are writing.
   if tg_op in ('INSERT', 'UPDATE') then
     if not private.auth_user_may_assign_role(new.organization_id, new.role_id) then
-      -- (a3) INVITE EXCEPTION (20261211000001, ARCHITECTURE.md #52). INSERT only,
+      -- (a3) INVITE EXCEPTION (20261211000001, ARCHITECTURE.md #54). INSERT only,
       --      never UPDATE. Passes ONLY with a ticket that join_invite_link wrote
       --      in this same transaction, for this caller's own active membership,
       --      and only for the org's non-admin 'Member' role with zero

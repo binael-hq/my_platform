@@ -1,6 +1,6 @@
 /**
  * Verification harness — invite links core (migrations 20261211000001 and
- * 20261211000002, ARCHITECTURE.md #52). SQL only: needs a Postgres with the
+ * 20261211000002, ARCHITECTURE.md #54). SQL only: needs a Postgres with the
  * Supabase roles and `auth` schema, every migration applied from zero.
  * `scripts/local-pg/run.sh` builds exactly that in a throwaway Docker container,
  * runs this file, and deletes the container.
