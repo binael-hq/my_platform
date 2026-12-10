@@ -51,7 +51,7 @@ export function BottomSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className="ds-panel flex max-h-[80%] w-full flex-col gap-sm overflow-y-auto rounded-t-xl bg-card px-lg pb-xl pt-sm shadow-lifted"
+        className="ds-panel flex max-h-[80%] min-h-[40%] w-full flex-col gap-sm overflow-y-auto rounded-t-xl bg-card px-lg pb-xl pt-sm shadow-lifted"
       >
         <span aria-hidden="true" className="h-1 w-10 shrink-0 self-center rounded-pill bg-hairline" />
         <h2 id={titleId} className="type-heading text-ink">

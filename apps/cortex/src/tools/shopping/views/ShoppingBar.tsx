@@ -241,7 +241,8 @@ export function ShoppingBar({
   );
 
   const addRow = (wide: boolean) => (
-    <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} wide={wide} />
+    // In the sheet the suggestions open BELOW (above, they hid the title).
+    <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} wide={wide} suggestBelow={wide} />
   );
   if (mode === "add" && variant === "a") {
     // (a) The add row ABOVE the bar; the bar stays as it is.
