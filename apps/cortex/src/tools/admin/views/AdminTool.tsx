@@ -11,7 +11,7 @@
  * re-runs the server read) · משתמשים · עסקים · 🔍. While ☰'s view is open no
  * segment is lit; a segment tap goes back to that list (ARCHITECTURE.md #55).
  *   - Overview: counts (users, businesses, new in 7 / 30 days, signed in in 7
- *     days, blocked).
+ *     days, blocked, waiting for deletion) and who is waiting for deletion (#56).
  *   - Activity log: what platform admins did (login links, block, unblock).
  *   - Users: email, name, registered, last sign-in, businesses + roles; a
  *     "send login link" button for an account that has not chosen a password yet;
@@ -201,6 +201,11 @@ function UserCard({ user, formatDate }: { user: AdminUser; formatDate: (iso: str
               {t("platformAdmin.blockedBadge")}
             </span>
           ) : null}
+          {user.deletionRequestedAt ? (
+            <span className="rounded-pill bg-warning/15 px-sm py-2xs type-caption text-warning">
+              {t("platformAdmin.pendingDeletionBadge")}
+            </span>
+          ) : null}
           {user.isPlatformAdmin ? (
             <span className="rounded-pill bg-app-blue/15 px-sm py-2xs type-caption text-app-blue">
               {t("platformAdmin.platformAdminBadge")}
@@ -318,7 +323,16 @@ function BlockControl({ user, name }: { user: AdminUser; name: string }) {
   );
 }
 
-function StatsView({ stats }: { stats: PlatformStats }) {
+function StatsView({
+  stats,
+  pending,
+  formatDate,
+}: {
+  stats: PlatformStats;
+  /** Users with a pending deletion request, oldest request first. */
+  pending: AdminUser[];
+  formatDate: (iso: string) => string;
+}) {
   const { t } = useI18n();
   const cells: Array<{ key: string; label: string; value: number }> = [
     { key: "users", label: t("platformAdmin.statUsers"), value: stats.users },
@@ -329,6 +343,7 @@ function StatsView({ stats }: { stats: PlatformStats }) {
     { key: "orgsMonth", label: `${t("platformAdmin.statOrgs")} · ${t("platformAdmin.statMonth")}`, value: stats.orgsMonth },
     { key: "active", label: t("platformAdmin.statActive"), value: stats.activeWeek },
     { key: "blocked", label: t("platformAdmin.statBlocked"), value: stats.blocked },
+    { key: "pendingDeletion", label: t("platformAdmin.statPendingDeletion"), value: stats.pendingDeletion },
   ];
   return (
     <div className="flex flex-col gap-sm">
@@ -343,6 +358,24 @@ function StatsView({ stats }: { stats: PlatformStats }) {
         ))}
       </dl>
       <p className="type-caption text-muted">{t("platformAdmin.statsNote")}</p>
+      {pending.length > 0 ? (
+        <section className="flex flex-col gap-xs pt-sm" aria-label={t("platformAdmin.pendingTitle")}>
+          <h2 className="type-heading text-ink">{t("platformAdmin.pendingTitle")}</h2>
+          <ul className="flex flex-col gap-xs">
+            {pending.map((u) => (
+              <li key={u.id} className="flex flex-col gap-2xs rounded-md bg-card px-sm py-sm">
+                <span className="type-label text-ink">{nameOf(u)}</span>
+                <span className="break-all type-caption text-muted" dir="ltr">
+                  {contactLabel(u.email)}
+                </span>
+                <span className="type-caption text-muted">
+                  {t("platformAdmin.pendingSince").replace("{date}", formatDate(u.deletionRequestedAt!))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -492,6 +525,13 @@ export function AdminTool({
       ),
     [orgs, query],
   );
+  const pendingDeletion = useMemo(
+    () =>
+      users
+        .filter((u) => u.deletionRequestedAt)
+        .sort((a, b) => a.deletionRequestedAt!.localeCompare(b.deletionRequestedAt!)),
+    [users],
+  );
   const shownActivity = useMemo(
     () =>
       activity.filter((r) =>
@@ -516,7 +556,7 @@ export function AdminTool({
         </p>
 
         {tab === "stats" ? (
-          <StatsView stats={stats} />
+          <StatsView stats={stats} pending={pendingDeletion} formatDate={formatDate} />
         ) : tab === "activity" ? (
           <ActivityView rows={shownActivity} formatDate={formatDate} />
         ) : tab === "users" ? (

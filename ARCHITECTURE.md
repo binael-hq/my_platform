@@ -1499,3 +1499,31 @@ row → no change; a failed change writes a second row with the error).
 **Reasoning:** A ban is exactly "this account may not sign in", is reversible,
 and needs no new column or policy. Auditing first keeps the log complete, and
 the self / owner refusals stop a platform from locking out its own admins.
+
+## 56. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
+
+**Decision:** "החשבון שלי" gets "מחיקת חשבון": a clear warning, the password
+typed again (checked with a real sign-in, like the password change), then a
+REQUEST — `app_metadata.cortex_deletion_requested_at = <ISO>`, written by the
+service role (a user cannot write app_metadata), audited first
+(`account.deletion_requested`). Nothing is removed: the user still signs in, sees
+"החשבון שלך יימחק ב-…" and can press "ביטול המחיקה" (no password; clears the
+key, audited `account.deletion_cancelled`). A manager of a business with other
+members is told the business is NOT deleted and stays with them, and to appoint
+another manager; shared lists / plans (one list = one org) are told apart. The
+admin tool (#55) shows a "ממתין למחיקה" badge, a count and a list in "סקירה".
+No migration.
+
+The real deletion after 30 days is a PLAN, not code: a daily server job (service
+role) picks accounts whose request is older than 30 days and, per account: (1)
+re-checks the key is still set; (2) for every org where they are the ONLY active
+member — soft-delete the org (its data goes with the existing org cascade / the
+retention rules); (3) for an org with other members — remove only their
+membership; if they were its only admin, hold the deletion and flag it in the
+admin tool instead of leaving a business without a manager; (4) write an audit
+row; (5) `auth.admin.deleteUser`. It needs its own decision and PR (job host,
+retention, what happens to `owner_id` columns).
+
+**Reasoning:** A mistaken or hijacked deletion must be undoable, and a business
+must never lose its data or its only manager because one person left. Storing a
+date, not deleting, makes the first step safe to ship on its own.

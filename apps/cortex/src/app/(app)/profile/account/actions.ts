@@ -1,8 +1,11 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { getCurrentUser, signIn } from "@platform/auth";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createCortexAdminClient } from "@/lib/supabase/admin";
+import { DELETION_REQUESTED_KEY, deletionRequestedAt } from "@/lib/account-deletion";
 import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
 import { isPasswordStrong } from "@/lib/password-rules";
 import type { MessageKey } from "@/i18n";
@@ -79,4 +82,114 @@ export async function changePasswordAction(
   }
 
   return { error: null, done: true };
+}
+
+export interface DeleteAccountState {
+  /** An `account.*` i18n key, or null. NEVER a raw server message. */
+  error: MessageKey | null;
+}
+
+/** ai_log row for a deletion request / cancel (ai_log.org_id is NOT NULL: the active org). */
+async function auditDeletion(
+  admin: ReturnType<typeof createCortexAdminClient>,
+  session: { userId: string; orgId: string },
+  intent: "account.deletion_requested" | "account.deletion_cancelled",
+  result: Record<string, unknown>,
+): Promise<boolean> {
+  const res = await admin.from("ai_log").insert({
+    user_id: session.userId,
+    org_id: session.orgId,
+    intent,
+    input: {},
+    result,
+  });
+  if (res.error) console.error("account deletion (ai_log)", res.error.message);
+  return !res.error;
+}
+
+/**
+ * Ask for the account to be deleted in DELETION_GRACE_DAYS (ARCHITECTURE.md #56)
+ * — only after proving the password, exactly like changePasswordAction (a live
+ * session on an unlocked phone is not enough). Nothing is deleted: the request
+ * is stamped in app_metadata (service role only), audited first, and the user
+ * can still sign in and cancel. The page re-reads (revalidatePath) and shows the
+ * pending state.
+ */
+export async function requestAccountDeletionAction(
+  _prev: DeleteAccountState,
+  formData: FormData,
+): Promise<DeleteAccountState> {
+  const password = String(formData.get("password") ?? "");
+  if (password.length === 0) return { error: "account.deleteWrongPassword" };
+
+  const session = await requireSession();
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { error: "account.notConfigured" };
+  const user = await getCurrentUser(supabase);
+  const email = user?.email;
+  if (!user || !email) return { error: "account.deleteFailed" };
+  // Already pending: nothing to do — the page shows the pending state.
+  if (deletionRequestedAt(user)) {
+    revalidatePath("/profile/account");
+    return { error: null };
+  }
+
+  const check = await signIn(supabase, email, password);
+  if (check.error) {
+    const m = check.error.toLowerCase();
+    const wrong = m.includes("invalid login credentials") || m.includes("invalid credentials");
+    if (!wrong) console.error("requestAccountDeletionAction (verify) failed", check.error);
+    return { error: wrong ? "account.deleteWrongPassword" : "account.deleteFailed" };
+  }
+
+  let admin;
+  try {
+    admin = createCortexAdminClient();
+  } catch {
+    return { error: "account.notConfigured" };
+  }
+  const requestedAt = new Date().toISOString();
+  // Audit BEFORE the change: no audit row → no request.
+  if (!(await auditDeletion(admin, session, "account.deletion_requested", { requestedAt }))) {
+    return { error: "account.deleteFailed" };
+  }
+  const res = await admin.auth.admin.updateUserById(user.id, {
+    app_metadata: { [DELETION_REQUESTED_KEY]: requestedAt },
+  });
+  if (res.error) {
+    console.error("requestAccountDeletionAction (update) failed", res.error.message);
+    return { error: "account.deleteFailed" };
+  }
+  revalidatePath("/profile/account");
+  return { error: null };
+}
+
+/** Cancel a pending deletion request. No password: signing in is proof enough
+ * to KEEP an account (the safe direction). Audited. */
+export async function cancelAccountDeletionAction(): Promise<{ ok: boolean }> {
+  const session = await requireSession();
+  const supabase = await createSupabaseServerClient();
+  const user = supabase ? await getCurrentUser(supabase) : null;
+  if (!user) return { ok: false };
+  if (!deletionRequestedAt(user)) {
+    revalidatePath("/profile/account");
+    return { ok: true };
+  }
+  let admin;
+  try {
+    admin = createCortexAdminClient();
+  } catch {
+    return { ok: false };
+  }
+  const res = await admin.auth.admin.updateUserById(user.id, {
+    app_metadata: { [DELETION_REQUESTED_KEY]: null },
+  });
+  if (res.error) {
+    console.error("cancelAccountDeletionAction failed", res.error.message);
+    return { ok: false };
+  }
+  // After the change: a failed audit must not keep an account marked for deletion.
+  await auditDeletion(admin, session, "account.deletion_cancelled", {});
+  revalidatePath("/profile/account");
+  return { ok: true };
 }
