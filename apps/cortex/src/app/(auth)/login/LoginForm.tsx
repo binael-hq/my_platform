@@ -114,7 +114,7 @@ export function LoginForm({ next = "/" }: { next?: string }) {
 
       {/* Sign in with an already-linked Google identity (ARCHITECTURE.md #49).
           Renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off. */}
-      <GoogleButton mode="signIn" />
+      <GoogleButton mode="signIn" next={next} />
       {/* #50 — renders nothing unless passkeys are enabled and supported here. */}
       <PasskeySignInButton next={next} />
     </form>

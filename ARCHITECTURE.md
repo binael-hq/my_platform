@@ -1440,8 +1440,13 @@ exactly as before. An account that has not chosen a password yet goes straight
 to `/set-password?required=1&next=<path>` (requireSession's own redirect would
 drop `next`), and that screen continues to `next` once a password is saved. The
 fingerprint button lands on `/` as before, or, with a real `next`, on
-`/login?next=…` so the login page's server guard makes that decision. Google
-(#49) is unchanged: its button on the login screen still returns to `/`.
+`/login?next=…` so the login page's server guard makes that decision. The
+Google button on the login screen passes `next` to `/google-linked`, which
+already sanitises it and handles a "no password yet" account (#49); nothing else
+in the Google flow changed. `safeRelativePath` also parses the value with
+`new URL(raw, "http://x")`: it must stay on that origin and its normalised path
+must not start with `//` (blocks `/..//evil.com`, `/%2e%2e//evil.com`). A
+repeated `?next=` reaches the page as an array and falls back to `/`.
 `requireSession()`, `proxy.ts` and `/join` are unchanged. No migration.
 
 **Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor

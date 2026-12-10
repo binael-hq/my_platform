@@ -142,8 +142,9 @@ profile shows** (ARCHITECTURE.md #35).
     fingerprint and an already-signed-in visit; a "no password yet" account goes
     to `/set-password?required=1&next=<path>`. Unsafe → `/`.
   - Smoke test: `pnpm --filter @platform/cortex smoke:safe-next`.
-  - Open: Google sign-in on the login screen still returns to `/` (left
-    unchanged on purpose); pass `next` to its button in a later PR.
+  - Review fixes: the login screen's Google button carries `next`; signup lands
+    through `landingAfterSignIn` like the other paths; `safe-next.ts` also
+    rejects paths that normalise to `//` (`/..//evil.com`, `/%2e%2e//evil.com`).
   - Open: `proxy.ts` / `requireSession()` still send a signed-out visitor to
     `/login` without `next`; PR 4 (`/i/<code>`) builds the `next` itself.
 - **Passkeys (fingerprint / Face ID / phone PIN): done** (#38). Off unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`. No

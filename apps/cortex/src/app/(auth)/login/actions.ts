@@ -166,7 +166,8 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   const signInRes = await signIn(supabase, email, password);
   if (signInRes.error) return { error: "signup.failed" };
 
-  // requireSession() on the landing finds the freshly-created membership. A new
-  // owner never has the "no password yet" flag, so `next` (default "/") is direct.
-  redirect(next);
+  // requireSession() on the landing finds the freshly-created membership. Same
+  // landing rule as every other sign-in path (a new owner has no pending flag
+  // today, but the rule stays in one place).
+  redirect(landingAfterSignIn(signInRes.user, next));
 }

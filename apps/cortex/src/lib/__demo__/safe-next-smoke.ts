@@ -26,6 +26,10 @@ const blocked: string[] = [
   "%2F%5Cevil.com", // encoded "/\evil.com"
   "https%3A%2F%2Fevil.com", // encoded "https://evil.com"
   "/\t/evil.com", // a tab the browser would drop → "//evil.com"
+  "/..//evil.com", // dot segment collapses to "//evil.com"
+  "/%2e%2e//evil.com", // encoded dot segment, same
+  "/%2E%2E//evil.com",
+  "/./..//evil.com",
   "",
 ];
 for (const raw of blocked) {
@@ -45,8 +49,29 @@ check("blocked: decoded query value", () => {
   assert.equal(readNext(value), "/");
 });
 
-// Allowed → unchanged.
-for (const raw of ["/i/abc", "/shopping", "/", "/set-password?next=/tools/questionnaire"]) {
+// Double `next`: "?next=/a&next=//evil.com" reaches a Next.js page as an ARRAY.
+check("blocked: double next (array) → '/'", () => {
+  assert.equal(readNext(["/shopping", "//evil.com"]), "/");
+  assert.equal(readNext(["/shopping", "/i/abc"]), "/");
+});
+// Nested `next` stays same-origin; the inner one is re-sanitised at its own hop.
+check("nested next: outer allowed, inner re-checked at its hop", () => {
+  assert.equal(readNext("/login?next=//evil.com"), "/login?next=//evil.com");
+  const inner = new URL("http://x/login?next=//evil.com").searchParams.get("next");
+  assert.equal(readNext(inner), "/");
+});
+
+// Allowed → unchanged. Includes the paths #36 (Google) and the invite chains build.
+for (const raw of [
+  "/i/abc",
+  "/shopping",
+  "/tools/shopping",
+  "/",
+  "/set-password?next=/tools/questionnaire",
+  "/set-password?required=1&google=failed&next=%2Fi%2Fabc",
+  "/set-password?required=1&google=mismatch&next=%2F",
+  "/google-linked?next=%2Fi%2Fabc",
+]) {
   check(`allowed: ${raw}`, () => assert.equal(readNext(raw), raw));
 }
 
