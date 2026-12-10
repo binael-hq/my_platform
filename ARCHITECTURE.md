@@ -1309,3 +1309,22 @@ Bulk add reuses the single add intent row by row. There is no bulk write.
 **Reasoning:** This needs no migration. Only the server can write the value, and an
 existing account the manager merely linked is never touched. Going through the
 same intent keeps one set of checks and permissions for one employee or twenty.
+
+---
+
+## 48. An Employee Without Email Gets an Internal Address Built From the Phone
+
+**Decision:** When a manager adds an employee with a phone and no email, the
+account's email is `<9725XXXXXXXX>@staff.binael.co` (`lib/staff-email.ts`). The
+login field takes "phone or email" and turns a phone into that address; no screen
+shows the address (the phone is shown instead). The add refuses a phone whose
+address already exists (it never links an existing account by phone), and the app
+refuses the domain at signup and in the add form. "Forgot password" with a phone
+sends nothing and says to ask the manager for a new first-login link.
+
+**Reasoning:** Supabase accounts need an email or an SMS-backed phone identity; an
+address derived from the phone needs no SMS provider, no migration and no
+`packages` change, and the existing first-login link (#42) works unchanged. One
+phone maps to one address, and emails are unique, so two employees can never share
+one; refusing an existing address means a squatted number can block an add but
+can never hand someone else's account to a manager.

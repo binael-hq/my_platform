@@ -36,6 +36,7 @@ import {
   useRoleLabel,
   type WriteErrorCode,
 } from "./shared";
+import { contactLabel } from "@/lib/staff-email";
 
 export function MembersScreen({ onAdd }: { onAdd: () => void }) {
   const { t } = useI18n();
@@ -184,7 +185,7 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
                   <div className="flex min-w-0 flex-col gap-2xs">
                     <span className="truncate type-heading text-ink">{memberName(m)}</span>
                     <span className="truncate type-label text-muted" dir="ltr">
-                      {m.email}
+                      {contactLabel(m.email)}
                     </span>
                     {/* Role chips from membership_roles. A member holding no role row
                       keeps the default Member label. */}

@@ -40,6 +40,8 @@ const he = {
     title: "כניסה ל-Cortex",
     subtitle: "התחבר כדי להמשיך",
     email: "אימייל",
+    // The sign-in field takes a phone (an employee added without email, #48) or an email.
+    identifier: "טלפון או אימייל",
     password: "סיסמה",
     submit: "כניסה",
     signingIn: "מתחבר…",
@@ -49,7 +51,7 @@ const he = {
     // through) — a different answer needing a different action, so it is never
     // collapsed into the 401 text. `notConfigured` means the app has no Supabase
     // env, which is an operator problem, not the user's.
-    invalidCredentials: "אימייל או סיסמה שגויים",
+    invalidCredentials: "הפרטים או הסיסמה שגויים",
     notPermitted: "החשבון מזוהה אך אינו מורשה להיכנס",
     notConfigured: "המערכת אינה מחוברת לשרת",
     failed: "הכניסה נכשלה, נסה שוב",
@@ -66,6 +68,9 @@ const he = {
     submit: "שלח לי קישור",
     sending: "שולח…",
     sent: "אם המייל רשום אצלנו, שלחנו אליו קישור",
+    // A phone was typed: no mail can go to it. Same line for every number —
+    // registered or not — so the screen never tells who has an account.
+    phoneNoReset: "לא שולחים קישור לטלפון. בקש מהמנהל שלך קישור כניסה חדש.",
     backToLogin: "חזרה לכניסה",
     notConfigured: "המערכת אינה מחוברת לשרת",
   },
@@ -74,6 +79,7 @@ const he = {
   account: {
     title: "החשבון שלי",
     email: "אימייל",
+    phone: "טלפון",
     sectionPassword: "שינוי סיסמה",
     currentPassword: "סיסמה נוכחית",
     newPassword: "סיסמה חדשה",
@@ -463,10 +469,11 @@ const en: Messages = {
     title: "Sign in to Cortex",
     subtitle: "Sign in to continue",
     email: "Email",
+    identifier: "Phone or email",
     password: "Password",
     submit: "Sign in",
     signingIn: "Signing in…",
-    invalidCredentials: "Incorrect email or password",
+    invalidCredentials: "Incorrect details or password",
     notPermitted: "This account is recognised but is not allowed to sign in",
     notConfigured: "The app is not connected to a server",
     failed: "Sign-in failed, please try again",
@@ -479,12 +486,14 @@ const en: Messages = {
     submit: "Send me a link",
     sending: "Sending…",
     sent: "If that email is registered with us, we've sent it a link",
+    phoneNoReset: "We can't send a link to a phone. Ask your manager for a new login link.",
     backToLogin: "Back to sign in",
     notConfigured: "The app is not connected to a server",
   },
   account: {
     title: "My account",
     email: "Email",
+    phone: "Phone",
     sectionPassword: "Change password",
     currentPassword: "Current password",
     newPassword: "New password",

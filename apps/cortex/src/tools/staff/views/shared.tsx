@@ -15,6 +15,7 @@ import { ChevronIcon, InfoIcon } from "@/components/icons";
 import { formatIsraeliMobile, whatsappLink } from "@/lib/israeli-phone";
 import type { Member } from "../logic";
 import type { StaffLoginLink } from "../login-link-core";
+import { fallbackName } from "@/lib/staff-email";
 
 /** The failure codes a write can come back with (from {@link IntentResult}). */
 export type WriteErrorCode = Extract<IntentResult, { ok: false }>["code"];
@@ -25,9 +26,10 @@ export const SKELETON = "rounded-md bg-hairline motion-safe:animate-pulse";
 export const FIELD_CLASS =
   "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
 
-/** A member's display name, falling back to the email's local part when unset. */
+/** A member's display name, falling back to the email's local part (or the phone,
+ * for an internal address — #48) when unset. */
 export function memberName(m: Pick<Member, "displayName" | "email">): string {
-  return m.displayName || m.email.split("@")[0] || "";
+  return m.displayName || fallbackName(m.email);
 }
 
 /**

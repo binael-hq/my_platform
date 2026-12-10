@@ -21,6 +21,7 @@ import { isPasswordStrong } from "@/lib/password-rules";
 import { useI18n } from "@/i18n";
 import { signOutAction } from "../actions";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
+import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
 
 const initialState: ChangePasswordState = { error: null, done: false };
 
@@ -68,10 +69,13 @@ export function AccountView({ email }: { email: string }) {
     <Screen center={<h1 className="truncate type-title text-ink">{t("account.title")}</h1>}>
       {email ? (
         <div className="flex flex-col items-center gap-2xs pt-lg">
-          <span className="type-label text-muted">{t("account.email")}</span>
-          {/* Email is LTR even under an RTL layout. */}
+          {/* An internal address (an employee added by phone, #48) is never shown:
+              the phone stands in for it. Either is LTR under an RTL layout. */}
+          <span className="type-label text-muted">
+            {isInternalStaffEmail(email) ? t("account.phone") : t("account.email")}
+          </span>
           <span className="type-heading text-ink" dir="ltr">
-            {email}
+            {contactLabel(email)}
           </span>
         </div>
       ) : null}
@@ -79,7 +83,8 @@ export function AccountView({ email }: { email: string }) {
       <ListSection title={t("account.sectionPassword")}>
         <form action={formAction} className="flex w-full flex-col gap-md px-2xs pt-xs">
           {/* Lets password managers tie the new password to this account. */}
-          <input type="hidden" name="username" autoComplete="username" value={email} />
+          {/* The phone for an internal address — what the employee types to sign in. */}
+          <input type="hidden" name="username" autoComplete="username" value={contactLabel(email)} />
 
           <label className="flex flex-col gap-2xs">
             <span className="type-label text-muted">{t("account.currentPassword")}</span>

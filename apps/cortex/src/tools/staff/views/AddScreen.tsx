@@ -15,8 +15,9 @@
  *                    result: a list with a WhatsApp + copy per employee; rows that
  *                    failed stay in the editor with their reason, to fix and resend.
  *
- * Email is required in both modes: an account without email needs a decision
- * that is still open (see docs/Cortex-Roadmap.md, "Staff by phone").
+ * An email OR a phone is enough in both modes. With no email the server builds
+ * an internal address from the phone (lib/staff-email.ts, ARCHITECTURE.md #48);
+ * the employee signs in with phone + password after the first link.
  * For an EXISTING account that was only linked, the server refuses the link
  * ("loginLinkNotEligible") — they sign in with their own details.
  */
@@ -26,7 +27,8 @@ import { runIntentAction } from "@/cortex/actions";
 import { useI18n, type MessageKey } from "@/i18n";
 import { CloseIcon } from "@/components/icons";
 import { STAFF_MEMBERS_KEY } from "@/lib/query/useStaffMembers";
-import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
+import { formatIsraeliMobile, normalizeIsraeliMobile } from "@/lib/israeli-phone";
+import { isInternalStaffEmail } from "@/lib/staff-email";
 import {
   BULK_MAX_ROWS,
   EMPTY_ROW,
@@ -58,11 +60,28 @@ function addErrorKey(code: WriteErrorCode): MessageKey {
       ? "staff.addMemberAlreadyMember"
       : code === "invalidPhone"
         ? "staff.invalidPhone"
-        : "staff.addMemberFailed";
+        : code === "phoneInUse"
+          ? "staff.phoneInUse"
+          : code === "contactMissing"
+            ? "staff.contactMissing"
+            : code === "invalidEmail"
+              ? "staff.addMemberInvalidEmail"
+              : "staff.addMemberFailed";
+}
+
+/** The name for the WhatsApp message when none was typed — same fallback as the
+ * server's: the email's local part, or the phone when there is no email. */
+function nameFor(name: string, email: string, phone: string): string {
+  const typed = name.trim();
+  if (typed) return typed;
+  const e = email.trim();
+  if (e) return e.split("@")[0] ?? "";
+  const canonical = normalizeIsraeliMobile(phone);
+  return canonical ? formatIsraeliMobile(canonical) : "";
 }
 
 const PROBLEM_KEY: Record<Exclude<RowProblem, null>, MessageKey> = {
-  emailMissing: "staff.bulkEmailMissing",
+  contactMissing: "staff.contactMissing",
   emailInvalid: "staff.addMemberInvalidEmail",
   phoneInvalid: "staff.invalidPhone",
 };
@@ -126,11 +145,16 @@ function AddOne() {
   const [addedName, setAddedName] = useState<string | null>(null);
 
   const phoneInvalid = newPhone.trim() !== "" && !normalizeIsraeliMobile(newPhone);
+  // An internal-domain address is never typed by hand (the server refuses it too).
+  const emailInternal = isInternalStaffEmail(newEmail);
+  // Neither an email nor a phone: nothing to add yet (button off, no message).
+  const contactMissing = newEmail.trim() === "" && newPhone.trim() === "";
+  const blocked = phoneInvalid || emailInternal || contactMissing;
 
   const addMember = useCallback(async () => {
     // GUARD double-submit: the button is disabled while submitting, this is belt-
     // and-suspenders. `submitting` is in deps so the closure reads a fresh value.
-    if (submitting || phoneInvalid) return;
+    if (submitting || blocked) return;
     setSubmitting(true);
     setAddError(null);
     setAddedName(null);
@@ -142,8 +166,7 @@ function AddOne() {
       });
       if (res.ok) {
         // The name for the WhatsApp message — same fallback as the server's.
-        const email = newEmail.trim();
-        const name = newDisplayName.trim() || (email.split("@")[0] ?? "");
+        const name = nameFor(newDisplayName, newEmail, newPhone);
         const { userId } = res.data as { userId: string };
         // Clear, then refresh the SHARED cache so the new member loads.
         setNewEmail("");
@@ -163,7 +186,7 @@ function AddOne() {
     } finally {
       if (mounted.current) setSubmitting(false);
     }
-  }, [submitting, phoneInvalid, newEmail, newDisplayName, newPhone, queryClient, mounted, issueLink]);
+  }, [submitting, blocked, newEmail, newDisplayName, newPhone, queryClient, mounted, issueLink]);
 
   return (
     <>
@@ -219,12 +242,15 @@ function AddOne() {
         {phoneInvalid ? (
           <p className="type-label text-danger">{t("staff.invalidPhone")}</p>
         ) : null}
+        {emailInternal ? (
+          <p className="type-label text-danger">{t("staff.addMemberInvalidEmail")}</p>
+        ) : null}
 
         {addError ? <ErrorLine>{t(addErrorKey(addError))}</ErrorLine> : null}
 
         <button
           type="submit"
-          disabled={submitting || phoneInvalid}
+          disabled={submitting || blocked}
           className="self-start rounded-pill bg-app-teal px-md py-xs type-label text-on-fill interactive disabled:opacity-60 motion-safe:active:scale-[0.97]"
         >
           {submitting ? t("staff.addMemberSubmitting") : t("staff.addMemberSubmit")}
@@ -310,7 +336,7 @@ function AddMany() {
       // that row only; the batch goes on and always ends.
       for (const [n, r] of batch.entries()) {
         const email = r.email.trim();
-        const name = r.name.trim() || (email.split("@")[0] ?? "");
+        const name = nameFor(r.name, email, r.phone);
         try {
           const res = await runIntentAction("staff.add_member", {
             email,

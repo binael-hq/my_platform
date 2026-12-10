@@ -37,6 +37,7 @@ import {
   LockIcon,
 } from "@/components/icons";
 import { useI18n, type MessageKey } from "@/i18n";
+import { contactLabel, fallbackName } from "@/lib/staff-email";
 
 interface Row {
   key: string;
@@ -111,7 +112,7 @@ export function ProfileView({
   const { t } = useI18n();
   // The REAL name now, falling back to the email's local part when display_name
   // is null — never the old static i18n string.
-  const name = displayName ?? email.split("@")[0] ?? "";
+  const name = displayName ?? fallbackName(email);
   const initial = [...name][0] ?? "";
 
   return (
@@ -154,8 +155,9 @@ export function ProfileView({
         </div>
         <div className="flex flex-col items-center gap-2xs">
           <span className="type-title text-ink">{name}</span>
-          {/* Email is LTR even under an RTL layout. */}
-          <span className="type-label text-muted" dir="ltr">{email}</span>
+          {/* Email (or, for an internal address, the phone — #48) is LTR even under
+              an RTL layout. */}
+          <span className="type-label text-muted" dir="ltr">{contactLabel(email)}</span>
           {orgName ? <span className="type-label text-muted">{orgName}</span> : null}
           {/* Status tags: owner in the accent, shift positions muted. Wraps when
               there are many; none at all when the user has no status here. */}

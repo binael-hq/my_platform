@@ -9,13 +9,19 @@
  * piece that is an Israeli mobile is the phone, everything else joins into the
  * name. Empty lines are skipped. The FIRST line is skipped when it has no email
  * and no phone (a header: "שם, אימייל, טלפון"). Any other line becomes a row even
- * without an email — so a typo ("dana.gmail.com") shows up as "email missing"
- * for the manager to fix, instead of silently disappearing.
+ * without an email or phone — so it shows up with its problem for the manager to
+ * fix, instead of silently disappearing. A piece that looks like an address but
+ * lacks its "@" ("dana.gmail.com") is taken as the email, so it is flagged as an
+ * invalid email instead of the row being added by phone alone.
  */
 import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
+import { isInternalStaffEmail } from "@/lib/staff-email";
 
 /** The most rows one bulk add takes. */
 export const BULK_MAX_ROWS = 20;
+
+/** Latin, no spaces, a dot then 2+ letters at the end — an address without "@". */
+const LOOKS_LIKE_ADDRESS = /^[\w.+-]+\.[a-z]{2,}$/i;
 
 export interface BulkRow {
   name: string;
@@ -39,7 +45,9 @@ export function parseBulkText(text: string): { rows: BulkRow[]; truncated: boole
     let phone = "";
     const nameParts: string[] = [];
     for (const piece of pieces) {
-      if (!email && piece.includes("@")) email = piece;
+      // "@" — or an address missing its "@" ("dana.gmail.com"): kept as the email
+      // so the row is flagged, not added by its phone under a garbled name.
+      if (!email && (piece.includes("@") || LOOKS_LIKE_ADDRESS.test(piece))) email = piece;
       else if (!phone && normalizeIsraeliMobile(piece)) phone = piece;
       else nameParts.push(piece);
     }
@@ -54,14 +62,17 @@ export function parseBulkText(text: string): { rows: BulkRow[]; truncated: boole
 /** Same shape as the server's check (logic.ts / packages/auth); the server decides. */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type RowProblem = "emailMissing" | "emailInvalid" | "phoneInvalid" | null;
+export type RowProblem = "contactMissing" | "emailInvalid" | "phoneInvalid" | null;
 
-/** What is wrong with a row before it is sent, or null. An all-empty row is not checked. */
+/** What is wrong with a row before it is sent, or null. An all-empty row is not
+ * checked. An email OR a valid phone is enough (no email → internal address, #48);
+ * an address in the internal staff domain is never typed by hand. */
 export function rowProblem(row: BulkRow): RowProblem {
   const email = row.email.trim();
-  if (!email) return "emailMissing";
-  if (!EMAIL_RE.test(email)) return "emailInvalid";
-  if (row.phone.trim() && !normalizeIsraeliMobile(row.phone)) return "phoneInvalid";
+  const phone = row.phone.trim();
+  if (!email && !phone) return "contactMissing";
+  if (email && (!EMAIL_RE.test(email) || isInternalStaffEmail(email))) return "emailInvalid";
+  if (phone && !normalizeIsraeliMobile(phone)) return "phoneInvalid";
   return null;
 }
 
