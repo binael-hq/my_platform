@@ -104,7 +104,7 @@ export function DashboardCard(_props: ToolViewProps) {
         ) : isError ? (
           <div className="flex items-center justify-between gap-sm">
             <p className="type-label text-muted">{t("shopping.loadFailed")}</p>
-            <RetryButton onRetry={() => void refetch()} />
+            <RetryButton onRetry={refetch} />
           </div>
         ) : lists.length === 0 ? (
           <p className="type-label text-muted">{t("shopping.noListsTitle")}</p>

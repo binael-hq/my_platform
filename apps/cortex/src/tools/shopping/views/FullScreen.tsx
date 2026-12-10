@@ -70,7 +70,7 @@ function OpenList({ listId }: { listId: string }) {
           <div className={`h-32 w-full ${SKELETON}`} aria-hidden="true" />
         </>
       ) : isError ? (
-        <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={() => void refetch()} />} />
+        <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
       ) : list ? (
         <ListScreen list={list} />
       ) : (

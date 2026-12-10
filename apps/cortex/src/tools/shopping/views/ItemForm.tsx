@@ -61,7 +61,8 @@ export function ItemForm({
       onSubmit={submit}
       // Escape cancels, like the dialogs (not while saving).
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !submitting) {
+        // Not while an IME is composing: there Escape cancels the composition.
+        if (e.key === "Escape" && !submitting && !e.nativeEvent.isComposing) {
           e.preventDefault();
           onClose();
         }

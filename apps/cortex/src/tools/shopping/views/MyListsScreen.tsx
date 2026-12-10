@@ -59,7 +59,7 @@ export function MyListsScreen({
     );
   }
   if (isError) {
-    return <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={() => void refetch()} />} />;
+    return <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />;
   }
 
   return (

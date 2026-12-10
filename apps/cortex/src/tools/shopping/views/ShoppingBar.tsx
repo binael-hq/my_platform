@@ -89,6 +89,9 @@ function useMenu() {
         e.preventDefault();
         list[to]?.focus();
       } else if (e.key === "Tab") {
+        // The focused item is about to go: put the focus back on ☰ first.
+        e.preventDefault();
+        buttonRef.current?.focus();
         setOpen(false);
       }
     }

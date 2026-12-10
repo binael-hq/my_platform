@@ -40,16 +40,26 @@ export function useMounted() {
  */
 export function LoadingAnnouncement() {
   const { t } = useI18n();
+  // Mounted empty, then filled: many screen readers (VoiceOver especially)
+  // skip a live region that appears with its text already in it.
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setText(t("shopping.loading")), 100);
+    return () => window.clearTimeout(id);
+  }, [t]);
   return (
     <p role="status" className="sr-only">
-      {t("shopping.loading")}
+      {text}
     </p>
   );
 }
 
 /** "Try again" under a "Couldn't load" message — runs the failed read again. */
-export function RetryButton({ onRetry }: { onRetry: () => void }) {
+export function RetryButton({ onRetry }: { onRetry: () => Promise<unknown> }) {
   const { t } = useI18n();
+  // A failed query stays "error" while it retries, so the screen itself shows
+  // nothing: the button says "Loading…" until the retry ends.
+  const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
@@ -57,11 +67,14 @@ export function RetryButton({ onRetry }: { onRetry: () => void }) {
         // The Home card sits inside a <Link>: retrying must not open the tool.
         e.preventDefault();
         e.stopPropagation();
-        onRetry();
+        if (busy) return;
+        setBusy(true);
+        void onRetry().finally(() => setBusy(false));
       }}
-      className="shrink-0 rounded-pill bg-hairline px-md py-xs type-label text-ink interactive motion-safe:active:scale-[0.97]"
+      aria-disabled={busy}
+      className="shrink-0 rounded-pill bg-hairline px-md py-xs type-label text-ink interactive motion-safe:active:scale-[0.97] aria-disabled:opacity-60"
     >
-      {t("shopping.retry")}
+      {t(busy ? "shopping.loading" : "shopping.retry")}
     </button>
   );
 }
@@ -234,14 +247,24 @@ export function RowActions({
   const named = (key: MessageKey) => `${t(key)}: ${itemName}`;
   // ✕ is replaced by "Delete?" — move the focus there, or it is lost.
   const confirmRef = useRef<HTMLButtonElement>(null);
+  // ... and back to ✕ when "Delete?" disarms (timer / tap elsewhere) while it
+  // had the focus — it is removed, and the focus would fall to the page.
+  const armRef = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
   useEffect(() => {
     if (confirming) confirmRef.current?.focus();
+    else if (wasConfirming.current && (!document.activeElement || document.activeElement === document.body)) {
+      armRef.current?.focus();
+    }
+    wasConfirming.current = confirming;
   }, [confirming]);
   return (
     <>
       <button
         type="button"
         aria-label={named("shopping.edit")}
+        // ListScreen returns the focus here when the inline edit closes.
+        data-row-edit=""
         onClick={onEdit}
         disabled={disabled}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]"
@@ -263,6 +286,7 @@ export function RowActions({
         </button>
       ) : (
         <button
+          ref={armRef}
           type="button"
           aria-label={named("shopping.delete")}
           onClick={onArmDelete}

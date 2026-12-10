@@ -14,7 +14,7 @@
  * Every write reconciles the shared items cache with `setQueryData`. Ticking is
  * optimistic (the row moves at once) and is put back if the write fails.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
@@ -53,6 +53,17 @@ export function ListScreen({ list }: { list: List }) {
     refetch,
   } = useListItems(list.id);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // The inline edit closes with the focus inside it: give it back to that
+  // row's ✎, or it falls to the page.
+  const editReturnId = useRef<string | null>(null);
+  useEffect(() => {
+    const id = editReturnId.current;
+    if (editingId !== null || id === null) return;
+    editReturnId.current = null;
+    document
+      .querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"] [data-row-edit]`)
+      ?.focus();
+  }, [editingId]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   // An armed "Delete?" goes back to ✕ after a few seconds, or on a tap
   // anywhere but on it.
@@ -153,13 +164,16 @@ export function ListScreen({ list }: { list: List }) {
           <ItemForm
             initial={{ name: item.name, quantity: item.quantity }}
             onSubmit={(draft) => updateItem(item.id, draft)}
-            onClose={() => setEditingId(null)}
+            onClose={() => {
+              editReturnId.current = item.id;
+              setEditingId(null);
+            }}
           />
         </li>
       );
     }
     return (
-      <li key={item.id} className="flex items-center gap-sm py-sm">
+      <li key={item.id} data-item-id={item.id} className="flex items-center gap-sm py-sm">
         {/* The whole row (circle + name) ticks / unticks; ✎ and ✕ stay separate. */}
         <button
           type="button"
@@ -222,7 +236,7 @@ export function ListScreen({ list }: { list: List }) {
           </ul>
         </>
       ) : isError ? (
-        <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={() => void refetch()} />} />
+        <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />
       ) : allToBuy.length === 0 && allBought.length === 0 ? (
         <EmptyCard titleKey="shopping.emptyItemsTitle" hintKey="shopping.emptyItemsHint" />
       ) : needle !== "" && toBuy.length === 0 && bought.length === 0 ? (
