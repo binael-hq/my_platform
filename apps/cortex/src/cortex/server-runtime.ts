@@ -72,6 +72,7 @@ import { createTrainingDeletePlan } from "@/tools/training/delete-plan-logic";
 import { STUB_APPS } from "@/tools/stub-apps";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBaseUrl } from "@/lib/base-url";
+import { createInstallShiftsFor } from "@/tools/shifts/install-logic";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseCortexDb } from "./supabase-db";
 
@@ -232,7 +233,14 @@ function build(): DataLayer {
   // Shifts — tool tables through the injected db (RLS client by default); the org
   // member list through the SAME per-user RLS client as staff (getRls, never
   // service).
-  const shiftsLogic = createShiftsLogic({ db, emit: eventBus.emit, getRls });
+  // installShiftsFor: add_employees also puts the tool on the added employees'
+  // home screen (service client — tools/shifts/install-logic.ts, #51).
+  const shiftsLogic = createShiftsLogic({
+    db,
+    emit: eventBus.emit,
+    getRls,
+    installShiftsFor: createInstallShiftsFor(service),
+  });
   if (!getApp(shiftsManifest.id)) {
     registerApp(shiftsManifest, createShiftsIntents(shiftsLogic), createShiftsListeners(shiftsLogic));
   }

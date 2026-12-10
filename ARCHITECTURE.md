@@ -1386,3 +1386,24 @@ shared browser client, because `createBrowserDbClient` takes no auth options and
 password login (same cookies, same guards, same RLS), with no WebAuthn server
 code of ours. The API is beta and may change, so the flag keeps production
 unchanged until the project setting is on and the flow is tried on real phones.
+
+---
+
+## 51. Adding an Employee to Shifts Also Puts Shifts on Their Home Screen
+
+**Decision:** Installed tools stay per user per org (`app_instances`). When a
+manager adds members in the shifts tool (`shifts.add_employees`), every member
+whose `shift_employees` insert succeeded on the manager's RLS client also gets
+the shifts tool installed in that org, by the service client
+(`tools/shifts/install-logic.ts`), with `ignoreDuplicates` on the existing unique
+(owner, org, definition), so no duplicate. It is best-effort: a failed install
+never undoes the add. An employee (not an org admin) with no tools sees "המנהל
+עוד לא חיבר אותך לכלים — אפשר להוסיף כלים ב-+" on Home instead of the generic
+empty state.
+
+**Reasoning:** A new employee had an empty home screen and no hint why; being
+added to a tool is the manager's decision to connect them, so it should show up
+by itself. Gating on the RLS insert keeps the rule in the database (only who may
+manage shifts, only members of this org); the service client is needed only
+because `app_instances` has no client write policy. No migration, no `packages`
+change.

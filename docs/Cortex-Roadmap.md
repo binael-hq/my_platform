@@ -426,6 +426,12 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Shifts
 
+- **Auto-install for added employees: built, not merged** (branch
+  `feat/shifts-auto-install`). Adding a member in the shifts tool also installs
+  the tool on their home screen in that org (service client, no duplicate,
+  best-effort). An employee with no tools sees "המנהל עוד לא חיבר אותך לכלים".
+  No migration, no `packages` change. ARCHITECTURE.md #51.
+
 The `shifts` tool (`apps/cortex/src/tools/shifts/`). Stage 1: positions,
 employees in the tool, weekly shifts, staffing requirements, Home card. Stage 2:
 availability.

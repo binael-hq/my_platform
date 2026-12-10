@@ -311,6 +311,9 @@ const he = {
     dashboardLabel: "לוח מחוונים",
     emptyInstalledTitle: "עדיין לא הוספת כלים",
     emptyInstalledHint: "הקש על + כדי להוסיף כלים ללוח שלך.",
+    // An employee (not an org admin) with no tools yet (#51).
+    emptyMemberTitle: "המנהל עוד לא חיבר אותך לכלים",
+    emptyMemberHint: "אפשר להוסיף כלים ב-+",
   },
   catalog: {
     title: "כל הכלים",
@@ -745,6 +748,8 @@ const en: Messages = {
     dashboardLabel: "Dashboard",
     emptyInstalledTitle: "No apps yet",
     emptyInstalledHint: "Tap + to add apps to your board.",
+    emptyMemberTitle: "Your manager hasn't connected you to any tools yet",
+    emptyMemberHint: "You can add tools with +",
   },
   catalog: {
     title: "All tools",
