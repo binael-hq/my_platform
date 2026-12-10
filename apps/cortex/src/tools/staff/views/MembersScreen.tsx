@@ -52,7 +52,10 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
   // membershipId -> the roles that membership holds (id + display name), so a row
   // can show real role chips instead of the binary Admin/Member label.
   const rolesByMembership = useMemo(() => {
-    const nameById = new Map(allRoles.map((r) => [r.id, r.name]));
+    // Only roles BEYOND the built-in pair: an admin role and "Member" are already
+    // shown by the Admin/Member pill on the row (never the same word twice).
+    const extra = allRoles.filter((r) => !r.isAdmin && r.name !== "Member");
+    const nameById = new Map(extra.map((r) => [r.id, r.name]));
     const m = new Map<string, { id: string; name: string }[]>();
     for (const mr of memberRoles) {
       const name = nameById.get(mr.roleId);
@@ -193,24 +196,22 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
                     <span className="truncate type-label text-muted" dir="ltr">
                       {contactLabel(m.email)}
                     </span>
-                    {/* Role chips from membership_roles. A member holding no role row
-                      keeps the default Member label. */}
-                    <div className="flex flex-wrap gap-2xs pt-2xs">
-                      {roles.length > 0 ? (
-                        roles.map((r) => (
+                    {/* Extra role chips (custom roles) + the "no password yet" chip.
+                      Admin/Member is shown once — by the pill on the right. */}
+                    {roles.length > 0 || noPasswordYet ? (
+                      <div className="flex flex-wrap gap-2xs pt-2xs">
+                        {roles.map((r) => (
                           <span key={r.id} className={chip}>
                             {roleLabel(r.name)}
                           </span>
-                        ))
-                      ) : (
-                        <span className={chip}>{t("staff.roleMember")}</span>
-                      )}
-                      {noPasswordYet ? (
-                        <span className="rounded-pill bg-warning/15 px-xs py-2xs type-caption text-warning">
-                          {t("staff.loginLinkPending")}
-                        </span>
-                      ) : null}
-                    </div>
+                        ))}
+                        {noPasswordYet ? (
+                          <span className="rounded-pill bg-warning/15 px-xs py-2xs type-caption text-warning">
+                            {t("staff.loginLinkPending")}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {noPasswordYet ? (
                       <button
                         type="button"

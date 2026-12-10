@@ -207,8 +207,12 @@ profile shows** (ARCHITECTURE.md #35).
 - **Staff redesign: built, not merged** (branch `feat/staff-redesign`). No
   migration, no logic or permission change. The staff tool now has the other
   tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:
-  none = Employees, `?view=add`, `?view=roles`) and a floating section bar
-  (`StaffBar`, teal). `FullScreen` split into `MembersScreen` / `AddScreen` /
+  none = Employees, `?view=add`, `?view=roles`) and a floating bar
+  (`StaffBar`, teal) built exactly like the shifts bar: ☰ menu ("Roles", the
+  occasional screen, like suppliers behind the orders ☰) + Employees / Add.
+  A member card shows Admin/Member once (the pill); chips list only extra roles.
+  Open: each tool keeps its own copy of the bar — a shared `FloatingBar` in
+  `src/components` is proposed as its own PR. `FullScreen` split into `MembersScreen` / `AddScreen` /
   `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
   list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
   STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).

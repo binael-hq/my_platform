@@ -48,6 +48,7 @@
   "tabAdd": "Add",
   "tabRoles": "Roles",
   "sectionsLabel": "Staff sections",
+  "menu": "Menu",
   "addHint": "After adding, you get a personal login link to send the employee on WhatsApp. They sign in and choose their own password.",
   "rolesHint": "The business's roles and what each may do. Read-only.",
   "loginLinkTo": "Will open WhatsApp to",
