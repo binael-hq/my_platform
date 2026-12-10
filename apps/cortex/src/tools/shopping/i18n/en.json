@@ -93,5 +93,7 @@
   "showBought": "Show what's bought",
   "hideBought": "Hide what's bought",
   "leftToBuyOne": "1 item left to buy",
-  "leftToBuyMany": "{count} items left to buy"
+  "leftToBuyMany": "{count} items left to buy",
+  "retry": "Try again",
+  "loading": "Loading…"
 }

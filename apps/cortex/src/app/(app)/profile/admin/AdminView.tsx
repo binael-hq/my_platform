@@ -19,6 +19,7 @@ import { SearchIcon } from "@/components/icons";
 import { useI18n, type MessageKey } from "@/i18n";
 import type { AdminOrg, AdminUser, PlatformLoginLink } from "@/lib/platform-admin-core";
 import { issuePlatformLoginLinkAction } from "./actions";
+import { contactLabel, fallbackName } from "@/lib/staff-email";
 
 type Tab = "users" | "orgs";
 
@@ -33,8 +34,15 @@ function useRoleLabel() {
         : name;
 }
 
+/** What a search may match for an account's email: the address, and for an
+ * internal address (#48) the phone as shown and without dashes. */
+function searchable(email: string): string[] {
+  const shown = contactLabel(email);
+  return shown === email ? [email] : [shown, shown.replace(/-/g, "")];
+}
+
 function nameOf(u: { displayName: string | null; email: string }): string {
-  return u.displayName || u.email.split("@")[0] || "";
+  return u.displayName || fallbackName(u.email);
 }
 
 function matches(query: string, ...fields: Array<string | null | undefined>): boolean {
@@ -165,7 +173,7 @@ function UserCard({ user, formatDate }: { user: AdminUser; formatDate: (iso: str
       <div className="flex flex-col gap-2xs">
         <span className="type-heading text-ink">{name}</span>
         <span className="break-all type-label text-muted" dir="ltr">
-          {user.email}
+          {contactLabel(user.email)}
         </span>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-sm gap-y-2xs type-caption">
@@ -238,7 +246,7 @@ function OrgCard({ org, formatDate }: { org: AdminOrg; formatDate: (iso: string)
             <li key={m.userId} className="flex flex-wrap items-center gap-xs">
               <span className="type-label text-ink">{nameOf(m)}</span>
               <span className="break-all type-caption text-muted" dir="ltr">
-                {m.email}
+                {contactLabel(m.email)}
               </span>
               <RolePills roles={m.roles} isAdmin={m.isAdmin} />
             </li>
@@ -271,7 +279,7 @@ export function AdminView({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
   const shownUsers = useMemo(
     () =>
       users.filter((u) =>
-        matches(query, u.email, u.displayName, ...u.memberships.map((m) => m.orgName)),
+        matches(query, ...searchable(u.email), u.displayName, ...u.memberships.map((m) => m.orgName)),
       ),
     [users, query],
   );
@@ -282,7 +290,7 @@ export function AdminView({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
           query,
           o.name,
           o.parentName,
-          ...o.members.flatMap((m) => [m.email, m.displayName]),
+          ...o.members.flatMap((m) => [...searchable(m.email), m.displayName]),
         ),
       ),
     [orgs, query],

@@ -33,12 +33,14 @@ export function ForgotPasswordForm() {
 
       <form action={formAction} className="flex w-full flex-col gap-md">
         <label className="flex flex-col gap-2xs">
-          <span className="type-label text-muted">{t("login.email")}</span>
+          <span className="type-label text-muted">{t("login.identifier")}</span>
           <input
             name="email"
-            type="email"
+            type="text"
             required
-            autoComplete="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             dir="ltr"
             className={`${fieldClass} text-start`}
           />
@@ -51,6 +53,16 @@ export function ForgotPasswordForm() {
           >
             <CheckIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
             <span>{t("forgotPassword.sent")}</span>
+          </p>
+        ) : null}
+
+        {state.phone ? (
+          <p
+            role="status"
+            className="flex items-start gap-xs rounded-md bg-warning/10 px-sm py-xs type-label text-ink"
+          >
+            <InfoIcon width={18} height={18} aria-hidden className="mt-2xs shrink-0" />
+            <span>{t("forgotPassword.phoneNoReset")}</span>
           </p>
         ) : null}
 

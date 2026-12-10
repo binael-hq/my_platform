@@ -40,6 +40,8 @@ const he = {
     title: "כניסה ל-Cortex",
     subtitle: "התחבר כדי להמשיך",
     email: "אימייל",
+    // The sign-in field takes a phone (an employee added without email, #48) or an email.
+    identifier: "טלפון או אימייל",
     password: "סיסמה",
     submit: "כניסה",
     signingIn: "מתחבר…",
@@ -49,7 +51,7 @@ const he = {
     // through) — a different answer needing a different action, so it is never
     // collapsed into the 401 text. `notConfigured` means the app has no Supabase
     // env, which is an operator problem, not the user's.
-    invalidCredentials: "אימייל או סיסמה שגויים",
+    invalidCredentials: "הפרטים או הסיסמה שגויים",
     notPermitted: "החשבון מזוהה אך אינו מורשה להיכנס",
     notConfigured: "המערכת אינה מחוברת לשרת",
     failed: "הכניסה נכשלה, נסה שוב",
@@ -66,6 +68,9 @@ const he = {
     submit: "שלח לי קישור",
     sending: "שולח…",
     sent: "אם המייל רשום אצלנו, שלחנו אליו קישור",
+    // A phone was typed: no mail can go to it. Same line for every number —
+    // registered or not — so the screen never tells who has an account.
+    phoneNoReset: "לא שולחים קישור לטלפון. מי שנכנס עם טלפון — פנה למנהל שלך.",
     backToLogin: "חזרה לכניסה",
     notConfigured: "המערכת אינה מחוברת לשרת",
   },
@@ -74,6 +79,7 @@ const he = {
   account: {
     title: "החשבון שלי",
     email: "אימייל",
+    phone: "טלפון",
     sectionPassword: "שינוי סיסמה",
     currentPassword: "סיסמה נוכחית",
     newPassword: "סיסמה חדשה",
@@ -158,6 +164,12 @@ const he = {
     noOrgTitle: "אין לך ארגון",
     noOrgHint: "החשבון שלך אינו משויך לאף ארגון. פנה למנהל המערכת כדי שיצרף אותך.",
     signOut: "יציאה",
+    // Asked before every sign-out (#48). The phone-only variant: such an
+    // account has no mailbox, so a forgotten password needs a manager's link.
+    signOutConfirm:
+      'בטוח? כדי להיכנס שוב תצטרך את הסיסמה. אם תשכח אותה, אפשר לאפס אותה דרך "שכחתי סיסמה?" במסך הכניסה.',
+    signOutConfirmPhone:
+      "בטוח? כדי להיכנס שוב תצטרך את הסיסמה. אם תשכח אותה, תצטרך לבקש קישור מהמנהל.",
   },
   // The (app) route-group error boundary. Calm and non-alarming by design —
   // never a crash dump; the technical error goes to the console only.
@@ -469,10 +481,11 @@ const en: Messages = {
     title: "Sign in to Cortex",
     subtitle: "Sign in to continue",
     email: "Email",
+    identifier: "Phone or email",
     password: "Password",
     submit: "Sign in",
     signingIn: "Signing in…",
-    invalidCredentials: "Incorrect email or password",
+    invalidCredentials: "Incorrect details or password",
     notPermitted: "This account is recognised but is not allowed to sign in",
     notConfigured: "The app is not connected to a server",
     failed: "Sign-in failed, please try again",
@@ -485,12 +498,14 @@ const en: Messages = {
     submit: "Send me a link",
     sending: "Sending…",
     sent: "If that email is registered with us, we've sent it a link",
+    phoneNoReset: "We can't send a link to a phone. If you sign in with your phone, contact your manager.",
     backToLogin: "Back to sign in",
     notConfigured: "The app is not connected to a server",
   },
   account: {
     title: "My account",
     email: "Email",
+    phone: "Phone",
     sectionPassword: "Change password",
     currentPassword: "Current password",
     newPassword: "New password",
@@ -566,6 +581,10 @@ const en: Messages = {
     noOrgHint:
       "Your account isn't attached to any organization. Ask an administrator to add you to one.",
     signOut: "Sign out",
+    signOutConfirm:
+      'Are you sure? To sign in again you will need your password. If you forget it, you can reset it with "Forgot password?" on the sign-in screen.',
+    signOutConfirmPhone:
+      "Are you sure? To sign in again you will need your password. If you forget it, you will need to ask your manager for a link.",
   },
   error: {
     title: "Something didn't go as planned",

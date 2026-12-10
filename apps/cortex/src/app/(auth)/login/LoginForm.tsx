@@ -36,6 +36,10 @@ const initialState: LoginState = { error: null };
  *
  * Credentials are `dir="ltr"` inside the RTL page: an email address is not
  * Hebrew text. `text-start` keeps them reading from the correct edge.
+ *
+ * ONE FIELD, PHONE OR EMAIL. An employee added without an email (ARCHITECTURE.md
+ * #48) signs in with their phone; the server turns it into their internal
+ * address (lib/staff-email.ts). So the field is `type="text"`, not "email".
  */
 export function LoginForm() {
   const { t } = useI18n();
@@ -47,12 +51,14 @@ export function LoginForm() {
   return (
     <form action={formAction} className="flex w-full flex-col gap-md">
       <label className="flex flex-col gap-2xs">
-        <span className="type-label text-muted">{t("login.email")}</span>
+        <span className="type-label text-muted">{t("login.identifier")}</span>
         <input
           name="email"
-          type="email"
+          type="text"
           required
-          autoComplete="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           dir="ltr"
           className={`${fieldClass} text-start`}
         />

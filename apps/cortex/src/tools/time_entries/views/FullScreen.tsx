@@ -36,6 +36,7 @@ import { ChevronIcon, CloseIcon, InfoIcon } from "@/components/icons";
 import type { TimeEntry } from "../logic";
 import { useTimeEntriesList, TIME_ENTRIES_LIST_KEY } from "@/lib/query/useTimeEntriesList";
 import { useStaffMembers } from "@/lib/query/useStaffMembers";
+import { contactLabel } from "@/lib/staff-email";
 
 /** The failure codes a write can come back with (from {@link IntentResult}). */
 type WriteErrorCode = Extract<IntentResult, { ok: false }>["code"];
@@ -670,7 +671,7 @@ function TeamView({ entries }: { entries: TimeEntry[] }) {
   const { members } = useStaffMembers();
   // userId -> display name (displayName preferred, email as the fallback label).
   const nameById = new Map(
-    members.map((m): [string, string] => [m.userId, m.displayName ?? m.email]),
+    members.map((m): [string, string] => [m.userId, m.displayName ?? contactLabel(m.email)]),
   );
 
   // Group by owner, PRESERVING the source order (the list is pre-sorted newest-first
