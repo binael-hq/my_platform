@@ -34,14 +34,23 @@
  * `w-[min(100%,28rem)]`. NOT `w-full max-w-md`: in this design system `md` is
  * also a spacing step, so `max-w-md` resolves to 16px.
  *
- * The ☰ menu closes on any tap outside it or Escape — a document listener, not
- * a full-screen `fixed` scrim: backdrop-blur makes the bar the containing block
- * for fixed children, so such a scrim would cover only the bar.
+ * Built from the shared floating bar (components/floating-bar, ARCHITECTURE.md
+ * #52) at its "lg" size: the pill, ☰ + menu (closes on any tap outside or
+ * Escape), the icon buttons and the rows' chrome all come from there.
  */
 import { useEffect, useId, useRef, useState, type SVGProps } from "react";
 import { createPortal } from "react-dom";
 import { useI18n, type MessageKey } from "@/i18n";
-import { CheckIcon, CloseIcon, MenuIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import { CheckIcon, CloseIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import {
+  BAR_ACCENTS,
+  BAR_CAPSULE,
+  BAR_SURFACE,
+  BarDivider,
+  BarIconButton,
+  BarMenu,
+  FloatingBar,
+} from "@/components/floating-bar/FloatingBar";
 import { useItemSuggestions } from "@/lib/query/useItemSuggestions";
 import {
   ITEM_NAME_MAX,
@@ -61,83 +70,11 @@ export function focusBarButton(kind: "add" | "search" | "types") {
   document.querySelector<HTMLElement>(`[data-bar-button="${kind}"]`)?.focus();
 }
 
-/**
- * The ☰ menu's open state and keyboard focus (both bars): opening moves the
- * focus to the first enabled item; ↑ / ↓ / Home / End move between items;
- * Escape closes it and puts the focus back on ☰; a tap outside closes it.
- * `choose(action)` returns focus to ☰ BEFORE the action, so a dialog the
- * action opens returns the focus there when it closes.
- */
-function useMenu() {
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const items = () => [
-      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []),
-    ];
-    items()[0]?.focus();
-    function onPointerDown(e: PointerEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-        return;
-      }
-      const list = items();
-      const i = list.indexOf(document.activeElement as HTMLElement);
-      if (i === -1 || list.length === 0) return;
-      const to =
-        e.key === "ArrowDown"
-          ? (i + 1) % list.length
-          : e.key === "ArrowUp"
-            ? (i - 1 + list.length) % list.length
-            : e.key === "Home"
-              ? 0
-              : e.key === "End"
-                ? list.length - 1
-                : null;
-      if (to !== null) {
-        e.preventDefault();
-        list[to]?.focus();
-      } else if (e.key === "Tab") {
-        // The focused item is about to go: put the focus back on ☰ first.
-        e.preventDefault();
-        buttonRef.current?.focus();
-        setOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  const choose = (action: () => void) => {
-    buttonRef.current?.focus();
-    setOpen(false);
-    action();
-  };
-  return { open, setOpen, menuRef, buttonRef, choose };
-}
-
-/** The bar's chrome without shape or alignment (the types row sets its own). */
-const surface =
-  "flex shrink-0 gap-2xs border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
-const capsule = `${surface} items-center rounded-pill`;
-/** 44×44px — the smallest comfortable tap target (it was 32px). */
-const iconButton =
-  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]";
+/** The shopping bars' accent and size: amber, 44×44px buttons (it was 32px). */
+const ACCENT = "amber" as const;
+const SIZE = "lg" as const;
 /** A bar button whose row / field is open. */
-const lit = "bg-app-amber/15 text-app-amber";
-/** ＋ is already filled: open, it gets a ring instead. */
-const litRing = "ring-2 ring-app-amber/40 ring-offset-2 ring-offset-card";
+const lit = BAR_ACCENTS[ACCENT].lit;
 const disabledLook = "opacity-[var(--ds-disabled-opacity)]";
 
 export function ShoppingBar({
@@ -175,7 +112,6 @@ export function ShoppingBar({
   disabled?: boolean;
 }) {
   const { t } = useI18n();
-  const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
   // Nothing bought — or not known yet — means nothing to show or clear.
   const noBought = boughtCount === null || boughtCount === 0;
   const toggle = (m: "add" | "search") => {
@@ -187,90 +123,46 @@ export function ShoppingBar({
   };
 
   const bar = (
-    <div className={`${capsule} w-fit`}>
-      <div ref={menuRef} className="relative">
-        {menuOpen ? (
-          <div
-            role="menu"
-            aria-label={t("shopping.menu")}
-            className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => choose(onRename)}
-              className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
-            >
-              {t("shopping.renameList")}
-            </button>
-            {onSetType ? (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => choose(onSetType)}
-                className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
-              >
-                {t("shopping.listType")}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              role="menuitem"
-              // Nothing bought = nothing to clear.
-              disabled={noBought}
-              onClick={() => choose(onClearBought)}
-              className={`flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive ${
-                noBought ? disabledLook : ""
-              }`}
-            >
-              {t("shopping.clearBought")}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => choose(onDelete)}
-              className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-danger interactive"
-            >
-              {t("shopping.deleteList")}
-            </button>
-          </div>
-        ) : null}
-        <button
-          ref={menuButtonRef}
-          type="button"
-          aria-label={t("shopping.menu")}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          disabled={disabled}
-          onClick={() => setMenuOpen((v) => !v)}
-          className={`${iconButton} ${menuOpen ? lit : "text-muted"}`}
-        >
-          <MenuIcon width={18} height={18} />
-        </button>
-      </div>
-      <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
-      <button
-        type="button"
+    <FloatingBar docked>
+      <BarMenu
+        label={t("shopping.menu")}
+        accent={ACCENT}
+        size={SIZE}
+        disabled={disabled}
+        items={[
+          { key: "rename", label: t("shopping.renameList"), onSelect: onRename },
+          ...(onSetType ? [{ key: "type", label: t("shopping.listType"), onSelect: onSetType }] : []),
+          // Nothing bought = nothing to clear.
+          { key: "clear", label: t("shopping.clearBought"), onSelect: onClearBought, disabled: noBought },
+          { key: "delete", label: t("shopping.deleteList"), onSelect: onDelete, danger: true },
+        ]}
+      />
+      <BarDivider />
+      <BarIconButton
+        label={t("shopping.addItem")}
+        accent={ACCENT}
+        size={SIZE}
+        variant="filled"
+        on={mode === "add"}
         disabled={disabled}
         data-bar-button="add"
-        aria-label={t("shopping.addItem")}
         aria-expanded={mode === "add"}
         onClick={() => toggle("add")}
-        className={`${iconButton} bg-app-amber text-on-fill ${mode === "add" ? litRing : ""}`}
       >
         <PlusIcon width={18} height={18} />
-      </button>
-      <button
-        type="button"
+      </BarIconButton>
+      <BarIconButton
+        label={t("shopping.search")}
+        accent={ACCENT}
+        size={SIZE}
+        on={mode === "search"}
         disabled={disabled}
         data-bar-button="search"
-        aria-label={t("shopping.search")}
         aria-expanded={mode === "search"}
         onClick={() => toggle("search")}
-        className={`${iconButton} ${mode === "search" ? lit : "text-muted"}`}
       >
         <SearchIcon width={18} height={18} />
-      </button>
+      </BarIconButton>
       <button
         type="button"
         aria-pressed={showBought}
@@ -289,7 +181,7 @@ export function ShoppingBar({
           {boughtCount ?? 0}
         </span>
       </button>
-    </div>
+    </FloatingBar>
   );
 
   return (
@@ -404,7 +296,7 @@ function AddRow({
   }
 
   return (
-    <form onSubmit={submit} className={`${capsule} relative w-[min(100%,28rem)]`}>
+    <form onSubmit={submit} className={`${BAR_CAPSULE} relative w-[min(100%,28rem)]`}>
       {open ? (
         <ul
           id={listboxId}
@@ -422,7 +314,7 @@ function AddRow({
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => pick(s)}
               className={`flex min-h-11 cursor-pointer items-center truncate rounded-md px-sm text-start type-label interactive ${
-                i === active ? "bg-app-amber/15 text-app-amber" : "text-ink"
+                i === active ? lit : "text-ink"
               }`}
             >
               {s.name}
@@ -430,14 +322,9 @@ function AddRow({
           ))}
         </ul>
       ) : null}
-      <button
-        type="button"
-        aria-label={t("shopping.closeAdd")}
-        onClick={onClose}
-        className={`${iconButton} text-muted`}
-      >
+      <BarIconButton label={t("shopping.closeAdd")} accent={ACCENT} size={SIZE} onClick={onClose}>
         <CloseIcon width={14} height={14} />
-      </button>
+      </BarIconButton>
       <input
         ref={nameRef}
         type="text"
@@ -470,14 +357,16 @@ function AddRow({
         maxLength={QUANTITY_MAX}
         className="w-16 shrink-0 bg-transparent px-xs py-2xs type-label text-ink outline-none placeholder:text-muted"
       />
-      <button
+      <BarIconButton
         type="submit"
-        aria-label={t("shopping.addItem")}
+        label={t("shopping.addItem")}
+        accent={ACCENT}
+        size={SIZE}
+        variant="filled"
         disabled={submitting || name.trim() === ""}
-        className={`${iconButton} bg-app-amber text-on-fill`}
       >
         <PlusIcon width={18} height={18} />
-      </button>
+      </BarIconButton>
     </form>
   );
 }
@@ -512,8 +401,6 @@ export function ListsBar({
 }) {
   const { t } = useI18n();
   const [managing, setManaging] = useState(false);
-  // Same menu behaviour as the list's bar (useMenu).
-  const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
   const showTypes = types !== null || typesLoading;
   const typesReady = types !== null;
   const toggle = (m: "search" | "types") => {
@@ -523,40 +410,18 @@ export function ListsBar({
   };
 
   const bar = (
-    <div className={`${capsule} w-fit`}>
+    <FloatingBar docked>
       {showTypes ? (
         <>
-          <div ref={menuRef} className="relative">
-            {menuOpen ? (
-              <div
-                role="menu"
-                aria-label={t("shopping.menu")}
-                className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => choose(() => setManaging(true))}
-                  className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
-                >
-                  {t("shopping.manageTypes")}
-                </button>
-              </div>
-            ) : null}
-            <button
-              ref={menuButtonRef}
-              type="button"
-              aria-label={t("shopping.menu")}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              disabled={!typesReady}
-              onClick={() => setMenuOpen((v) => !v)}
-              className={`${iconButton} ${menuOpen ? lit : "text-muted"} ${typesReady ? "" : disabledLook}`}
-            >
-              <MenuIcon width={18} height={18} />
-            </button>
-          </div>
-          <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
+          {/* Disabled (in place) until the types arrive. */}
+          <BarMenu
+            label={t("shopping.menu")}
+            accent={ACCENT}
+            size={SIZE}
+            disabled={!typesReady}
+            items={[{ key: "types", label: t("shopping.manageTypes"), onSelect: () => setManaging(true) }]}
+          />
+          <BarDivider />
         </>
       ) : null}
       {/* PORTALLED out of the bar: its backdrop-blur would make it the
@@ -564,30 +429,32 @@ export function ListsBar({
       {managing && typeof document !== "undefined"
         ? createPortal(<ManageTypesDialog onClose={() => setManaging(false)} />, document.body)
         : null}
-      <button
-        type="button"
+      <BarIconButton
+        label={t("shopping.searchLists")}
+        accent={ACCENT}
+        size={SIZE}
+        on={mode === "search"}
         data-bar-button="search"
-        aria-label={t("shopping.searchLists")}
         aria-expanded={mode === "search"}
         onClick={() => toggle("search")}
-        className={`${iconButton} ${mode === "search" ? lit : "text-muted"}`}
       >
         <SearchIcon width={18} height={18} />
-      </button>
+      </BarIconButton>
       {showTypes ? (
-        <button
-          type="button"
-          data-bar-button="types"
-          aria-label={t("shopping.filterByType")}
-          aria-expanded={mode === "types"}
+        <BarIconButton
+          label={t("shopping.filterByType")}
+          accent={ACCENT}
+          size={SIZE}
+          on={mode === "types"}
           disabled={!typesReady}
+          data-bar-button="types"
+          aria-expanded={mode === "types"}
           onClick={() => toggle("types")}
-          className={`${iconButton} ${mode === "types" ? lit : "text-muted"} ${typesReady ? "" : disabledLook}`}
         >
           <TagIcon width={18} height={18} />
-        </button>
+        </BarIconButton>
       ) : null}
-    </div>
+    </FloatingBar>
   );
 
   return (
@@ -641,22 +508,17 @@ function TypeFilterRow({
     // the ＋). So the capsule is rounded-xl, not a pill: one line looks the
     // same, two lines still look like one floating surface.
     // ✕ and ＋ stay on the first line (items-start).
-    <div className={`${surface} w-[min(100%,28rem)] items-start rounded-xl`}>
-      <button
-        type="button"
-        aria-label={t("shopping.closeTypeFilter")}
-        onClick={onClose}
-        className={`${iconButton} text-muted`}
-      >
+    <div className={`${BAR_SURFACE} w-[min(100%,28rem)] items-start rounded-xl`}>
+      <BarIconButton label={t("shopping.closeTypeFilter")} accent={ACCENT} size={SIZE} onClick={onClose}>
         <CloseIcon width={14} height={14} />
-      </button>
+      </BarIconButton>
       <div role="radiogroup" aria-label={t("shopping.filterByType")} className="flex min-w-0 flex-1 flex-wrap gap-2xs">
         <button
           type="button"
           role="radio"
           aria-checked={value === "all"}
           onClick={() => onChange("all")}
-          className={chip(value === "all", "bg-app-amber text-on-fill")}
+          className={chip(value === "all", BAR_ACCENTS[ACCENT].fill)}
         >
           {t("shopping.allTypes")}
         </button>
@@ -685,14 +547,15 @@ function TypeFilterRow({
           </button>
         ) : null}
       </div>
-      <button
-        type="button"
-        aria-label={t("shopping.newType")}
+      <BarIconButton
+        label={t("shopping.newType")}
+        accent={ACCENT}
+        size={SIZE}
+        variant="filled"
         onClick={() => setCreating(true)}
-        className={`${iconButton} bg-app-amber text-on-fill`}
       >
         <PlusIcon width={16} height={16} />
-      </button>
+      </BarIconButton>
       {/* PORTALLED out of the bar: its backdrop-blur would make it the
           containing block of the modal's `fixed inset-0` scrim. */}
       {creating && typeof document !== "undefined"
@@ -752,7 +615,7 @@ export function SearchRow({
   }, []);
 
   return (
-    <label className={`${capsule} w-full ps-sm text-muted`}>
+    <label className={`${BAR_CAPSULE} w-full ps-sm text-muted`}>
       <SearchIcon width={16} height={16} aria-hidden className="shrink-0" />
       <input
         ref={inputRef}
@@ -771,14 +634,9 @@ export function SearchRow({
         // Our ✕ closes; the browser's own clear (×) would be a second one.
         className="min-w-0 flex-1 bg-transparent py-2xs type-label text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />
-      <button
-        type="button"
-        aria-label={t("shopping.closeSearch")}
-        onClick={onClose}
-        className={`${iconButton} text-muted`}
-      >
+      <BarIconButton label={t("shopping.closeSearch")} accent={ACCENT} size={SIZE} onClick={onClose}>
         <CloseIcon width={14} height={14} />
-      </button>
+      </BarIconButton>
     </label>
   );
 }
