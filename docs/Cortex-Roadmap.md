@@ -136,8 +136,32 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
-- **Staff by phone + bulk add: built, not merged** (branch
-  `feat/staff-phone-bulk`, on top of `feat/staff-redesign`). No migration, no
+- **Continue with Google: done** (#36). No
+  migration, no `packages` change. ARCHITECTURE.md #49. OFF until
+  `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` (build time).
+  - Set-password in forced mode: "המשך עם Google" → `linkIdentity` →
+    `/google-linked` (PKCE code exchange) → server re-reads the account; only
+    with a Google identity: clear the links flag, void outstanding links, clear
+    must-set (`lib/google-link-server.ts`). Failure → back with `google=failed`.
+  - The Google email must equal the account email; another Google account is
+    unlinked at once and the user sees "belongs to a different email". So a
+    phone-only employee (internal address) can't use Google.
+  - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
+    return route.
+  - `safeRelativePath` now also refuses control characters and backslashes
+    anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
+  - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,
+    any signed-in session can call `linkIdentity` straight against GoTrue, even
+    with our flag off — the email check runs only in our return route. Turn it on
+    only together with the flag.
+  - Setup checklist (Google Cloud + Supabase): see the PR description.
+  - Open: Supabase links a Google sign-in to an existing account with the same
+    verified email automatically (that is the email's owner — accepted). A
+    Google sign-in with an UNKNOWN email creates a new account with no business
+    (it lands on "no organization"). To stop that, turn off "Allow new users to
+    sign up" in Supabase — our own signup creates users with the service role,
+    which that switch does not block (check on the dev project first).
+- **Staff by phone + bulk add: done** (#33). No migration, no
   `packages` change. ARCHITECTURE.md #47.
   - Add form: optional Israeli mobile (`lib/israeli-phone.ts`: any common
     spelling → `9725XXXXXXXX`). `staff.add_member` takes `phone` (checked first →
@@ -158,8 +182,7 @@ profile shows** (ARCHITECTURE.md #35).
     their links are on the Employees tab ("send again").
   - An employee with NO email: decided — option 1, an internal address
     (see the next item).
-- **Staff without email: built, not merged** (branch `feat/staff-no-email`, on
-  top of `feat/staff-phone-bulk`). No migration, no `packages` change.
+- **Staff without email: done** (#35). No migration, no `packages` change.
   ARCHITECTURE.md #48.
   - `lib/staff-email.ts`: no email → `9725XXXXXXXX@staff.binael.co`, built from
     the phone. `staff.add_member` needs an email OR a phone (`contactMissing`);
@@ -204,7 +227,7 @@ profile shows** (ARCHITECTURE.md #35).
     addresses is ever delivered.
   - One phone = one internal account: the same person in a second business
     needs a real email there (or a later "link existing employee" flow).
-- **Staff redesign: built, not merged** (branch `feat/staff-redesign`). No
+- **Staff redesign: done** (#32). No
   migration, no logic or permission change. The staff tool now has the other
   tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:
   none = Employees, `?view=add`, `?view=roles`) and a floating bar

@@ -96,6 +96,12 @@ const he = {
   },
   // Set-password screen (the recovery link's destination, via /confirm). Same
   // never-render-raw rule as login: every error is one of these keys.
+  // "Continue with Google" (ARCHITECTURE.md #49) — shown only when enabled.
+  google: {
+    continue: "המשך עם Google",
+    failed: "החיבור ל-Google לא הצליח. נסה שוב, או בחר סיסמה.",
+    mismatch: "חשבון ה-Google שבחרת שייך למייל אחר. בחר את חשבון ה-Google של המייל שלך, או בחר סיסמה.",
+  },
   setPassword: {
     title: "בחירת סיסמה",
     subtitle: "בחר סיסמה חדשה כדי להמשיך",
@@ -513,6 +519,11 @@ const en: Messages = {
     notConfigured: "The app is not connected to a server",
     failed: "Updating the password failed, please try again",
     sectionSession: "Session",
+  },
+  google: {
+    continue: "Continue with Google",
+    failed: "Connecting Google didn't work. Try again, or choose a password.",
+    mismatch: "That Google account belongs to a different email. Pick the Google account for your email, or choose a password.",
   },
   setPassword: {
     title: "Choose a password",

@@ -1342,3 +1342,23 @@ address derived from the phone needs no SMS provider, no migration and no
 phone maps to one address, and emails are unique, so two employees can never share
 one; refusing an existing address means a squatted number can block an add but
 can never hand someone else's account to a manager.
+
+---
+
+## 49. "Continue with Google" Links Google to the Account the Link Opened; Off by Default
+
+**Decision:** On the forced set-password screen (the first-login link), a "המשך עם
+Google" button links a Google identity to the signed-in account
+(`linkIdentity`). The return route (`/google-linked`) exchanges the code, then
+re-reads the account with the service client and, only if it has a Google
+identity WITH THE ACCOUNT'S OWN EMAIL, clears the two first-login flags (a Google
+identity for another email is unlinked at once — the manager also holds the link
+and must not attach their own Google) and voids any outstanding link — the
+same order as choosing a password (`lib/google-link-server.ts`). The login screen
+gets "המשך עם Google" for signing in with a linked identity. Everything is hidden
+unless `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`.
+
+**Reasoning:** An employee who would rather not invent a password gets a sign-in
+they already own, without a second account; the flags are the gate for manager
+links, so they may only drop on a fact the server verified. A build-time switch
+keeps the app byte-for-byte as before until Google and Supabase are configured.

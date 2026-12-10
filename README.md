@@ -14,14 +14,18 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Staff by phone + bulk (in progress):** an optional Israeli mobile when adding
+- **Continue with Google (done — #36, off by default):** on the first-login
+  set-password screen an employee can link Google instead of choosing a password,
+  and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
+  (ARCHITECTURE.md #49). No migration.
+- **Staff by phone + bulk (done — #33):** an optional Israeli mobile when adding
   an employee (WhatsApp opens a chat with them), and adding up to 20 employees at
   once (rows or a pasted list) with a WhatsApp link per employee. No migration.
-- **Staff without email (in progress):** an employee can be added with a phone
+- **Staff without email (done — #35):** an employee can be added with a phone
   only; they get an internal address (`<phone>@staff.binael.co`) that no screen
   shows, sign in with "phone or email" + password, and "forgot password" with a
   phone says to ask the manager for a new link (ARCHITECTURE.md #48). No migration.
-- **Staff redesign (in progress):** the staff tool has the other tools' layout
+- **Staff redesign (done — #32):** the staff tool has the other tools' layout
   — Employees / Add in a floating bottom bar with ☰ (Roles), like shifts, Hebrew role names
   ("מנהל" / "עובד"). Same logic and permissions. No migration.
 - **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile
