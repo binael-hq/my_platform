@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { PasskeySignInButton } from "@/components/passkeys/PasskeySignInButton";
 import { loginAction, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -101,6 +102,9 @@ export function LoginForm() {
       >
         {pending ? t("login.signingIn") : t("login.submit")}
       </button>
+
+      {/* #50 — renders nothing unless passkeys are enabled and supported here. */}
+      <PasskeySignInButton />
     </form>
   );
 }

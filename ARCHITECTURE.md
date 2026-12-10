@@ -1295,3 +1295,27 @@ actor's active org, without the link), before the mint for an eligible target.
 power lives only in server code behind an app check, with no RLS widened. Sharing
 the staff rule means there is one definition of "this account may still get a
 link", and a 404 does not confirm the screen exists.
+
+---
+
+## 50. Passkeys (Fingerprint / Face ID) Through Supabase's Beta API, Behind a Flag
+
+**Decision:** Sign-in with a passkey uses Supabase Auth's beta passkey API
+(`@supabase/auth-js` 2.108, `signInWithPasskey` / `registerPasskey` /
+`auth.passkey.list|update|delete`). Everything is hidden unless
+`NEXT_PUBLIC_PASSKEYS_ENABLED=true` (inlined at build time); with it unset no
+component renders and no passkey request is made. When on: a "כניסה עם טביעת
+אצבע" button under the login form, a one-time "add fingerprint sign-in?" card in
+the shell (per user per device, only if the device has a built-in authenticator
+and the user has no passkey yet), and a device list with delete in My account.
+The password keeps working; a passkey sign-in lands on `/` and the page guards
+apply as after a password login (forced set-password included). No migration:
+Supabase stores the public keys. The beta client flag
+(`auth.experimental.passkey`) is set in one place, `lib/passkeys.ts`, on the
+shared browser client, because `createBrowserDbClient` takes no auth options and
+`packages` is out of scope here. The clean follow-up is an optional option there.
+
+**Reasoning:** Supabase's own passkeys keep the session model identical to a
+password login (same cookies, same guards, same RLS), with no WebAuthn server
+code of ours. The API is beta and may change, so the flag keeps production
+unchanged until the project setting is on and the flow is tried on real phones.

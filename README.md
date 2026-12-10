@@ -14,6 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Passkeys (in progress, off by default):** sign-in with fingerprint / Face ID
+  through Supabase's beta passkeys — a login button, a one-time "add" offer and a
+  device list in My account, all hidden unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`
+  (ARCHITECTURE.md #50). No migration.
 - **Platform admin (in progress):** a "ניהול מערכת" screen under the profile
   (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
   gets a 404, checked on the server): all users (email, name, registered, last

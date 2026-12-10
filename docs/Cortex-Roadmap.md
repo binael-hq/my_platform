@@ -136,6 +136,20 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Passkeys (fingerprint / Face ID / phone PIN): built, not merged** (branch
+  `feat/passkeys`). Off unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`. No
+  migration, no `packages` change. ARCHITECTURE.md #50.
+  - Login: "כניסה עם טביעת אצבע" under the form (only on a device with a
+    built-in authenticator). Shell: a one-time "add fingerprint sign-in?" card.
+    My account: the device list, delete, "add this device".
+  - To turn on: Supabase → Authentication → Passkeys (relying party ID
+    `cortex.binael.co`, origins incl. the preview domain if wanted), then the
+    env var in Vercel and a redeploy.
+  - Open: the beta API may change (pin `@supabase/supabase-js`, retest on
+    upgrade). The client flag is set in `lib/passkeys.ts`; the clean fix is an
+    auth option on `createBrowserDbClient` (packages). A passkey sign-in is not
+    written to `ai_log` (same as a password sign-in).
+
 - **Platform admin screen: built, not merged** (branch `feat/platform-admin`).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
