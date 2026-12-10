@@ -441,9 +441,11 @@ profile shows** (ARCHITECTURE.md #35).
   search, accent) draws the shifts, staff, orders and training bars; same
   look, and the ☰ menu closes on a tap outside / Escape everywhere (orders and
   training had a scrim that could not). ARCHITECTURE.md #52.
-  - **Shopping: built, not merged** (branch `feat/floating-bar-shopping`): both
+  - **Shopping: merged** (#45): both
     shopping bars and their rows use the shared parts at the `lg` size; same look
-    and behaviour. Next: tasks, then the tools without a bar.
+    and behaviour.
+  - **Tasks: merged** (#46): ☰ is a regular menu — "סינון" / "תצוגה" swap the segments (the
+    filters, or list / week). Next: the tools without a bar.
 
 - **Auto-install for added employees: done** (#42). Adding a member in the shifts tool also installs
   the tool on their home screen in that org (service client, no duplicate,

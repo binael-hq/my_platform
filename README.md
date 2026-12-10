@@ -18,8 +18,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by
   `lib/safe-next.ts`; unsafe → `/` (ARCHITECTURE.md #53). No migration.
-- **One floating bar (in progress):** shifts, staff, orders, training and
-  shopping use one shared bottom bar (`components/floating-bar`, ARCHITECTURE.md #52); the ☰ menu
+- **One floating bar (in progress):** shifts, staff, orders, training,
+  shopping and tasks use one shared bottom bar (`components/floating-bar`, ARCHITECTURE.md #52); the ☰ menu
   now closes on a tap outside / Escape in every one of them.
 - **Shifts auto-install (done — #42):** a member the manager adds to the
   shifts tool gets "משמרות" on their home screen by itself; an employee with no
