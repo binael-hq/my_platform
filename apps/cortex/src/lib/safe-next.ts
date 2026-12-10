@@ -18,7 +18,6 @@ export function safeRelativePath(raw: string | null | undefined, fallback: strin
   }
   // Control characters and backslashes anywhere: browsers drop tabs/newlines while
   // parsing a URL, so "/<TAB>/evil.com" would become "//evil.com" (another site).
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\\]/.test(raw)) return fallback;
   return raw;
 }
