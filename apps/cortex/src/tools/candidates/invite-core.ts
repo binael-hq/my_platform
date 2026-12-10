@@ -59,6 +59,7 @@ import {
   pendingPasswordOrg,
 } from "../../lib/pending-password";
 import { QUESTION_BANK } from "./questions";
+import { isInternalStaffEmail } from "@/lib/staff-email";
 
 /** The two clients, NOT interchangeable (same split as createChildOrgWithMember). */
 export interface InviteCandidateDeps {
@@ -117,6 +118,10 @@ export async function inviteCandidateCore(
 
   const email = (row.email ?? "").trim();
   if (email === "") return { error: "missingEmail" };
+  // The internal staff domain (#48) belongs to phone-only employees: a candidate
+  // account there would be the one a phone sign-in opens, and would block that
+  // employee's add. Never provision it.
+  if (isInternalStaffEmail(email)) return { error: "invalidEmail" };
   if (row.stage === "archived") return { error: "archived" };
 
   // (f) — factored out because both the resend path (b) and the provisioning tail

@@ -172,7 +172,25 @@ profile shows** (ARCHITECTURE.md #35).
   - Shown nowhere: staff list + dashboard card, shifts, time entries, global
     search, platform admin (incl. its search, by phone with or without dashes),
     profile, "my account", /join. `contactLabel` shows the phone instead.
-  - Signup (`signupAction`) refuses the domain.
+  - Signup (`signupAction`) and the candidate invite refuse the domain.
+  - **Open (high) — a phone-only employee who FORGETS their password is locked
+    out.** No mailbox for "forgot password", and the manager's link stops once a
+    password was set (gate 4 + trigger 20261208000001); re-adding gives
+    `phoneInUse`. Needs a decision: e.g. let the admin of the employee's (only)
+    business issue a reset link for an internal-address account (re-sets the
+    flags, audited) — a change to the link rules.
+  - Open (medium) — a removed phone-only employee can't be re-added by phone
+    (the account still exists → `phoneInUse`); same if the first-login flag
+    failed to save (logged only).
+  - Open (medium) — any business admin can probe whether a phone has an account
+    (`phoneInUse`) and can CLAIM a phone first (its internal account then
+    belongs to their business; the real employer gets `phoneInUse`). With email
+    the owner can reclaim via "forgot password"; with a phone nobody can. Needs a
+    decision (accept / operator tool to release a number / SMS verification).
+  - Open (low): two simultaneous phone-only adds of the same number to the SAME
+    business can both fail and leave the account with no membership.
+  - Open (low): signing in by phone works only for accounts added WITHOUT email;
+    an employee with email + phone signs in with the email.
   - Open: self-signup STRAIGHT against GoTrue (not through the app) can still
     create an address in the domain. It cannot take over anything: the add
     refuses an existing address (`phoneInUse`), so the worst case is one phone

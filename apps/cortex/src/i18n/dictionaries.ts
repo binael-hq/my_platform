@@ -70,7 +70,7 @@ const he = {
     sent: "אם המייל רשום אצלנו, שלחנו אליו קישור",
     // A phone was typed: no mail can go to it. Same line for every number —
     // registered or not — so the screen never tells who has an account.
-    phoneNoReset: "לא שולחים קישור לטלפון. בקש מהמנהל שלך קישור כניסה חדש.",
+    phoneNoReset: "לא שולחים קישור לטלפון. מי שנכנס עם טלפון — פנה למנהל שלך.",
     backToLogin: "חזרה לכניסה",
     notConfigured: "המערכת אינה מחוברת לשרת",
   },
@@ -486,7 +486,7 @@ const en: Messages = {
     submit: "Send me a link",
     sending: "Sending…",
     sent: "If that email is registered with us, we've sent it a link",
-    phoneNoReset: "We can't send a link to a phone. Ask your manager for a new login link.",
+    phoneNoReset: "We can't send a link to a phone. If you sign in with your phone, contact your manager.",
     backToLogin: "Back to sign in",
     notConfigured: "The app is not connected to a server",
   },

@@ -1319,8 +1319,11 @@ account's email is `<9725XXXXXXXX>@staff.binael.co` (`lib/staff-email.ts`). The
 login field takes "phone or email" and turns a phone into that address; no screen
 shows the address (the phone is shown instead). The add refuses a phone whose
 address already exists (it never links an existing account by phone), and the app
-refuses the domain at signup and in the add form. "Forgot password" with a phone
-sends nothing and says to ask the manager for a new first-login link.
+refuses the domain at signup, in the add form and in the candidate invite.
+"Forgot password" with a phone sends nothing and says to contact the manager
+(the same line for every number). Recovering a FORGOTTEN password of such an
+account is still open (see the Roadmap): today's first-login link stops once a
+password is set (#42/#45).
 
 **Reasoning:** Supabase accounts need an email or an SMS-backed phone identity; an
 address derived from the phone needs no SMS provider, no migration and no

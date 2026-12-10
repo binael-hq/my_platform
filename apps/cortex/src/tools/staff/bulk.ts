@@ -20,8 +20,10 @@ import { isInternalStaffEmail } from "@/lib/staff-email";
 /** The most rows one bulk add takes. */
 export const BULK_MAX_ROWS = 20;
 
-/** Latin, no spaces, a dot then 2+ letters at the end — an address without "@". */
-const LOOKS_LIKE_ADDRESS = /^[\w.+-]+\.[a-z]{2,}$/i;
+/** An address missing its "@": Latin, no spaces, ending in a common mail domain
+ * ending ("dana.gmail.com", "yossi.walla.co.il"). A name like "J.Smith" or
+ * "Dr.Cohen" does not match, so it stays a name. */
+const LOOKS_LIKE_ADDRESS = /^[\w.+-]+\.(com|net|org|co\.il|org\.il|net\.il|co|il|io|me)$/i;
 
 export interface BulkRow {
   name: string;
