@@ -22,7 +22,7 @@ import { SetPasswordForm } from "./SetPasswordForm";
 export default async function SetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; required?: string }>;
+  searchParams: Promise<{ next?: string; required?: string; google?: string }>;
 }) {
   const supabase = await createSupabaseServerClient();
   const user = supabase ? await getCurrentUser(supabase) : null;
@@ -32,7 +32,7 @@ export default async function SetPasswordPage({
   // /confirm, default "/" — the invite chain passes "/tools/questionnaire". The
   // action re-sanitises the form's copy (never trust the client); this pre-sanitised
   // value seeds the hidden field and the skip link.
-  const { next: rawNext, required } = await searchParams;
+  const { next: rawNext, required, google } = await searchParams;
   const next = safeRelativePath(rawNext ?? null, "/");
 
   // `required=1` — the staff first-login link (/join): the employee has no known
@@ -41,6 +41,10 @@ export default async function SetPasswordPage({
   // Also forced for any account still flagged "pending password", whatever the URL
   // says — the skip would only bounce them back here (requireSession).
   return (
-    <SetPasswordForm next={next} required={required === "1" || mustSetPassword(user)} />
+    <SetPasswordForm
+      next={next}
+      required={required === "1" || mustSetPassword(user)}
+      googleFailed={google === "failed"}
+    />
   );
 }

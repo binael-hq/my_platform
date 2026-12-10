@@ -14,7 +14,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Platform admin (in progress):** a "ניהול מערכת" screen under the profile
+- **Continue with Google (in progress, off by default):** on the first-login
+  set-password screen an employee can link Google instead of choosing a password,
+  and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
+  (ARCHITECTURE.md #49). No migration.
+- **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile
   (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
   gets a 404, checked on the server): all users (email, name, registered, last
   sign-in, businesses + roles, search) and all businesses with their members; a

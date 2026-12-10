@@ -136,6 +136,23 @@ profile shows** (ARCHITECTURE.md #35).
 
 ### Users
 
+- **Continue with Google: built, not merged** (branch `feat/google-link`). No
+  migration, no `packages` change. ARCHITECTURE.md #49. OFF until
+  `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` (build time).
+  - Set-password in forced mode: "המשך עם Google" → `linkIdentity` →
+    `/google-linked` (PKCE code exchange) → server re-reads the account; only
+    with a Google identity: clear the links flag, void outstanding links, clear
+    must-set (`lib/google-link-server.ts`). Failure → back with `google=failed`.
+  - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
+    return route.
+  - Setup checklist (Google Cloud + Supabase): see the PR description.
+  - Open: Supabase links a Google sign-in to an existing account with the same
+    verified email automatically (that is the email's owner — accepted). A
+    Google sign-in with an UNKNOWN email creates a new account with no business
+    (it lands on "no organization"). To stop that, turn off "Allow new users to
+    sign up" in Supabase — our own signup creates users with the service role,
+    which that switch does not block (check on the dev project first).
+
 - **Platform admin screen: built, not merged** (branch `feat/platform-admin`).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

@@ -63,7 +63,9 @@ export default async function LoginPage({
   // anything else opens login, as before.
   return (
     <AuthPanel
-      notice={error === "expired" ? "login.linkExpired" : null}
+      notice={
+        error === "expired" ? "login.linkExpired" : error === "google" ? "google.failed" : null
+      }
       initialMode={mode === "signup" ? "signup" : "login"}
     />
   );

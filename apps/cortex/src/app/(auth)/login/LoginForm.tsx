@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
+import { GoogleButton } from "@/components/GoogleButton";
 import { loginAction, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -101,6 +102,10 @@ export function LoginForm() {
       >
         {pending ? t("login.signingIn") : t("login.submit")}
       </button>
+
+      {/* Sign in with an already-linked Google identity (ARCHITECTURE.md #49).
+          Renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off. */}
+      <GoogleButton mode="signIn" />
     </form>
   );
 }

@@ -1295,3 +1295,21 @@ actor's active org, without the link), before the mint for an eligible target.
 power lives only in server code behind an app check, with no RLS widened. Sharing
 the staff rule means there is one definition of "this account may still get a
 link", and a 404 does not confirm the screen exists.
+
+---
+
+## 49. "Continue with Google" Links Google to the Account the Link Opened; Off by Default
+
+**Decision:** On the forced set-password screen (the first-login link), a "המשך עם
+Google" button links a Google identity to the signed-in account
+(`linkIdentity`). The return route (`/google-linked`) exchanges the code, then
+re-reads the account with the service client and, only if it has a Google
+identity, clears the two first-login flags and voids any outstanding link — the
+same order as choosing a password (`lib/google-link-server.ts`). The login screen
+gets "המשך עם Google" for signing in with a linked identity. Everything is hidden
+unless `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`.
+
+**Reasoning:** An employee who would rather not invent a password gets a sign-in
+they already own, without a second account; the flags are the gate for manager
+links, so they may only drop on a fact the server verified. A build-time switch
+keeps the app byte-for-byte as before until Google and Supabase are configured.

@@ -8,6 +8,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { PasswordRules } from "@/components/PasswordRules";
 import { isPasswordStrong } from "@/lib/password-rules";
 import { signOutAction } from "@/app/(app)/profile/actions";
+import { GoogleButton } from "@/components/GoogleButton";
 import { setPasswordAction, type SetPasswordState } from "./actions";
 
 const initialState: SetPasswordState = { error: null };
@@ -25,7 +26,16 @@ const initialState: SetPasswordState = { error: null };
  * client); its `state.error` covers what the client cannot see (no session, a
  * GoTrue failure, no env).
  */
-export function SetPasswordForm({ next, required = false }: { next: string; required?: boolean }) {
+export function SetPasswordForm({
+  next,
+  required = false,
+  googleFailed = false,
+}: {
+  next: string;
+  required?: boolean;
+  /** Back from /google-linked after a failed link (ARCHITECTURE.md #49). */
+  googleFailed?: boolean;
+}) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(setPasswordAction, initialState);
 
@@ -105,6 +115,15 @@ export function SetPasswordForm({ next, required = false }: { next: string; requ
           so going straight to `next` keeps the existing (temporary) password and
           drops the candidate onto the tool they were invited to. A plain, muted
           secondary action, never competing with the primary submit. */}
+      {/* Forced mode only: instead of a password, link Google to this account
+          (renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off). */}
+      {required ? <GoogleButton mode="link" next={next} /> : null}
+      {required && googleFailed ? (
+        <p role="alert" className="type-label text-danger">
+          {t("google.failed")}
+        </p>
+      ) : null}
+
       {required ? (
         // Forced mode: no skip — but the user can always sign out (the only other
         // way off this screen; signOutAction does not go through requireSession).
