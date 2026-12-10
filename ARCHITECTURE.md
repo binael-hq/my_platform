@@ -1419,8 +1419,11 @@ parts: `FloatingBar` (the pill, sticky or `docked`), `BarMenu` (☰ + menu),
 menu closes on a tap outside or on Escape through a document listener, with the
 shopping bar's keyboard handling. Shifts, staff, orders and training use it.
 Their look is unchanged, and orders/training lose the old full-screen scrim that
-could not close the menu. Shopping and tasks keep their own bars for now (later
-PRs), and the tools without a bar get one tool by tool.
+could not close the menu. Shopping uses it too, at the `lg` size (44px
+buttons). For that the component gained `BarIconButton` (plain / filled, lit
+when its row is open), disabled ☰ and menu items, and the exported
+`BAR_SURFACE` / `BAR_CAPSULE` chrome for rows opened next to the bar. Tasks
+follows in its own PR, and the tools without a bar get one tool by tool.
 
 **Reasoning:** Each tool had copied the bar, and the copies had drifted: two
 ways of closing the menu, one of them broken by the bar's backdrop-blur. One

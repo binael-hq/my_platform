@@ -14,8 +14,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **One floating bar (in progress):** shifts, staff, orders and training use one
-  shared bottom bar (`components/floating-bar`, ARCHITECTURE.md #52); the ☰ menu
+- **One floating bar (in progress):** shifts, staff, orders, training and
+  shopping use one shared bottom bar (`components/floating-bar`, ARCHITECTURE.md #52); the ☰ menu
   now closes on a tap outside / Escape in every one of them.
 - **Shifts auto-install (done — #42):** a member the manager adds to the
   shifts tool gets "משמרות" on their home screen by itself; an employee with no
