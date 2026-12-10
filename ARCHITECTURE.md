@@ -1298,6 +1298,73 @@ link", and a 404 does not confirm the screen exists.
 
 ---
 
+## 47. A Staff Member's Phone Lives in `app_metadata`, Written Once at Creation
+
+**Decision:** The optional Israeli mobile a manager types when adding an employee
+is normalized (`9725XXXXXXXX`) and stored as `app_metadata.cortex_staff_phone`,
+by the service role, only on an account the add just created (in the same write
+as the #42 flags). It is used only to point the WhatsApp link at that number.
+Bulk add reuses the single add intent row by row. There is no bulk write.
+
+**Reasoning:** This needs no migration. Only the server can write the value, and an
+existing account the manager merely linked is never touched. Going through the
+same intent keeps one set of checks and permissions for one employee or twenty.
+
+---
+
+## 48. An Employee Without Email Gets an Internal Address Built From the Phone
+
+**Decision:** When a manager adds an employee with a phone and no email, the
+account's email is `<9725XXXXXXXX>@staff.binael.co` (`lib/staff-email.ts`). The
+login field takes "phone or email" and turns a phone into that address; no screen
+shows the address (the phone is shown instead). The add refuses a phone whose
+address already exists (it never links an existing account by phone), and the app
+refuses the domain at signup, in the add form and in the candidate invite.
+"Forgot password" with a phone sends nothing and says to contact the manager
+(the same line for every number). A FORGOTTEN password is recovered by the
+manager: the staff screen shows "send a password reset link" for an internal-address
+account that belongs to THIS business only (removed memberships count), is not an
+admin (nor a platform owner) and has already set a password. It is the same
+one-time link as #42 (same intent, gates 1–3 and 5; gate 4 accepts "internal
+address" instead of the first-login flag). After the mint every gate runs again,
+and the account gets `cortex_must_set_password`, so the link can only end in a
+new password (never a silent way into the account). The `ai_log` row records
+`reset: true` but never the link. An account with a real email gets no reset
+button — it has "forgot password". Signing out asks first; the phone-only wording
+says a forgotten password needs a link from the manager. Nothing signs a user out
+on a timer: the app has no idle/timebox logic, and Supabase's session timebox and
+inactivity timeout are off in `config.toml` (the hosted project must match, in
+the dashboard).
+
+**Reasoning:** Supabase accounts need an email or an SMS-backed phone identity; an
+address derived from the phone needs no SMS provider, no migration and no
+`packages` change, and the existing first-login link (#42) works unchanged. One
+phone maps to one address, and emails are unique, so two employees can never share
+one; refusing an existing address means a squatted number can block an add but
+can never hand someone else's account to a manager.
+
+---
+
+## 49. "Continue with Google" Links Google to the Account the Link Opened; Off by Default
+
+**Decision:** On the forced set-password screen (the first-login link), a "המשך עם
+Google" button links a Google identity to the signed-in account
+(`linkIdentity`). The return route (`/google-linked`) exchanges the code, then
+re-reads the account with the service client and, only if it has a Google
+identity WITH THE ACCOUNT'S OWN EMAIL, clears the two first-login flags (a Google
+identity for another email is unlinked at once — the manager also holds the link
+and must not attach their own Google) and voids any outstanding link — the
+same order as choosing a password (`lib/google-link-server.ts`). The login screen
+gets "המשך עם Google" for signing in with a linked identity. Everything is hidden
+unless `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`.
+
+**Reasoning:** An employee who would rather not invent a password gets a sign-in
+they already own, without a second account; the flags are the gate for manager
+links, so they may only drop on a fact the server verified. A build-time switch
+keeps the app byte-for-byte as before until Google and Supabase are configured.
+
+---
+
 ## 50. Passkeys (Fingerprint / Face ID) Through Supabase's Beta API, Behind a Flag
 
 **Decision:** Sign-in with a passkey uses Supabase Auth's beta passkey API

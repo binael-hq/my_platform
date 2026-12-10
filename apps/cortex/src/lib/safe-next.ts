@@ -16,5 +16,8 @@ export function safeRelativePath(raw: string | null | undefined, fallback: strin
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
     return fallback;
   }
+  // Control characters and backslashes anywhere: browsers drop tabs/newlines while
+  // parsing a URL, so "/<TAB>/evil.com" would become "//evil.com" (another site).
+  if (/[\u0000-\u001f\u007f\\]/.test(raw)) return fallback;
   return raw;
 }

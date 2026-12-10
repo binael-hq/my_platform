@@ -8,19 +8,21 @@
  *
  * TYPES (the user's own, decision 4A): each row carries its type's colour as a
  * stripe on its leading edge and the type's name under the list's; the
- * floating bar (ListsBar) has 🔍 (search by name) and 🏷 (filter by type, or
- * "No type"). While types are unavailable (tables not migrated, or a read
- * error) the rows have no stripe and the bar no 🏷 — the lists always show.
- * The bar shows even with no lists yet (under the empty card).
+ * floating bar (ListsBar) has 🔍 (the search field opens at the TOP of this
+ * screen) and 🏷 (the types row opens above the bar). While types are
+ * unavailable (tables not migrated, or a read error) the rows have no stripe
+ * and the bar no 🏷 — the lists always show.
+ * The bar shows from the first frame — while loading, on an error, with no
+ * lists yet — so it never moves (bar v2).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { useShoppingLists } from "@/lib/query/useShoppingList";
 import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import type { ListSummary, ListType } from "../logic";
 import { typeColorClasses } from "../typeColors";
-import { ListsBar, type TypeFilter } from "./ShoppingBar";
+import { ListsBar, SearchRow, focusBarButton, type BarMode, type TypeFilter } from "./ShoppingBar";
 import { AddButton, EmptyCard, LoadingAnnouncement, RetryButton, SKELETON } from "./shared";
 
 export function MyListsScreen({
@@ -35,6 +37,13 @@ export function MyListsScreen({
   const typesQ = useShoppingTypes();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [mode, setMode] = useState<BarMode>("rest");
+  /** One at a time: what closes stops filtering (search text, type filter). */
+  function changeMode(next: BarMode) {
+    if (mode === "search" && next !== "search") setSearch("");
+    if (mode === "types" && next !== "types") setTypeFilter("all");
+    setMode(next);
+  }
 
   const needle = search.trim().toLocaleLowerCase(locale);
   const matchesType = (l: ListSummary) => {
@@ -46,8 +55,9 @@ export function MyListsScreen({
     (l) => (needle === "" || l.name.toLocaleLowerCase(locale).includes(needle)) && matchesType(l),
   );
 
+  let content: ReactNode;
   if (isLoading) {
-    return (
+    content = (
       <>
         <LoadingAnnouncement />
         <ul className="flex flex-col gap-xs" aria-hidden="true">
@@ -57,14 +67,11 @@ export function MyListsScreen({
         </ul>
       </>
     );
-  }
-  if (isError) {
-    return <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />;
-  }
-
-  return (
-    <>
-      {lists.length === 0 ? (
+  } else if (isError) {
+    content = <EmptyCard titleKey="shopping.loadFailed" action={<RetryButton onRetry={refetch} />} />;
+  } else {
+    content =
+      lists.length === 0 ? (
         // No lists yet — the bar below still shows (🏷 can create types now).
         <EmptyCard
           titleKey="shopping.noListsTitle"
@@ -81,22 +88,45 @@ export function MyListsScreen({
             <li key={l.id}>
               <ListRow
                 list={l}
-                // undefined = types unavailable (no stripe); null = no type.
-                type={typesQ.available ? typesQ.typeOf(l.id) : undefined}
+                // undefined = types unavailable (no stripe); null = no type —
+                // also while the types load, so the stripe is there at once.
+                type={typesQ.available ? typesQ.typeOf(l.id) : typesQ.isPending ? null : undefined}
                 onOpen={() => onOpen(l.id)}
               />
             </li>
           ))}
         </ul>
-      )}
+      );
+  }
+
+  return (
+    <>
+      {mode === "search" ? (
+        // 🔍 opens the search field at the TOP of the screen (the bar stays).
+        <div className="sticky top-sm z-30">
+          <SearchRow
+            placeholderKey="shopping.searchListsPlaceholder"
+            value={search}
+            onChange={setSearch}
+            onClose={() => {
+              changeMode("rest");
+              focusBarButton("search");
+            }}
+          />
+        </div>
+      ) : null}
+
+      {content}
 
       {/* The bottom dock — the list screen's `sticky bottom-sm` + `mt-auto`.
-          Always there once loaded, even with no lists yet. */}
+          Always there, from the first frame. */}
       <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
         <ListsBar
-          search={search}
-          onSearchChange={setSearch}
+          mode={mode}
+          onModeChange={changeMode}
           types={typesQ.available ? typesQ.types : null}
+          // isPending, not isLoading: offline it is paused, still "not known yet".
+          typesLoading={typesQ.isPending}
           typeFilter={typeFilter}
           onTypeFilterChange={setTypeFilter}
         />

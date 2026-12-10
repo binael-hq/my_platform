@@ -31,7 +31,15 @@ export type IntentResult<T = unknown> =
         | "weekClosed"
         /** Staff first-login link: the employee already signed in, or the account
          * existed before they were added — they sign in with their own details. */
-        | "loginLinkNotEligible";
+        | "loginLinkNotEligible"
+        /** Staff add: the phone is not an Israeli mobile number. */
+        | "invalidPhone"
+        /** Staff add: neither an email nor a phone was given. */
+        | "contactMissing"
+        /** Staff add (no email): this phone already has an account (#48). */
+        | "phoneInUse"
+        /** Staff add: the email is malformed or in the internal staff domain. */
+        | "invalidEmail";
     };
 
 /**
@@ -107,6 +115,18 @@ export async function runIntentAction(
     }
     if (/loginLinkNotEligible/.test(message)) {
       return { ok: false, code: "loginLinkNotEligible" };
+    }
+    if (/invalidPhone/.test(message)) {
+      return { ok: false, code: "invalidPhone" };
+    }
+    if (/contactMissing/.test(message)) {
+      return { ok: false, code: "contactMissing" };
+    }
+    if (/phoneInUse/.test(message)) {
+      return { ok: false, code: "phoneInUse" };
+    }
+    if (/\binvalidEmail\b/.test(message)) {
+      return { ok: false, code: "invalidEmail" };
     }
     if (/weekClosed/.test(message)) {
       return { ok: false, code: "weekClosed" };

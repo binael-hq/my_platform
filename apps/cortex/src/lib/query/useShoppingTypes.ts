@@ -6,8 +6,9 @@
  * hooks.
  *
  * NEVER BLOCKS THE LISTS: `available` is false while the types tables are not
- * migrated (the server says so), while loading, AND on any read error — the
- * screens then simply show the lists without types.
+ * migrated (the server says so), while loading, AND on a read error with
+ * nothing read yet — the screens then simply show the lists without types. A
+ * failed RE-read keeps the last types (the bar and the stripes don't flicker).
  */
 import { useQuery } from "@tanstack/react-query";
 import { runIntentAction } from "@/cortex/actions";
@@ -24,7 +25,7 @@ export function useShoppingTypes() {
       return res.data as ListTypes;
     },
   });
-  const data = query.isError ? null : (query.data ?? null);
+  const data = query.data ?? null;
   const types: ListType[] = data?.types ?? [];
   const links = data?.links ?? {};
   const byId = new Map(types.map((t) => [t.id, t]));

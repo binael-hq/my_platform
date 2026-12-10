@@ -14,11 +14,25 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Passkeys (in progress, off by default):** sign-in with fingerprint / Face ID
+- **Passkeys (done — #38, off by default):** sign-in with fingerprint / Face ID
   through Supabase's beta passkeys — a login button, a one-time "add" offer and a
   device list in My account, all hidden unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`
   (ARCHITECTURE.md #50). No migration.
-- **Platform admin (in progress):** a "ניהול מערכת" screen under the profile
+- **Continue with Google (done — #36, off by default):** on the first-login
+  set-password screen an employee can link Google instead of choosing a password,
+  and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
+  (ARCHITECTURE.md #49). No migration.
+- **Staff by phone + bulk (done — #33):** an optional Israeli mobile when adding
+  an employee (WhatsApp opens a chat with them), and adding up to 20 employees at
+  once (rows or a pasted list) with a WhatsApp link per employee. No migration.
+- **Staff without email (done — #35):** an employee can be added with a phone
+  only; they get an internal address (`<phone>@staff.binael.co`) that no screen
+  shows, sign in with "phone or email" + password, and "forgot password" with a
+  phone says to ask the manager for a new link (ARCHITECTURE.md #48). No migration.
+- **Staff redesign (done — #32):** the staff tool has the other tools' layout
+  — Employees / Add in a floating bottom bar with ☰ (Roles), like shifts, Hebrew role names
+  ("מנהל" / "עובד"). Same logic and permissions. No migration.
+- **Platform admin (done — #30):** a "ניהול מערכת" screen under the profile
   (`/profile/admin`), only for platform owners (`platform_admins`; everyone else
   gets a 404, checked on the server): all users (email, name, registered, last
   sign-in, businesses + roles, search) and all businesses with their members; a
@@ -85,6 +99,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   Polish: "Try again" on a failed load, keyboard focus in dialogs and ☰,
   Escape cancels an item edit, an armed "Delete?" disarms by itself.
   Logic tests: `pnpm --filter @platform/cortex smoke:shopping` (in-memory, no DB).
+  Bar v2: the floating bar keeps its shape — ＋ / 🏷 open a row above it, 🔍
+  opens the search at the top; stable from the first frame; 44px taps.
   Polish review: long quantities and type names no longer hide text, a
   full-height tick target, named row actions; open findings in the roadmap.
   Personal training: in progress, stage 1 (plans each in their own small root

@@ -1,31 +1,41 @@
 "use client";
 
 /**
- * The list's floating bar — the orders bar's chrome (translucent card, backdrop
- * blur), held by ListScreen's bottom dock (`sticky bottom-sm` + `mt-auto`), in
- * the tool's amber. It is the list's main place for actions. At rest:
+ * The shopping bars — the orders bar's chrome (translucent card, backdrop
+ * blur), held by each screen's bottom dock (`sticky bottom-sm` + `mt-auto`), in
+ * the tool's amber.
  *
- *   ☰  menu    — opens above the bar: Rename list, List type (while types are
- *                available), Clear bought (asks first; disabled while nothing
- *                is bought), Delete list.
- *   ＋  add     — the bar itself turns into the add row: ✕ · name · quantity · +.
- *                It stays open until ✕, so items go in one after another (Enter
- *                adds too; the fields clear and focus returns to the name).
- *                ITEM MEMORY (stage 3): from 2 typed characters, up to 5 names
- *                from all my lists (bought ones too) open ABOVE the row — the
- *                bar itself is unchanged. A pick fills the name only and moves
- *                to the quantity; ↑/↓ + Enter pick by keyboard, Escape hides.
- *   🔍 search  — the bar turns into a search field filtering the list; ✕ clears
- *                it and folds back.
- *   ✓  bought  — shows / hides the "Bought" section, with how many are in it.
+ * THE BAR NEVER CHANGES SHAPE (bar v2). What a button opens appears ELSEWHERE
+ * and the button stays lit (aria-expanded) while it is open:
+ *   ＋ add, 🏷 types — a row ABOVE the bar (in the dock);
+ *   🔍 search       — a field at the TOP of the screen (the screen renders it).
+ * One at a time: the SCREEN holds the mode (BarMode). Opening another one, or
+ * tapping the lit button again, closes the open one and drops what it did
+ * (the search text, the type filter). ✕ in a row does the same and puts the
+ * focus back on its bar button.
  *
- * Width: the rest bar hugs its buttons (`w-fit`, as in orders); the add and
- * search rows take `w-[min(100%,28rem)]`. NOT `w-full max-w-md`: in this design
- * system `md` is also a spacing step, so `max-w-md` resolves to 16px and crushed
- * the name field (the same trap the tasks form documents).
+ * STABLE FROM THE FIRST FRAME: the screens show the bar while they load, the
+ * type buttons (☰ / 🏷 on "My lists") are there — disabled — until the types
+ * arrive (they are read after the lists), and the bought count keeps its room
+ * before the number is known. Only when types are really unavailable (not
+ * migrated, read error) do ☰ / 🏷 go.
  *
- * The menu closes on any tap outside it or Escape — a document listener, not a
- * full-screen `fixed` scrim: backdrop-blur makes the bar the containing block
+ * Every button in the bars and their rows is at least 44×44px to tap.
+ *
+ * The list's bar: ☰ (rename / type / clear bought / delete list) · ＋ · 🔍 ·
+ * ✓ bought (show / hide, with how many). "My lists": ☰ (manage types) · 🔍 · 🏷.
+ *
+ * ADD ROW: ✕ · name · quantity · +, open until ✕ (Enter adds; the fields clear).
+ * ITEM MEMORY: from 2 typed characters, up to 5 names from all my lists open
+ * above the row. A pick fills the name only and moves to the quantity; ↑/↓ +
+ * Enter pick by keyboard, Escape hides.
+ *
+ * Widths: the bar hugs its buttons (`w-fit`); the rows take
+ * `w-[min(100%,28rem)]`. NOT `w-full max-w-md`: in this design system `md` is
+ * also a spacing step, so `max-w-md` resolves to 16px.
+ *
+ * The ☰ menu closes on any tap outside it or Escape — a document listener, not
+ * a full-screen `fixed` scrim: backdrop-blur makes the bar the containing block
  * for fixed children, so such a scrim would cover only the bar.
  */
 import { useEffect, useId, useRef, useState, type SVGProps } from "react";
@@ -43,7 +53,13 @@ import {
 import { typeColorClasses } from "../typeColors";
 import { ManageTypesDialog, TypeDot, TypeFormModal } from "./TypeViews";
 
-type Mode = "rest" | "add" | "search";
+/** What a bar has open. Held by the SCREEN — the search field is at its top. */
+export type BarMode = "rest" | "add" | "search" | "types";
+
+/** Back on a bar button once the row it opened closes (the row's ✕ is gone). */
+export function focusBarButton(kind: "add" | "search" | "types") {
+  document.querySelector<HTMLElement>(`[data-bar-button="${kind}"]`)?.focus();
+}
 
 /**
  * The ☰ menu's open state and keyboard focus (both bars): opening moves the
@@ -115,13 +131,19 @@ function useMenu() {
 const surface =
   "flex shrink-0 gap-2xs border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
 const capsule = `${surface} items-center rounded-pill`;
+/** 44×44px — the smallest comfortable tap target (it was 32px). */
 const iconButton =
-  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]";
+/** A bar button whose row / field is open. */
+const lit = "bg-app-amber/15 text-app-amber";
+/** ＋ is already filled: open, it gets a ring instead. */
+const litRing = "ring-2 ring-app-amber/40 ring-offset-2 ring-offset-card";
+const disabledLook = "opacity-[var(--ds-disabled-opacity)]";
 
 export function ShoppingBar({
   onAdd,
-  search,
-  onSearchChange,
+  mode,
+  onModeChange,
   boughtCount,
   showBought,
   onToggleBought,
@@ -130,11 +152,13 @@ export function ShoppingBar({
   onClearBought,
   onSetType,
   toBuyNames,
+  disabled,
 }: {
   /** Resolves true when the item was added (the fields then clear). */
   onAdd: (draft: { name: string; quantity: string }) => Promise<boolean>;
-  search: string;
-  onSearchChange: (next: string) => void;
+  /** What is open — the screen holds it (the search field is at its top). */
+  mode: BarMode;
+  onModeChange: (next: BarMode) => void;
   /** How many are bought; null while the items are still loading (no "0" then). */
   boughtCount: number | null;
   showBought: boolean;
@@ -147,32 +171,22 @@ export function ShoppingBar({
   onSetType?: () => void;
   /** The list's items still to buy — never suggested again while adding. */
   toBuyNames: readonly string[];
+  /** The same bar, not yet usable — while the list itself loads (BarPlaceholder). */
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<Mode>(search !== "" ? "search" : "rest");
   const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
   // Nothing bought — or not known yet — means nothing to show or clear.
   const noBought = boughtCount === null || boughtCount === 0;
+  const toggle = (m: "add" | "search") => {
+    if (mode !== m) return onModeChange(m);
+    // Closing by its own button: the row goes, the focus stays on the button
+    // (iOS does not focus a tapped button by itself).
+    onModeChange("rest");
+    focusBarButton(m);
+  };
 
-  if (mode === "add") {
-    return <AddRow onAdd={onAdd} onClose={() => setMode("rest")} toBuyNames={toBuyNames} />;
-  }
-
-  if (mode === "search") {
-    return (
-      <SearchRow
-        placeholderKey="shopping.searchPlaceholder"
-        value={search}
-        onChange={onSearchChange}
-        onClose={() => {
-          onSearchChange("");
-          setMode("rest");
-        }}
-      />
-    );
-  }
-
-  return (
+  const bar = (
     <div className={`${capsule} w-fit`}>
       <div ref={menuRef} className="relative">
         {menuOpen ? (
@@ -185,7 +199,7 @@ export function ShoppingBar({
               type="button"
               role="menuitem"
               onClick={() => choose(onRename)}
-              className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+              className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
             >
               {t("shopping.renameList")}
             </button>
@@ -194,7 +208,7 @@ export function ShoppingBar({
                 type="button"
                 role="menuitem"
                 onClick={() => choose(onSetType)}
-                className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+                className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
               >
                 {t("shopping.listType")}
               </button>
@@ -205,8 +219,8 @@ export function ShoppingBar({
               // Nothing bought = nothing to clear.
               disabled={noBought}
               onClick={() => choose(onClearBought)}
-              className={`rounded-md px-sm py-xs text-start type-label text-ink interactive ${
-                noBought ? "opacity-[var(--ds-disabled-opacity)]" : ""
+              className={`flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive ${
+                noBought ? disabledLook : ""
               }`}
             >
               {t("shopping.clearBought")}
@@ -215,7 +229,7 @@ export function ShoppingBar({
               type="button"
               role="menuitem"
               onClick={() => choose(onDelete)}
-              className="rounded-md px-sm py-xs text-start type-label text-danger interactive"
+              className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-danger interactive"
             >
               {t("shopping.deleteList")}
             </button>
@@ -227,8 +241,9 @@ export function ShoppingBar({
           aria-label={t("shopping.menu")}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
+          disabled={disabled}
           onClick={() => setMenuOpen((v) => !v)}
-          className={`${iconButton} ${menuOpen ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
+          className={`${iconButton} ${menuOpen ? lit : "text-muted"}`}
         >
           <MenuIcon width={18} height={18} />
         </button>
@@ -236,17 +251,23 @@ export function ShoppingBar({
       <span className="h-5 w-px shrink-0 bg-hairline" aria-hidden="true" />
       <button
         type="button"
+        disabled={disabled}
+        data-bar-button="add"
         aria-label={t("shopping.addItem")}
-        onClick={() => setMode("add")}
-        className={`${iconButton} bg-app-amber text-on-fill`}
+        aria-expanded={mode === "add"}
+        onClick={() => toggle("add")}
+        className={`${iconButton} bg-app-amber text-on-fill ${mode === "add" ? litRing : ""}`}
       >
         <PlusIcon width={18} height={18} />
       </button>
       <button
         type="button"
+        disabled={disabled}
+        data-bar-button="search"
         aria-label={t("shopping.search")}
-        onClick={() => setMode("search")}
-        className={`${iconButton} text-muted`}
+        aria-expanded={mode === "search"}
+        onClick={() => toggle("search")}
+        className={`${iconButton} ${mode === "search" ? lit : "text-muted"}`}
       >
         <SearchIcon width={18} height={18} />
       </button>
@@ -256,24 +277,62 @@ export function ShoppingBar({
         aria-label={t(showBought ? "shopping.hideBought" : "shopping.showBought")}
         disabled={noBought}
         onClick={onToggleBought}
-        className={`flex h-8 shrink-0 items-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
-          noBought
-            ? "text-muted opacity-[var(--ds-disabled-opacity)]"
-            : showBought
-              ? "bg-app-amber/15 text-app-amber"
-              : "text-muted"
+        className={`flex h-11 shrink-0 items-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
+          noBought ? `text-muted ${disabledLook}` : showBought ? lit : "text-muted"
         }`}
       >
         <CheckIcon width={16} height={16} aria-hidden />
         {t("shopping.boughtHeading")}
-        {/* No number until the items are read — never a wrong "0". */}
-        {boughtCount === null ? null : <span dir="ltr">{boughtCount}</span>}
+        {/* No number until the items are read — never a wrong "0" — but its
+            room is kept (invisible "0"), so the bar does not grow when it comes. */}
+        <span dir="ltr" className={`tabular-nums ${boughtCount === null ? "invisible" : ""}`}>
+          {boughtCount ?? 0}
+        </span>
       </button>
+    </div>
+  );
+
+  return (
+    // The add row opens ABOVE the bar; the bar stays as it is, ＋ lit. The
+    // wrapper is always there: the bar must not remount when the row comes
+    // or goes (a remount would drop the focus from its button).
+    <div className="flex w-full flex-col items-center gap-xs">
+      {mode === "add" ? (
+        <AddRow
+          onAdd={onAdd}
+          toBuyNames={toBuyNames}
+          onClose={() => {
+            onModeChange("rest");
+            focusBarButton("add");
+          }}
+        />
+      ) : null}
+      {bar}
     </div>
   );
 }
 
-/** ✕ · name · quantity · + — the bar as the add row. */
+/** The list's bar while the list itself is read — same size, nothing usable. */
+export function BarPlaceholder() {
+  const noop = () => {};
+  return (
+    <ShoppingBar
+      disabled
+      onAdd={async () => false}
+      mode="rest"
+      onModeChange={noop}
+      boughtCount={null}
+      showBought
+      onToggleBought={noop}
+      onRename={noop}
+      onDelete={noop}
+      onClearBought={noop}
+      toBuyNames={[]}
+    />
+  );
+}
+
+/** ✕ · name · quantity · + — the add row, above the bar. */
 function AddRow({
   onAdd,
   onClose,
@@ -362,7 +421,7 @@ function AddRow({
               // Keep the focus in the name field while tapping an option.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => pick(s)}
-              className={`cursor-pointer truncate rounded-md px-sm py-xs text-start type-label interactive ${
+              className={`flex min-h-11 cursor-pointer items-center truncate rounded-md px-sm text-start type-label interactive ${
                 i === active ? "bg-app-amber/15 text-app-amber" : "text-ink"
               }`}
             >
@@ -427,63 +486,45 @@ function AddRow({
  * The floating bar on "My lists" — the same chrome as the list's bar:
  *
  *   ☰  menu   — opens above the bar: "Manage types" (ManageTypesDialog —
- *               rename, recolour, delete). Only while types are available.
- *   🔍 search — the bar turns into a search row filtering the lists by name.
- *   🏷 types  — the bar turns into the types filter row: All / each of MY types
- *               / No type, and ＋ to create a type. Only while types are
- *               available (tables migrated); ✕ clears the filter.
+ *               rename, recolour, delete).
+ *   🔍 search — the search field opens at the TOP of the screen (the screen).
+ *   🏷 types  — the types filter row opens ABOVE the bar: All / each of MY
+ *               types / No type, and ＋ to create a type.
+ * ☰ and 🏷 are there, disabled, while the types load; they go only when types
+ * are unavailable (tables not migrated, read error).
  */
 export function ListsBar({
-  search,
-  onSearchChange,
+  mode,
+  onModeChange,
   types,
+  typesLoading,
   typeFilter,
   onTypeFilterChange,
 }: {
-  search: string;
-  onSearchChange: (next: string) => void;
-  /** The user's types, or null while types are unavailable — then no 🏷. */
+  mode: BarMode;
+  onModeChange: (next: BarMode) => void;
+  /** The user's types, or null while they are not (yet) available. */
   types: readonly ListType[] | null;
+  /** The types are still being read — ☰ / 🏷 keep their place, disabled. */
+  typesLoading: boolean;
   typeFilter: TypeFilter;
   onTypeFilterChange: (next: TypeFilter) => void;
 }) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<"rest" | "search" | "types">(
-    search !== "" ? "search" : typeFilter !== "all" ? "types" : "rest",
-  );
   const [managing, setManaging] = useState(false);
   // Same menu behaviour as the list's bar (useMenu).
   const { open: menuOpen, setOpen: setMenuOpen, menuRef, buttonRef: menuButtonRef, choose } = useMenu();
+  const showTypes = types !== null || typesLoading;
+  const typesReady = types !== null;
+  const toggle = (m: "search" | "types") => {
+    if (mode !== m) return onModeChange(m);
+    onModeChange("rest");
+    focusBarButton(m);
+  };
 
-  if (mode === "search") {
-    return (
-      <SearchRow
-        placeholderKey="shopping.searchListsPlaceholder"
-        value={search}
-        onChange={onSearchChange}
-        onClose={() => {
-          onSearchChange("");
-          setMode("rest");
-        }}
-      />
-    );
-  }
-  if (mode === "types" && types) {
-    return (
-      <TypeFilterRow
-        types={types}
-        value={typeFilter}
-        onChange={onTypeFilterChange}
-        onClose={() => {
-          onTypeFilterChange("all");
-          setMode("rest");
-        }}
-      />
-    );
-  }
-  return (
+  const bar = (
     <div className={`${capsule} w-fit`}>
-      {types ? (
+      {showTypes ? (
         <>
           <div ref={menuRef} className="relative">
             {menuOpen ? (
@@ -496,7 +537,7 @@ export function ListsBar({
                   type="button"
                   role="menuitem"
                   onClick={() => choose(() => setManaging(true))}
-                  className="rounded-md px-sm py-xs text-start type-label text-ink interactive"
+                  className="flex min-h-11 items-center rounded-md px-sm text-start type-label text-ink interactive"
                 >
                   {t("shopping.manageTypes")}
                 </button>
@@ -508,8 +549,9 @@ export function ListsBar({
               aria-label={t("shopping.menu")}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
+              disabled={!typesReady}
               onClick={() => setMenuOpen((v) => !v)}
-              className={`${iconButton} ${menuOpen ? "bg-app-amber/15 text-app-amber" : "text-muted"}`}
+              className={`${iconButton} ${menuOpen ? lit : "text-muted"} ${typesReady ? "" : disabledLook}`}
             >
               <MenuIcon width={18} height={18} />
             </button>
@@ -524,22 +566,46 @@ export function ListsBar({
         : null}
       <button
         type="button"
+        data-bar-button="search"
         aria-label={t("shopping.searchLists")}
-        onClick={() => setMode("search")}
-        className={`${iconButton} text-muted`}
+        aria-expanded={mode === "search"}
+        onClick={() => toggle("search")}
+        className={`${iconButton} ${mode === "search" ? lit : "text-muted"}`}
       >
         <SearchIcon width={18} height={18} />
       </button>
-      {types ? (
+      {showTypes ? (
         <button
           type="button"
+          data-bar-button="types"
           aria-label={t("shopping.filterByType")}
-          onClick={() => setMode("types")}
-          className={`${iconButton} text-muted`}
+          aria-expanded={mode === "types"}
+          disabled={!typesReady}
+          onClick={() => toggle("types")}
+          className={`${iconButton} ${mode === "types" ? lit : "text-muted"} ${typesReady ? "" : disabledLook}`}
         >
           <TagIcon width={18} height={18} />
         </button>
       ) : null}
+    </div>
+  );
+
+  return (
+    // The types row opens ABOVE the bar; the bar stays as it is, 🏷 lit. The
+    // wrapper is always there, so the bar never remounts (see ShoppingBar).
+    <div className="flex w-full flex-col items-center gap-xs">
+      {mode === "types" && types ? (
+        <TypeFilterRow
+          types={types}
+          value={typeFilter}
+          onChange={onTypeFilterChange}
+          onClose={() => {
+            onModeChange("rest");
+            focusBarButton("types");
+          }}
+        />
+      ) : null}
+      {bar}
     </div>
   );
 }
@@ -548,7 +614,7 @@ export function ListsBar({
 export type TypeFilter = "all" | "none" | string;
 
 /**
- * ✕ · All · each type · No type · ＋ — the bar as the types filter row. The
+ * ✕ · All · each type · No type · ＋ — the types filter row, above the bar. The
  * chips wrap onto more lines when there are many (never cut off); ＋ creates a
  * type (NewTypeModal).
  */
@@ -566,14 +632,14 @@ function TypeFilterRow({
   const { t } = useI18n();
   const [creating, setCreating] = useState(false);
   const chip = (active: boolean, filled: string) =>
-    `flex h-8 shrink-0 items-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
+    `flex h-11 min-w-11 shrink-0 items-center justify-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
       active ? filled : "text-ink"
     }`;
 
   return (
     // The chips WRAP onto more lines (a sideways scroll cut the last chip at
     // the ＋). So the capsule is rounded-xl, not a pill: one line looks the
-    // same (40px tall), two lines still look like one floating surface.
+    // same, two lines still look like one floating surface.
     // ✕ and ＋ stay on the first line (items-start).
     <div className={`${surface} w-[min(100%,28rem)] items-start rounded-xl`}>
       <button
@@ -666,8 +732,8 @@ function TagIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** 🔍 · field · ✕ — the bar as a search row (filters as you type). */
-function SearchRow({
+/** 🔍 · field · ✕ — the search field at the TOP of a screen (filters as you type). */
+export function SearchRow({
   placeholderKey,
   value,
   onChange,
@@ -686,16 +752,24 @@ function SearchRow({
   }, []);
 
   return (
-    <label className={`${capsule} w-[min(100%,28rem)] ps-sm text-muted`}>
+    <label className={`${capsule} w-full ps-sm text-muted`}>
       <SearchIcon width={16} height={16} aria-hidden className="shrink-0" />
       <input
         ref={inputRef}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        // Escape closes the search, like the other rows and the dialogs.
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            onClose();
+          }
+        }}
         placeholder={t(placeholderKey)}
         aria-label={t(placeholderKey)}
-        className="min-w-0 flex-1 bg-transparent py-2xs type-label text-ink outline-none placeholder:text-muted"
+        // Our ✕ closes; the browser's own clear (×) would be a second one.
+        className="min-w-0 flex-1 bg-transparent py-2xs type-label text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />
       <button
         type="button"
