@@ -1321,9 +1321,18 @@ shows the address (the phone is shown instead). The add refuses a phone whose
 address already exists (it never links an existing account by phone), and the app
 refuses the domain at signup, in the add form and in the candidate invite.
 "Forgot password" with a phone sends nothing and says to contact the manager
-(the same line for every number). Recovering a FORGOTTEN password of such an
-account is still open (see the Roadmap): today's first-login link stops once a
-password is set (#42/#45).
+(the same line for every number). A FORGOTTEN password is recovered by the
+manager: the staff screen shows "send a password reset link" for an internal-address
+account that belongs to THIS business only (removed memberships count), is not an
+admin and has already set a password. It is the same one-time link as #42 (same
+intent, gates 1–3 and 5; gate 4 accepts "internal address" instead of the
+first-login flag), with the same post-mint re-check, and the `ai_log` row records
+`reset: true` but never the link. An account with a real email gets no reset
+button — it has "forgot password". Signing out asks first; the phone-only wording
+says a forgotten password needs a link from the manager. Nothing signs a user out
+on a timer: the app has no idle/timebox logic, and Supabase's session timebox and
+inactivity timeout are off in `config.toml` (the hosted project must match, in
+the dashboard).
 
 **Reasoning:** Supabase accounts need an email or an SMS-backed phone identity; an
 address derived from the phone needs no SMS provider, no migration and no

@@ -19,9 +19,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Screen } from "@/components/profile/Screen";
-import { ListSection, ListRow, ListAction } from "@/components/profile/SettingsList";
+import { ListSection, ListRow } from "@/components/profile/SettingsList";
+import { SignOutRow } from "@/components/profile/SignOutRow";
 import { placeholderRoute } from "@/components/profile/placeholders";
-import { signOutAction } from "./actions";
 import { AvatarPicker } from "./AvatarPicker";
 import {
   MenuIcon,
@@ -199,9 +199,7 @@ export function ProfileView({
           redirects to /login. */}
       <ListSection title={t("profile.sectionSession")}>
         <ListRow href="/profile/account" icon={<LockIcon />} label={t("profile.myAccount")} />
-        <form action={signOutAction}>
-          <ListAction label={t("session.signOut")} destructive />
-        </form>
+        <SignOutRow email={email} />
       </ListSection>
     </Screen>
   );

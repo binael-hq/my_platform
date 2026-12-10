@@ -34,6 +34,16 @@
  * their own details). A target outside the org, or an actor without the
  * permission → "denied".
  *
+ * ═══ RESET LINK — A PHONE-ONLY EMPLOYEE WHO FORGOT THEIR PASSWORD ═════════════
+ * An account with an INTERNAL address (lib/staff-email.ts, #48) has no mailbox,
+ * so "forgot password" cannot reach it. For such an account gate 4 is replaced
+ * by "the address is internal": the manager may send a RESET link even after a
+ * password was chosen — gates 1, 2, 3 (this business ONLY, removed memberships
+ * included) and 5 (never an admin) still hold. Only the staff tool asks for it
+ * (`allowReset`); the platform-admin screen keeps the first-login rule. The
+ * ai_log row of `staff.issue_login_link` records it (`reset: true`), never the
+ * link (`redactInLog`).
+ *
  * RACE: the flag is re-read AFTER the token is minted; if the employee chose a
  * password in between, the fresh token is discarded (only we ever saw it).
  *
@@ -49,6 +59,7 @@ import {
   pendingPasswordOrg,
 } from "@/lib/pending-password";
 import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
+import { internalStaffPhone, isInternalStaffEmail } from "@/lib/staff-email";
 
 /**
  * app_metadata key: the employee's Israeli mobile ("9725XXXXXXXX") as the
@@ -83,10 +94,14 @@ export interface StaffLoginLink {
   /** The employee's mobile ("9725XXXXXXXX") when the manager gave one, else null —
    * WhatsApp then opens a chat with that number instead of the contact picker. */
   phone: string | null;
+  /** A password RESET for a phone-only employee (not their first login). */
+  reset: boolean;
 }
 
 type Eligibility =
-  | { ok: true; email: string; phone: string | null }
+  /** kind "first": the first-login flag for this org; "reset": an internal-address
+   * account with a password (only when the caller allowed resets). */
+  | { ok: true; email: string; phone: string | null; kind: "first" | "reset" }
   | { ok: false; error: string };
 
 /** Gate 1: the actor holds members.manage in the active org. */
@@ -134,6 +149,7 @@ export async function checkLoginLinkTarget(
   serviceDb: SupabaseClient,
   orgId: string,
   userId: string,
+  options: { allowReset?: boolean } = {},
 ): Promise<Eligibility> {
   const membership = await soleMembershipIn(serviceDb, orgId, userId);
   if ("error" in membership) return { ok: false, error: membership.error };
@@ -141,8 +157,11 @@ export async function checkLoginLinkTarget(
   const uRes = await serviceDb.auth.admin.getUserById(userId);
   const user = uRes.data?.user;
   if (uRes.error || !user || !user.email) return { ok: false, error: "failed" };
-  // Gate 4: created by THIS org's staff tool and no password chosen yet.
-  if (pendingPasswordOrg(user) !== orgId) return { ok: false, error: "loginLinkNotEligible" };
+  // Gate 4: created by THIS org's staff tool and no password chosen yet — or, for
+  // a reset (staff tool only), an internal-address account (no mailbox).
+  const flagged = pendingPasswordOrg(user) === orgId;
+  const resettable = !flagged && options.allowReset === true && isInternalStaffEmail(user.email);
+  if (!flagged && !resettable) return { ok: false, error: "loginLinkNotEligible" };
 
   // Gate 5: never for an ADMIN of this org.
   const mrRes = await serviceDb
@@ -161,7 +180,13 @@ export async function checkLoginLinkTarget(
     if ((adminRes.data ?? []).length > 0) return { ok: false, error: "loginLinkNotEligible" };
   }
 
-  return { ok: true, email: user.email, phone: staffPhoneOf(user) };
+  return {
+    ok: true,
+    email: user.email,
+    // The internal address IS the phone; a pre-#48 account may carry it in metadata.
+    phone: staffPhoneOf(user) ?? internalStaffPhone(user.email),
+    kind: flagged ? "first" : "reset",
+  };
 }
 
 /**
@@ -208,16 +233,28 @@ export async function issueStaffLoginLinkCore(
 
   if (!(await actorMayManage(rlsDb, orgId))) return { error: "denied" };
 
-  const target = await checkLoginLinkTarget(serviceDb, orgId, userId);
+  const target = await checkLoginLinkTarget(serviceDb, orgId, userId, { allowReset: true });
   if (!target.ok) return { error: target.error };
 
   // The org name through the ACTOR's client — they are a member, so RLS allows it.
   const orgRes = await rlsDb.from("organizations").select("name").eq("id", orgId).maybeSingle();
   const orgName = (orgRes.data as { name: string } | null)?.name ?? "";
 
-  const minted = await mintLoginLink(serviceDb, { userId, orgId, email: target.email, baseUrl });
+  const minted = await mintLoginLink(serviceDb, {
+    userId,
+    orgId,
+    email: target.email,
+    baseUrl,
+    kind: target.kind,
+  });
   if ("error" in minted) return minted;
-  return { link: minted.link, orgName, expiresInMinutes: LOGIN_LINK_TTL_MINUTES, phone: target.phone };
+  return {
+    link: minted.link,
+    orgName,
+    expiresInMinutes: LOGIN_LINK_TTL_MINUTES,
+    phone: target.phone,
+    reset: target.kind === "reset",
+  };
 }
 
 /**
@@ -227,9 +264,18 @@ export async function issueStaffLoginLinkCore(
  */
 export async function mintLoginLink(
   serviceDb: SupabaseClient,
-  input: { userId: string; orgId: string; email: string; baseUrl: string },
+  input: {
+    userId: string;
+    orgId: string;
+    email: string;
+    baseUrl: string;
+    /** "reset" (internal address, staff tool): the re-check is "still an internal
+     * address and still only in this org" instead of the first-login flag. */
+    kind?: "first" | "reset";
+  },
 ): Promise<{ link: string } | { error: string }> {
   const { userId, orgId, email, baseUrl } = input;
+  const kind = input.kind ?? "first";
   // Admin generateLink does NOT send an email; we only take the hashed token.
   const gen = await serviceDb.auth.admin.generateLink({ type: "recovery", email });
   const hashed = gen.data?.properties?.hashed_token;
@@ -238,32 +284,48 @@ export async function mintLoginLink(
   // Close the check→mint race: if the employee chose a password meanwhile (flag
   // cleared), discard the fresh token — it never leaves this function.
   const again = await serviceDb.auth.admin.getUserById(userId);
-  if (again.error || pendingPasswordOrg(again.data?.user) !== orgId) {
+  if (again.error) return { error: "loginLinkNotEligible" };
+  if (kind === "first" && pendingPasswordOrg(again.data?.user) !== orgId) {
     return { error: "loginLinkNotEligible" };
+  }
+  if (kind === "reset") {
+    const still = await soleMembershipIn(serviceDb, orgId, userId);
+    if ("error" in still || !isInternalStaffEmail(again.data?.user?.email)) {
+      return { error: "loginLinkNotEligible" };
+    }
   }
 
   return { link: `${baseUrl}/join?token_hash=${encodeURIComponent(hashed)}` };
 }
 
-/** Which members of the actor's active org may still get a link (for the
- * "send again" button). Empty for an actor without members.manage. */
+/** Which members of the actor's active org may get a link: `pending` (no
+ * password yet — "send again") and `reset` (internal address with a password —
+ * "send a reset link"). Empty for an actor without members.manage. */
 export async function listPendingLoginsCore(
   deps: StaffLoginLinkDeps,
   input: { orgId: string },
-): Promise<string[]> {
+): Promise<{ pending: string[]; reset: string[] }> {
   const { rlsDb, serviceDb } = deps;
-  if (!input.orgId || !(await actorMayManage(rlsDb, input.orgId))) return [];
+  const none = { pending: [], reset: [] };
+  if (!input.orgId || !(await actorMayManage(rlsDb, input.orgId))) return none;
 
   const mRes = await serviceDb
     .from("memberships")
     .select("user_id")
     .eq("organization_id", input.orgId)
     .is("deleted_at", null);
-  if (mRes.error) return [];
+  if (mRes.error) return none;
   const userIds = ((mRes.data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id);
 
   const checks = await Promise.all(
-    userIds.map(async (id) => ((await checkLoginLinkTarget(serviceDb, input.orgId, id)).ok ? id : null)),
+    userIds.map(async (id) => {
+      const r = await checkLoginLinkTarget(serviceDb, input.orgId, id, { allowReset: true });
+      return r.ok ? { id, kind: r.kind } : null;
+    }),
   );
-  return checks.filter((id): id is string => id !== null);
+  const ok = checks.filter((c): c is { id: string; kind: "first" | "reset" } => c !== null);
+  return {
+    pending: ok.filter((c) => c.kind === "first").map((c) => c.id),
+    reset: ok.filter((c) => c.kind === "reset").map((c) => c.id),
+  };
 }

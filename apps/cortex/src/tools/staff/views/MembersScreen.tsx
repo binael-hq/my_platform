@@ -177,7 +177,10 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
             const rowPending = pending.has(m.membershipId);
             // Still flagged "no password yet" (created by this org's add) — the
             // server decides; we only show the button for those it listed.
-            const noPasswordYet = pendingLogins.has(m.userId);
+            const noPasswordYet = pendingLogins.pending.has(m.userId);
+            // A phone-only employee with a password (#48): the manager can send a
+            // RESET link (they have no mailbox for "forgot password").
+            const canReset = pendingLogins.reset.has(m.userId);
             const roles = rolesByMembership.get(m.membershipId) ?? [];
             return (
               <li key={m.membershipId} className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
@@ -213,6 +216,15 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
                         className="self-start pt-2xs type-label text-app-teal underline-offset-4 hover:underline interactive"
                       >
                         {t("staff.loginLinkResend")}
+                      </button>
+                    ) : canReset ? (
+                      <button
+                        type="button"
+                        onClick={() => loginLink.issue(m.userId, m.membershipId, memberName(m))}
+                        disabled={loginLink.busy}
+                        className="self-start pt-2xs type-label text-app-teal underline-offset-4 hover:underline interactive"
+                      >
+                        {t("staff.resetLinkSend")}
                       </button>
                     ) : null}
                   </div>

@@ -85,18 +85,25 @@ export function ErrorLine({ children }: { children: ReactNode }) {
 /** Cache key for the userIds that may still get a first-login link. */
 export const PENDING_LOGINS_KEY = ["staff", "pendingLogins"] as const;
 
-/** userIds in the active org still flagged "no password yet" (empty for a non-manager — the
- * server gates it on members.manage). Drives the "send login link again" button. */
-export function usePendingLogins(): ReadonlySet<string> {
+/** Who may get a link (empty for a non-manager — the server gates it on
+ * members.manage): `pending` = "no password yet" ("send login link again"),
+ * `reset` = a phone-only employee with a password ("send a reset link", #48). */
+export function usePendingLogins(): { pending: ReadonlySet<string>; reset: ReadonlySet<string> } {
   const query = useQuery({
     queryKey: PENDING_LOGINS_KEY,
-    queryFn: async (): Promise<string[]> => {
+    queryFn: async (): Promise<{ userIds: string[]; resetUserIds: string[] }> => {
       const res = await runIntentAction("staff.list_pending_logins", {});
       if (!res.ok) throw new Error(res.code);
-      return (res.data as { userIds: string[] }).userIds;
+      return res.data as { userIds: string[]; resetUserIds: string[] };
     },
   });
-  return useMemo(() => new Set(query.data ?? []), [query.data]);
+  return useMemo(
+    () => ({
+      pending: new Set(query.data?.userIds ?? []),
+      reset: new Set(query.data?.resetUserIds ?? []),
+    }),
+    [query.data],
+  );
 }
 
 /** True while mounted — guards a setState that resolves after an await. */
@@ -124,7 +131,7 @@ export function LoginLinkPanel({
   const { t } = useI18n();
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
-  const message = t("staff.loginLinkMessage")
+  const message = t(result.reset ? "staff.resetLinkMessage" : "staff.loginLinkMessage")
     .replace("{name}", name)
     .replace("{org}", result.orgName)
     .replace("{link}", result.link);
@@ -143,7 +150,9 @@ export function LoginLinkPanel({
 
   return (
     <div className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
-      <p className="type-heading text-ink">{t("staff.loginLinkTitle").replace("{name}", name)}</p>
+      <p className="type-heading text-ink">
+        {t(result.reset ? "staff.resetLinkTitle" : "staff.loginLinkTitle").replace("{name}", name)}
+      </p>
       {result.phone ? (
         <p className="type-label text-muted">
           {t("staff.loginLinkTo")}{" "}
@@ -151,7 +160,10 @@ export function LoginLinkPanel({
         </p>
       ) : null}
       <p className="type-label text-muted">
-        {t("staff.loginLinkHint").replace("{minutes}", String(result.expiresInMinutes))}
+        {t(result.reset ? "staff.resetLinkHint" : "staff.loginLinkHint").replace(
+          "{minutes}",
+          String(result.expiresInMinutes),
+        )}
       </p>
       <p className="break-all type-caption text-muted" dir="ltr">
         {result.link}

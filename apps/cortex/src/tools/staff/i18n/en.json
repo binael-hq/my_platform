@@ -72,5 +72,9 @@
   "bulkLinked": "Added to the business. They already have an account, so they sign in with their own details (no link).",
   "bulkLinkFailed": "Added, but creating the link failed. You can send one from the Employees tab.",
   "contactMissing": "An email or a mobile number is needed",
-  "phoneInUse": "This number already has an account. It can't be added again without an email."
+  "phoneInUse": "This number already has an account. It can't be added again without an email.",
+  "resetLinkSend": "Send a password reset link",
+  "resetLinkTitle": "Password reset link for {name}",
+  "resetLinkHint": "Send the employee the link. They sign in and choose a new password. The link works once, for {minutes} minutes.",
+  "resetLinkMessage": "Hi {name}, here is a link to choose a new password for {org} on Cortex: {link}"
 }

@@ -140,8 +140,12 @@ export interface StaffLogic {
   addMember(input: AddMemberInput, ctx: Ctx): Promise<{ userId: string }>;
   /** First-login link for an employee with no password yet (server-only, injected). */
   issueLoginLink(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
-  /** userIds in the active org that may still get a first-login link. */
-  listPendingLogins(input: ListPendingLoginsInput, ctx: Ctx): Promise<{ userIds: string[] }>;
+  /** userIds in the active org that may still get a first-login link, and the
+   * phone-only members who may get a reset link (#48). */
+  listPendingLogins(
+    input: ListPendingLoginsInput,
+    ctx: Ctx,
+  ): Promise<{ userIds: string[]; resetUserIds: string[] }>;
 }
 
 export function createStaffLogic({
@@ -340,7 +344,8 @@ export function createStaffLogic({
     },
 
     async listPendingLogins(_input, ctx) {
-      return { userIds: await loginLinks.listPending(ctx) };
+      const { pending, reset } = await loginLinks.listPending(ctx);
+      return { userIds: pending, resetUserIds: reset };
     },
   };
 }

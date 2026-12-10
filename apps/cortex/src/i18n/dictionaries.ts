@@ -158,6 +158,12 @@ const he = {
     noOrgTitle: "אין לך ארגון",
     noOrgHint: "החשבון שלך אינו משויך לאף ארגון. פנה למנהל המערכת כדי שיצרף אותך.",
     signOut: "יציאה",
+    // Asked before every sign-out (#48). The phone-only variant: such an
+    // account has no mailbox, so a forgotten password needs a manager's link.
+    signOutConfirm:
+      'בטוח? כדי להיכנס שוב תצטרך את הסיסמה. אם תשכח אותה, אפשר לאפס אותה דרך "שכחתי סיסמה?" במסך הכניסה.',
+    signOutConfirmPhone:
+      "בטוח? כדי להיכנס שוב תצטרך את הסיסמה. אם תשכח אותה, תצטרך לבקש קישור מהמנהל.",
   },
   // The (app) route-group error boundary. Calm and non-alarming by design —
   // never a crash dump; the technical error goes to the console only.
@@ -564,6 +570,10 @@ const en: Messages = {
     noOrgHint:
       "Your account isn't attached to any organization. Ask an administrator to add you to one.",
     signOut: "Sign out",
+    signOutConfirm:
+      'Are you sure? To sign in again you will need your password. If you forget it, you can reset it with "Forgot password?" on the sign-in screen.',
+    signOutConfirmPhone:
+      "Are you sure? To sign in again you will need your password. If you forget it, you will need to ask your manager for a link.",
   },
   error: {
     title: "Something didn't go as planned",

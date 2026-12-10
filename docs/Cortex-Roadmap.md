@@ -173,12 +173,15 @@ profile shows** (ARCHITECTURE.md #35).
     search, platform admin (incl. its search, by phone with or without dashes),
     profile, "my account", /join. `contactLabel` shows the phone instead.
   - Signup (`signupAction`) and the candidate invite refuse the domain.
-  - **Open (high) — a phone-only employee who FORGETS their password is locked
-    out.** No mailbox for "forgot password", and the manager's link stops once a
-    password was set (gate 4 + trigger 20261208000001); re-adding gives
-    `phoneInUse`. Needs a decision: e.g. let the admin of the employee's (only)
-    business issue a reset link for an internal-address account (re-sets the
-    flags, audited) — a change to the link rules.
+  - **Done — forgotten password of a phone-only employee:** the manager sends a
+    reset link from the staff screen ("שלח קישור לאיפוס סיסמה"). Only for an
+    internal-address account whose ONLY business is this one, never an admin;
+    same intent `staff.issue_login_link` (output `reset: true`), audited in
+    `ai_log` without the link. `list_pending_logins` returns `resetUserIds` too.
+  - Done — "יציאה" asks for confirmation on the profile and "My account"
+    screens (phone-only wording: ask the manager for a link). No auto sign-out
+    in code; check the hosted project's Auth → Sessions (timebox / inactivity
+    should stay off).
   - Open (medium) — a removed phone-only employee can't be re-added by phone
     (the account still exists → `phoneInUse`); same if the first-login flag
     failed to save (logged only).

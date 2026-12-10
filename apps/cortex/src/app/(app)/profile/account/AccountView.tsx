@@ -13,13 +13,13 @@
  */
 import { useActionState, useId, useState } from "react";
 import { Screen } from "@/components/profile/Screen";
-import { ListSection, ListAction } from "@/components/profile/SettingsList";
+import { ListSection } from "@/components/profile/SettingsList";
+import { SignOutRow } from "@/components/profile/SignOutRow";
 import { CheckIcon, InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
 import { PasswordRules } from "@/components/PasswordRules";
 import { isPasswordStrong } from "@/lib/password-rules";
 import { useI18n } from "@/i18n";
-import { signOutAction } from "../actions";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
 import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
 
@@ -158,9 +158,7 @@ export function AccountView({ email }: { email: string }) {
 
       {/* Sign-out — the same lone destructive row as on the profile screen. */}
       <ListSection title={t("account.sectionSession")}>
-        <form action={signOutAction}>
-          <ListAction label={t("session.signOut")} destructive />
-        </form>
+        <SignOutRow email={email} />
       </ListSection>
     </Screen>
   );
