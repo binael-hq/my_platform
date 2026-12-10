@@ -7,6 +7,7 @@
  * re-checked here, per call, from the caller's own session; nothing the browser
  * sends is trusted except the target user id.
  */
+import { revalidatePath } from "next/cache";
 import { getBaseUrl } from "@/lib/base-url";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -65,5 +66,9 @@ export async function setUserBlockedAction(
       auditOrgId: session.orgId,
     },
   );
-  return "error" in res ? { ok: false, error: res.error } : { ok: true };
+  if ("error" in res) return { ok: false, error: res.error };
+  // The action's response carries the re-read page (badge, button, stats, log) —
+  // a client router.refresh() after the await was not reliably picked up.
+  revalidatePath("/tools/admin");
+  return { ok: true };
 }

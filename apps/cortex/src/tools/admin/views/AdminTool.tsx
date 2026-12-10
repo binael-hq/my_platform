@@ -265,11 +265,10 @@ function UserCard({ user, formatDate }: { user: AdminUser; formatDate: (iso: str
   );
 }
 
-/** Block / unblock, behind a confirm. On success the server page is re-read, so
+/** Block / unblock, behind a confirm. On success the action revalidates the page, so
  * the badge, the button and the stats all come from the server again. */
 function BlockControl({ user, name }: { user: AdminUser; name: string }) {
   const { t } = useI18n();
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const next = !user.blocked;
@@ -281,9 +280,8 @@ function BlockControl({ user, name }: { user: AdminUser; name: string }) {
     setError(null);
     try {
       const res = await setUserBlockedAction(user.id, next);
-      if (res.ok) {
-        router.refresh();
-      } else {
+      // On success the action's response already carries the re-read page.
+      if (!res.ok) {
         setError(
           res.error === "cannotBlockSelf"
             ? "platformAdmin.cannotBlockSelf"
