@@ -546,12 +546,19 @@ not the org's name. See ARCHITECTURE.md #38.
     join only); invite codes kept out of `ai_log`. Migrations `20261211000001`
     and `20261211000002`, NOT applied. Tested only on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
-    78/78. No UI, no pages. ARCHITECTURE.md #52.
+    96/96 after the review fixes. No UI, no pages. ARCHITECTURE.md #52.
+    - Review fixes (#41): links only for a standalone org (no parent, no
+      children); the tool must still be installed at join; removing a member
+      also drops their tool installs there; ai_log redaction walks every depth
+      (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
+      existing `auth_user_has_permission` (a small copy remains only to ask
+      about another person, by decision).
     - Next (PR 4/5): the intents that call these functions must set
       `redactInLog` for the code (the ai_log trigger is the second lock).
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
-      non-admin role) is refused by the last-admin guard; nothing is saved.
+      non-admin role) is refused with `invite_returning_last_admin`; nothing is
+      saved.
     - Open: listing an org's open links (for a "manage links" screen); `guest`
       mode; a tool other than `shopping` (needs its target check and preview
       name).

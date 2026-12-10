@@ -1350,13 +1350,21 @@ can never hand someone else's account to a manager.
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
 SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
-`members.manage` in that exact org, the tool installed there, a valid target, at
-most 10 open links per org), `get_public_invite` (anon: list name, the inviter's
+`members.manage` in that exact org, the org STANDALONE — no parent and no orgs
+under it, so a list inside a business is never a door into the business — the
+tool installed there, a valid target, at most 10 open links per org),
+`get_public_invite` (anon: list name, the inviter's
 display name, valid or not; no ids, never an email; unknown and invalid codes
 look the same), `join_invite_link` (one transaction, the link row locked; all
-checks, membership or the return of one who left with every old role wiped, the
-"Member" role, the tool installed, the link marked used), `revoke_invite_link`
-and `remove_org_member` (never a manager, never yourself). The code is 32
+checks again, including standalone and tool still installed; membership or the
+return of one who left with every old role wiped, the "Member" role, the tool
+installed, the link marked used; a returning LAST admin is refused with
+`invite_returning_last_admin` and nothing is saved), `revoke_invite_link` and
+`remove_org_member` (never a manager, never yourself; also drops the removed
+person's tool installs in that org). Checks of the caller use the existing
+`auth_user_has_permission`; a small copy, `private.user_has_permission`, asks
+only about ANOTHER person (the inviter, the person removed), kept on purpose so
+the function every RLS rule calls is not changed (review of #41). The code is 32
 characters from 24 random bytes, made in the database. Tools are allow-listed;
 today only `shopping` (target = the list in that org). `mode` is `member`;
 `guest` is reserved and refused. Migration `20261211000001`.
@@ -1367,9 +1375,10 @@ active membership, passes only if a ticket for exactly that row was written in
 the same transaction. Tickets live in `private.invite_role_tickets` (no grants,
 not even `service_role`); the only writer is `join_invite_link`, after every link
 check passed. A ticket is deleted on use, and the function deletes any leftover.
-Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger
-(`/i/<code>` anywhere, and top-level `inviteCode` / `invite_code` keys), plus a
-one-off fix of stored rows like 20261208000003. Migration `20261211000002`.
+Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger that
+walks every depth: any field whose name contains "code" is redacted, and
+`/i/<code>` or its encoded form `%2Fi%2F<code>` inside any string (broad on
+purpose), plus a one-off fix of stored rows like 20261208000003. Migration `20261211000002`.
 Neither migration is applied yet.
 
 **Reasoning:** The join must run as the newcomer, so every check sees the real

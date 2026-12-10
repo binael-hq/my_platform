@@ -190,6 +190,8 @@ const fmt = (r: AsResult) => (r.error ? `error=${r.error.message}` : `rows=${JSO
 
 async function cleanup(pg: Client): Promise<void> {
   await pg.query("delete from public.ai_log where intent like 'invitetest.%'");
+  // Children first: parent_id is ON DELETE RESTRICT.
+  await pg.query("delete from public.organizations where name like $1 and parent_id is not null", [`${PREFIX}%`]);
   await pg.query("delete from public.organizations where name like $1", [`${PREFIX}%`]);
   await pg.query("delete from public.users where email like $1", [`%${EMAIL_DOMAIN}`]);
   await pg.query("delete from auth.users where email like $1", [`%${EMAIL_DOMAIN}`]);
@@ -259,6 +261,35 @@ async function main(): Promise<void> {
     const c4b = codeOf(await createLink(pg, owner, L.org, listL));
     check("two links never share a code", c4b !== code1);
     await asUser(pg, owner, "select public.revoke_invite_link($1)", [c4b]);
+
+    // --- [1b] Only a standalone org (root, no children) ----------------------
+    console.log("\n[1b] Only a standalone org: no parent, no children");
+    const biz = await makeListOrg(pg, owner, "Restaurant", { noTool: true });
+    const inBiz = await makeListOrg(pg, owner, "List inside restaurant");
+    await pg.query("update public.organizations set parent_id = $1 where id = $2", [biz.org, inBiz.org]);
+    const sb1 = await createLink(pg, owner, inBiz.org, inBiz.list);
+    check("no link for a list org that has a parent (inside a business)", errIs(sb1, "invite_org_not_standalone"), fmt(sb1));
+    const bizList = await makeListOrg(pg, owner, "Restaurant 2");
+    const branch = await makeListOrg(pg, owner, "Branch", { noTool: true });
+    await pg.query("update public.organizations set parent_id = $1 where id = $2", [bizList.org, branch.org]);
+    const sb2 = await createLink(pg, owner, bizList.org, bizList.list);
+    check("no link for an org that has orgs under it", errIs(sb2, "invite_org_not_standalone"), fmt(sb2));
+    const later = await makeListOrg(pg, owner, "Later parent");
+    const laterCode = codeOf(await createLink(pg, owner, later.org, later.list));
+    const laterChild = await makeListOrg(pg, owner, "Later child", { noTool: true });
+    await pg.query("update public.organizations set parent_id = $1 where id = $2", [later.org, laterChild.org]);
+    const sb3 = await join(pg, joiner2, laterCode);
+    check("an org that gained a child after the link was made: join refused", errIs(sb3, "invite_invalid"), fmt(sb3));
+    check("…and previews as invalid", (await preview(pg, laterCode)).rows[0]?.is_valid === false);
+
+    // --- [1c] Tool uninstalled after the link was made ------------------------
+    console.log("\n[1c] Tool uninstalled after the link was made");
+    const T = await makeListOrg(pg, owner, "T");
+    const tCode = codeOf(await createLink(pg, owner, T.org, T.list));
+    await pg.query("delete from public.app_instances where org_id = $1", [T.org]);
+    const tj = await join(pg, joiner2, tCode);
+    check("join refused once the tool is no longer installed", errIs(tj, "invite_invalid"), fmt(tj));
+    check("…and previews as invalid", (await preview(pg, tCode)).rows[0]?.is_valid === false);
 
     // --- [2] Nobody reads the table ------------------------------------------
     console.log("\n[2] The table is closed");
@@ -402,6 +433,31 @@ async function main(): Promise<void> {
     const exCreate = await createLink(pg, exAdmin, L.org, listL);
     check("…so they cannot create links", errIs(exCreate, "invite_not_allowed"), fmt(exCreate));
 
+    // --- [8b] The LAST admin left and comes back ----------------------------
+    console.log("\n[8b] The org's last admin left and comes back by link");
+    const lastAdmin = await makeUser(pg, "lastadmin", "Last Admin");
+    const helper = await makeUser(pg, "helper", "Helper");
+    const Q = await makeListOrg(pg, lastAdmin, "Q");
+    const helperRole = (await one<{ id: string }>(
+      pg,
+      "insert into public.roles (organization_id, name, is_admin) values ($1, 'Helper', false) returning id",
+      [Q.org],
+    )).id;
+    await pg.query("insert into public.role_permissions (role_id, permission_id) select $1, id from public.permissions where key = 'members.manage'", [helperRole]);
+    const helperM = await addMembership(pg, helper, Q.org);
+    await roleInsertAs(pg, lastAdmin, helperM, helperRole, Q.org);
+    await pg.query("update public.memberships set deleted_at = now() where user_id = $1 and organization_id = $2", [lastAdmin, Q.org]);
+    const qCode = codeOf(await createLink(pg, helper, Q.org, Q.list));
+    const qj = await join(pg, lastAdmin, qCode);
+    check("a clear, named refusal (not a technical error)", errIs(qj, "invite_returning_last_admin"), fmt(qj));
+    const qm = await one<{ deleted: boolean }>(pg, "select deleted_at is not null as deleted from public.memberships where user_id = $1 and organization_id = $2", [lastAdmin, Q.org]);
+    const qRoles = await rolesOf(pg, lastAdmin, Q.org);
+    check(
+      "…and nothing was saved (still left, still Admin, link unused)",
+      qm.deleted && qRoles.length === 1 && qRoles[0]?.is_admin === true && (await linkRow(pg, qCode)).uses === 0,
+      JSON.stringify({ qm, qRoles }),
+    );
+
     // --- [9] The guard exception cannot be used by a user --------------------
     console.log("\n[9] The role guard exception");
     // A user with a membership in L but no role (not the join path).
@@ -414,6 +470,16 @@ async function main(): Promise<void> {
     check("a user cannot write a ticket", g3.error?.code === "42501", fmt(g3));
     const g3s = await as(pg, "service_role", stranger, "insert into private.invite_role_tickets values (txid_current(), $1, $2, $3, $4)", [stranger, bare, L.memberRole, L.org]);
     check("…not even with the service role", g3s.error?.code === "42501", fmt(g3s));
+    // The call above is stopped at the schema door. Check the table's OWN grants
+    // too, so a future "grant usage on schema private" could not open it.
+    for (const r of ["service_role", "authenticated", "anon"]) {
+      const priv = await one<{ any: boolean }>(
+        pg,
+        "select has_table_privilege($1, 'private.invite_role_tickets', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') as any",
+        [r],
+      );
+      check(`${r}: no privilege at all on the tickets table itself`, priv.any === false);
+    }
     const g3r = await asUser(pg, stranger, "select * from private.invite_role_tickets");
     check("a user cannot read tickets", g3r.error?.code === "42501", fmt(g3r));
     const g4 = await asUser(pg, stranger, "select private.consume_invite_role_ticket($1, $2, $3)", [bare, L.memberRole, L.org]);
@@ -496,10 +562,25 @@ async function main(): Promise<void> {
     check("a manager (admin) cannot be removed", errIs(rmMgr, "member_remove_manager"), fmt(rmMgr));
     const rmSelf = await asUser(pg, owner, "select public.remove_org_member($1, $2)", [L.org, owner]);
     check("you cannot remove yourself", errIs(rmSelf, "member_remove_self"), fmt(rmSelf));
+    const ownerInstCountSql = "select count(*)::int as n from public.app_instances where owner_id = $1 and org_id = $2";
+    const ownerInstBefore = (await one<{ n: number }>(pg, ownerInstCountSql, [owner, L.org])).n;
     const rmOk = await asUser(pg, owner, "select public.remove_org_member($1, $2)", [L.org, joiner1]);
     check("the manager removes joiner1", rmOk.error === null, fmt(rmOk));
     const goneList = await asUser(pg, joiner1, "select id from public.shopping_lists where id = $1", [listL]);
     check("…who no longer sees the list", goneList.count === 0, fmt(goneList));
+    const goneInst = await pg.query("select 1 from public.app_instances where owner_id = $1 and org_id = $2", [joiner1, L.org]);
+    check("…and whose tool install in L is gone", goneInst.rows.length === 0);
+    const ownerInstAfter = (await one<{ n: number }>(pg, ownerInstCountSql, [owner, L.org])).n;
+    check(
+      "…while the manager's installs in L are untouched (same count before and after)",
+      ownerInstBefore > 0 && ownerInstAfter === ownerInstBefore,
+      `before=${ownerInstBefore}, after=${ownerInstAfter}`,
+    );
+    const ownerShop = await pg.query(
+      "select 1 from public.app_instances ai join public.app_definitions d on d.id = ai.definition_id where ai.owner_id = $1 and ai.org_id = $2 and d.key = 'shopping'",
+      [owner, L.org],
+    );
+    check("…and the manager's shopping install in L is still there", ownerShop.rows.length === 1);
 
     // --- [13] AI log ---------------------------------------------------------
     console.log("\n[13] Invite codes never stay in the AI log");
@@ -514,6 +595,29 @@ async function main(): Promise<void> {
     await pg.query("update public.ai_log set result = $1 where intent = 'invitetest.create'", [JSON.stringify({ again: `/i/${secret}` })]);
     const logged2 = await pg.query("select result::text as t from public.ai_log where intent = 'invitetest.create'");
     check("an UPDATE cannot put it back", !(logged2.rows[0] as { t: string }).t.includes(secret));
+
+    async function logAndRead(intent: string, input: unknown, result: unknown): Promise<string> {
+      await pg.query("insert into public.ai_log (user_id, org_id, intent, input, result) values ($1, $2, $3, $4, $5)", [
+        owner,
+        L.org,
+        intent,
+        JSON.stringify(input),
+        JSON.stringify(result),
+      ]);
+      const r = await pg.query("select input::text || ' ' || result::text as t from public.ai_log where intent = $1", [intent]);
+      return (r.rows[0] as { t: string }).t;
+    }
+    const deep = await logAndRead(
+      "invitetest.deep",
+      { a: { b: [{ joinCode: secret }, { c: { CODE: secret } }] } },
+      { list: [{ x: { invite_code: secret, keep: "ok" } }] },
+    );
+    check("a field named *code* deep inside is hidden", !deep.includes(secret) && deep.includes('"keep": "ok"'), deep);
+    const enc = encodeURIComponent(`https://x.app/i/${secret}`);
+    const encLog = await logAndRead("invitetest.encoded", { share: `https://wa.me/?text=${enc}` }, { lower: enc.toLowerCase().replace(secret.toLowerCase(), secret) });
+    check("an encoded %2Fi%2F<code> is hidden (upper and lower case)", !encLog.includes(secret) && encLog.includes("[redacted]"), encLog);
+    const inner = await logAndRead("invitetest.inner", { msg: { text: [`open /i/${secret} now`] } }, null);
+    check("/i/<code> inside an inner string field is hidden", !inner.includes(secret), inner);
 
     await cleanup(pg);
     console.log("\n(cleaned up test data)\n");

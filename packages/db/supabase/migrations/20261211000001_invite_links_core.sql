@@ -9,16 +9,18 @@
 -- WHAT IS HERE
 --   1. public.invite_links — the links. RLS on, NO policies, NO grants: nobody
 --      reads or writes it directly. Only the functions below touch it.
---   2. private.user_has_permission — auth_user_has_permission for ANY user
---      (to ask "does the inviter still hold members.manage?").
---   3. public.create_invite_link   — members.manage in THAT org, tool installed
---      there, a valid target, at most 10 open links per org. Returns the code.
+--   2. private.user_has_permission — auth_user_has_permission for ANOTHER user
+--      (the inviter, the person being removed). Callers use the existing one.
+--   3. public.create_invite_link   — members.manage in THAT org, the org is
+--      standalone (root, no children), tool installed there, a valid target,
+--      at most 10 open links per org. Returns the code.
 --   4. public.get_public_invite    — anon-safe preview: list name, inviter's
 --      display name (never the email), valid or not. No ids.
 --   5. public.join_invite_link     — ONE locked transaction: checks, membership,
 --      the "Member" role, tool install, mark used. All or nothing.
 --   6. public.revoke_invite_link   — members.manage.
---   7. public.remove_org_member    — members.manage; never a manager; never self.
+--   7. public.remove_org_member    — members.manage; never a manager; never self;
+--      also drops the removed person's tool installs in that org.
 --   8. THE GUARD EXCEPTION — private.invite_role_tickets + a narrow branch in
 --      private.enforce_no_role_escalation (20260717000003). See section 8.
 --
@@ -74,6 +76,14 @@ revoke all on table public.invite_links from public, anon, authenticated;
 -- -----------------------------------------------------------------------------
 -- 2. private.user_has_permission — same shape as auth_user_has_permission, for
 --    a given user instead of auth.uid(). Internal only: no grants.
+--
+--    USED ONLY TO ASK ABOUT ANOTHER PERSON: "does the inviter still hold
+--    members.manage?" (preview, join) and "is the person being removed a
+--    manager?" (remove_org_member). Every check of the CALLER uses the existing
+--    private.auth_user_has_permission. A deliberate copy (decided in review of
+--    #41): sharing one body would mean changing the existing function that
+--    every RLS rule calls. If auth_user_has_permission's rule ever changes,
+--    change this one in the same migration.
 -- -----------------------------------------------------------------------------
 create or replace function private.user_has_permission(
   p_user_id uuid,
@@ -135,6 +145,44 @@ $$;
 
 revoke all on function private.invite_target_ok(text, uuid, uuid) from public;
 
+-- A link may only open a STANDALONE org: a root (no parent) with no child orgs.
+-- That is the shape of a list's own org (ARCHITECTURE.md #38). It keeps a list
+-- that lives inside a business (a restaurant's org, or a branch under it) from
+-- becoming a door into the whole business.
+create or replace function private.invite_org_is_standalone(p_org_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.organizations o
+    where o.id = p_org_id and o.parent_id is null
+  )
+  and not exists (
+    select 1 from public.organizations c where c.parent_id = p_org_id
+  );
+$$;
+
+revoke all on function private.invite_org_is_standalone(uuid) from public;
+
+-- Is the tool still installed in the org (by anyone)?
+create or replace function private.invite_tool_installed(p_definition_id uuid, p_org_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.app_instances ai
+    where ai.definition_id = p_definition_id and ai.org_id = p_org_id
+  );
+$$;
+
+revoke all on function private.invite_tool_installed(uuid, uuid) from public;
+
 -- Is this link usable right now? Every rule except "who is joining".
 create or replace function private.invite_link_is_valid(p_link public.invite_links)
 returns boolean
@@ -148,6 +196,8 @@ as $$
     and p_link.expires_at > now()
     and p_link.uses < p_link.max_uses
     and private.org_is_active(p_link.org_id)
+    and private.invite_org_is_standalone(p_link.org_id)
+    and private.invite_tool_installed(p_link.definition_id, p_link.org_id)
     and private.user_has_permission(p_link.created_by, p_link.org_id, 'members.manage')
     and private.invite_target_ok(
           (select d.key from public.app_definitions d where d.id = p_link.definition_id),
@@ -187,8 +237,13 @@ begin
   end if;
 
   -- members.manage in THIS org exactly (no walking up the tree).
-  if not private.user_has_permission(v_uid, p_org_id, 'members.manage') then
+  if not private.auth_user_has_permission(p_org_id, 'members.manage') then
     raise exception 'invite_not_allowed' using errcode = 'insufficient_privilege';
+  end if;
+
+  -- Only a standalone org (root, no children): never a business or a branch.
+  if not private.invite_org_is_standalone(p_org_id) then
+    raise exception 'invite_org_not_standalone' using errcode = 'check_violation';
   end if;
 
   -- The tool must be installed in this org (by anyone).
@@ -448,7 +503,11 @@ begin
 
   select d.key into v_tool from public.app_definitions d where d.id = v_link.definition_id;
 
+  -- The same structure checks as invite_link_is_valid, re-run under the lock:
+  -- org alive, still standalone, tool still installed, target still there.
   if not private.org_is_active(v_link.org_id)
+     or not private.invite_org_is_standalone(v_link.org_id)
+     or not private.invite_tool_installed(v_link.definition_id, v_link.org_id)
      or not private.invite_target_ok(v_tool, v_link.org_id, v_link.target_id) then
     raise exception 'invite_invalid' using errcode = 'no_data_found';
   end if;
@@ -497,6 +556,27 @@ begin
     values (v_uid, v_link.org_id)
     returning * into v_membership;
   else
+    -- A former admin who is the org's LAST admin assignment: wiping their roles
+    -- would leave the org with no admin, which the last-admin guard
+    -- (20260609000005) refuses at commit with a technical error. Say it clearly
+    -- here instead; nothing has been written yet.
+    if exists (
+         select 1 from public.membership_roles mr
+         join public.roles r on r.id = mr.role_id
+         where mr.membership_id = v_membership.id and r.is_admin
+       )
+       and not exists (
+         select 1 from public.membership_roles mr
+         join public.roles r on r.id = mr.role_id
+         where mr.organization_id = v_link.org_id
+           and mr.membership_id <> v_membership.id
+           and r.is_admin
+       )
+    then
+      raise exception 'invite_returning_last_admin' using errcode = 'check_violation',
+        hint = 'This person was the org''s last admin. Make someone else admin first.';
+    end if;
+
     update public.memberships m set deleted_at = null
     where m.id = v_membership.id;
 
@@ -553,7 +633,7 @@ begin
 
   -- Unknown code and "not yours to revoke" give the same answer.
   if v_link.id is null
-     or not private.user_has_permission(auth.uid(), v_link.org_id, 'members.manage') then
+     or not private.auth_user_has_permission(v_link.org_id, 'members.manage') then
     raise exception 'invite_not_allowed' using errcode = 'insufficient_privilege';
   end if;
 
@@ -584,7 +664,7 @@ begin
   if v_uid is null then
     raise exception 'member_not_authenticated' using errcode = 'insufficient_privilege';
   end if;
-  if not private.user_has_permission(v_uid, p_org_id, 'members.manage') then
+  if not private.auth_user_has_permission(p_org_id, 'members.manage') then
     raise exception 'member_remove_not_allowed' using errcode = 'insufficient_privilege';
   end if;
   if p_user_id = v_uid then
@@ -603,6 +683,10 @@ begin
   if not found then
     raise exception 'member_not_found' using errcode = 'no_data_found';
   end if;
+
+  -- Their tool installs in THIS org go too (a return by link re-installs).
+  delete from public.app_instances ai
+  where ai.org_id = p_org_id and ai.owner_id = p_user_id;
 end;
 $$;
 
