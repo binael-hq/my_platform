@@ -1457,3 +1457,65 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 **Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
+
+---
+
+## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+**Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
+client can read or write (RLS on, no policies, every grant revoked). Five
+SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
+`members.manage` in that exact org; the org CREATED as kind `shopping_list`, and
+also standalone — no parent and no orgs under it — as a second layer; the tool
+installed there, a valid target, at most 10 open links per org),
+`get_public_invite` (anon: list name, the inviter's
+display name, valid or not; no ids, never an email; unknown and invalid codes
+look the same), `join_invite_link` (one transaction, the link row locked; all
+checks again, including standalone and tool still installed; membership or the
+return of one who left with every old role wiped, the "Member" role, the tool
+installed, the link marked used; a returning LAST admin is refused with
+`invite_returning_last_admin` and nothing is saved), `revoke_invite_link` and
+`remove_org_member` (never a manager, never yourself; also drops the removed
+person's tool installs in that org). Checks of the caller use the existing
+`auth_user_has_permission`; a small copy, `private.user_has_permission`, asks
+only about ANOTHER person (the inviter, the person removed), kept on purpose so
+the function every RLS rule calls is not changed (review of #41). The code is 32
+characters from 24 random bytes, made in the database. Tools are allow-listed;
+today only `shopping` (target = the list in that org). `mode` is `member`;
+`guest` is reserved and refused. Migration `20261211000001`.
+
+**What an org is** lives on the org: `organizations.kind` (`general` by default,
+or `shopping_list`), set only when the org is created (`@platform/auth`
+`createOrganizationForCurrentUser`, option `kind`; `shopping.create_list` passes
+`shopping_list`). A trigger refuses ANY later change of kind, for every caller,
+the service key and the table owner included, and nothing marks an existing org.
+There is no backfill either: the live database was checked (read-only) before
+this PR and holds no shopping list at all, so every existing org correctly
+stays `general`, and every list org from now on is born `shopping_list`.
+"Standalone" alone was not
+enough: a restaurant with no branches looks standalone, and its manager could
+install shopping, add a list and invite someone into the whole restaurant. The
+same column is meant to hide list orgs in the org switcher later.
+
+The role-escalation guard (20260717000003) gains ONE branch, (a3): an INSERT of
+the org's non-admin, zero-permission role named "Member", on the caller's own
+active membership, passes only if a ticket for exactly that row was written in
+the same transaction. Tickets live in `private.invite_role_tickets` (no grants,
+not even `service_role`); the only writer is `join_invite_link`, after every link
+check passed. A ticket is deleted on use, and the function deletes any leftover.
+Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger that
+walks every depth: any field whose name contains "code" is redacted, and
+`/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
+32-character code-shaped string inside any string (broad on purpose). No fix of
+stored rows: no real link exists yet, and rewriting audit rows would change real
+data for good. Migration `20261211000002`.
+None of the three migrations (`20261211000000`–`02`) is applied yet.
+
+**Reasoning:** The join must run as the newcomer, so every check sees the real
+user, but a newcomer holds no role and the guard rightly refuses to let anyone
+confer what they do not hold. A ticket that only the join function can write,
+valid for one row in one transaction, opens the guard for exactly that case and
+nothing else; and because the door only ever leads to a role with no permissions,
+even a mistake in the join could give no more than plain membership. Doing the
+whole join in one locked function makes "two people, one link" and "half a join"
+impossible, which app code calling several APIs could not promise.

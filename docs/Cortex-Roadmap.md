@@ -602,6 +602,44 @@ not the org's name. See ARCHITECTURE.md #38.
     last types.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
+  - Invite links, PR 3/5 (database core): IN REVIEW (draft). Table
+    `invite_links` (no direct access) and the functions `create_invite_link`,
+    `get_public_invite`, `join_invite_link`, `revoke_invite_link`,
+    `remove_org_member`; one ticketed exception in the role guard (Member only,
+    join only); invite codes kept out of `ai_log`. Migrations `20261211000001`
+    and `20261211000002`, NOT applied. Tested only on a throwaway local Docker
+    Postgres (`verify-invite-links-sql.ts`, every migration from zero):
+    106/106 after the second review round (the backfill and its 13 checks
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #54.
+    - Second review round (#41): `organizations.kind` (`general` /
+      `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
+      option; `shopping.create_list` passes `shopping_list`), never changed
+      after (a trigger, the service key included). Links only for a
+      `shopping_list` org, standalone kept as a second layer. No backfill:
+      the live database (checked read-only) holds no shopping list at all,
+      so every existing org stays `general`; each new list org is born
+      `shopping_list`. ai_log also hides any free-standing 32-character code;
+      the one-off rewrite of stored ai_log rows was dropped.
+    - Review fixes (#41): links only for a standalone org (no parent, no
+      children); the tool must still be installed at join; removing a member
+      also drops their tool installs there; ai_log redaction walks every depth
+      (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
+      existing `auth_user_has_permission` (a small copy remains only to ask
+      about another person, by decision).
+    - Next (PR 4/5): the intents that call these functions must set
+      `redactInLog` for the code (the ai_log trigger is the second lock).
+    - Known edge: a former admin who returns while no OTHER `is_admin`
+      assignment exists in the org (the inviter holds `members.manage` through a
+      non-admin role) is refused with `invite_returning_last_admin`; nothing is
+      saved.
+    - Next: kind `training_plan` comes from the training chat (with the
+      training tool's own invite work); training plan orgs stay `general`
+      until then.
+    - Open: hiding `shopping_list` orgs in the org switcher (reads `kind`;
+      a `packages/auth` change).
+    - Open: listing an org's open links (for a "manage links" screen); `guest`
+      mode; a tool other than `shopping` (needs its target check and preview
+      name).
 
 ### Personal training
 

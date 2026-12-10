@@ -12,7 +12,8 @@
     "verify:time-entries": "tsx scripts/verify-time-entries.ts",
     "verify:candidates-gate": "tsx scripts/verify-candidates-gate.ts",
     "verify:candidate-answers": "tsx scripts/verify-candidate-answers.ts",
-    "verify:invite-candidate": "tsx scripts/verify-invite-candidate.ts"
+    "verify:invite-candidate": "tsx scripts/verify-invite-candidate.ts",
+    "verify:invite-links-sql": "bash scripts/local-pg/run.sh scripts/verify-invite-links-sql.ts"
   },
   "main": "src/index.ts",
   "types": "src/index.ts",

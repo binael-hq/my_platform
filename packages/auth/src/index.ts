@@ -1206,8 +1206,19 @@ export async function createChildOrgWithMember(
   return { error: null, organizationId: createdOrgId, userId: createdAuthId };
 }
 
+/**
+ * What an organization IS, fixed when it is created and never changed after
+ * (the database refuses any change, even with the service key; migration
+ * 20261211000000, ARCHITECTURE.md #54). `general` is every ordinary org;
+ * `shopping_list` is a list's own root org (ARCHITECTURE.md #38), the only kind
+ * an invite link may open.
+ */
+export type OrganizationKind = "general" | "shopping_list";
+
 export interface CreateOrganizationForCurrentUserInput {
   organizationName: string;
+  /** Optional; omitted = the database default, `general`. Set once, here only. */
+  kind?: OrganizationKind;
 }
 
 export interface CreateOrganizationForCurrentUserResult {
@@ -1317,10 +1328,11 @@ export async function createOrganizationForCurrentUser(
     if (createdOrgId) await serviceClient.from("organizations").delete().eq("id", createdOrgId);
   };
 
-  // 1) The ROOT organization — NO parent_id, so it hangs off nothing.
+  // 1) The ROOT organization — NO parent_id, so it hangs off nothing. Its kind
+  //    is set HERE or never: the database refuses to change it later.
   const orgRes = await serviceClient
     .from("organizations")
-    .insert({ name: organizationName })
+    .insert(input.kind ? { name: organizationName, kind: input.kind } : { name: organizationName })
     .select("id")
     .single();
   if (orgRes.error || !orgRes.data) return fail("createFailed");
