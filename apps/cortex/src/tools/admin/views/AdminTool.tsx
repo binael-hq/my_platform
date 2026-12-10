@@ -6,11 +6,16 @@
  * installed. Only platform owners see its chip / profile row, and the page above
  * 404s everyone else (the real boundary; the chip is decoration).
  *
- * Two sections over data the server already loaded (no client fetch), switched
- * from the shared floating bar (blue): ☰ ("רענון הנתונים" re-runs the server
- * read) · משתמשים · עסקים · 🔍.
+ * Views over data the server already loaded (no client fetch), switched from the
+ * shared floating bar (blue): ☰ (סקירה · יומן פעילות · רענון הנתונים — the last
+ * re-runs the server read) · משתמשים · עסקים · 🔍. While ☰'s view is open no
+ * segment is lit; a segment tap goes back to that list (ARCHITECTURE.md #55).
+ *   - Overview: counts (users, businesses, new in 7 / 30 days, signed in in 7
+ *     days, blocked).
+ *   - Activity log: what platform admins did (login links, block, unblock).
  *   - Users: email, name, registered, last sign-in, businesses + roles; a
- *     "send login link" button for an account that has not chosen a password yet.
+ *     "send login link" button for an account that has not chosen a password yet;
+ *     block / unblock (never shown for a platform admin or yourself).
  *   - Businesses: every active organization with its members and their roles.
  * The search filters the active section (name / email / business name). The
  * counts sit at the top of the list (the bar stays narrow enough for a phone).
@@ -28,11 +33,18 @@ import {
   FloatingBar,
 } from "@/components/floating-bar/FloatingBar";
 import { useI18n, type MessageKey } from "@/i18n";
-import type { AdminOrg, AdminUser, PlatformLoginLink } from "@/lib/platform-admin-core";
-import { issuePlatformLoginLinkAction } from "../actions";
+import type {
+  AdminActivity,
+  AdminOrg,
+  AdminUser,
+  PlatformLoginLink,
+  PlatformStats,
+} from "@/lib/platform-admin-core";
+import { issuePlatformLoginLinkAction, setUserBlockedAction } from "../actions";
 import { contactLabel, fallbackName } from "@/lib/staff-email";
 
-type Tab = "users" | "orgs";
+/** The two bar segments, plus the two views opened from ☰. */
+type Tab = "users" | "orgs" | "stats" | "activity";
 
 /** The two built-in role names are shown translated; any custom name as written. */
 function useRoleLabel() {
@@ -182,7 +194,19 @@ function UserCard({ user, formatDate }: { user: AdminUser; formatDate: (iso: str
   return (
     <li className="flex flex-col gap-xs rounded-md bg-card px-sm py-sm">
       <div className="flex flex-col gap-2xs">
-        <span className="type-heading text-ink">{name}</span>
+        <div className="flex flex-wrap items-center gap-xs">
+          <span className="type-heading text-ink">{name}</span>
+          {user.blocked ? (
+            <span className="rounded-pill bg-danger/15 px-sm py-2xs type-caption text-danger">
+              {t("platformAdmin.blockedBadge")}
+            </span>
+          ) : null}
+          {user.isPlatformAdmin ? (
+            <span className="rounded-pill bg-app-blue/15 px-sm py-2xs type-caption text-app-blue">
+              {t("platformAdmin.platformAdminBadge")}
+            </span>
+          ) : null}
+        </div>
         <span className="break-all type-label text-muted" dir="ltr">
           {contactLabel(user.email)}
         </span>
@@ -213,6 +237,8 @@ function UserCard({ user, formatDate }: { user: AdminUser; formatDate: (iso: str
         <p className="type-caption text-muted">{t("platformAdmin.noOrgs")}</p>
       )}
 
+      {user.canBlock ? <BlockControl user={user} name={name} /> : null}
+
       {user.canSendLink ? (
         state.kind === "link" ? (
           <LinkPanel name={name} result={state.result} onClose={() => setState({ kind: "idle" })} />
@@ -236,6 +262,135 @@ function UserCard({ user, formatDate }: { user: AdminUser; formatDate: (iso: str
         )
       ) : null}
     </li>
+  );
+}
+
+/** Block / unblock, behind a confirm. On success the action revalidates the page, so
+ * the badge, the button and the stats all come from the server again. */
+function BlockControl({ user, name }: { user: AdminUser; name: string }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const next = !user.blocked;
+
+  const run = async () => {
+    const ask = next ? t("platformAdmin.blockConfirm") : t("platformAdmin.unblockConfirm");
+    if (!window.confirm(ask.replace("{name}", name))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await setUserBlockedAction(user.id, next);
+      // On success the action's response already carries the re-read page.
+      if (!res.ok) {
+        setError(
+          res.error === "cannotBlockSelf"
+            ? "platformAdmin.cannotBlockSelf"
+            : res.error === "cannotBlockAdmin"
+              ? "platformAdmin.cannotBlockAdmin"
+              : "platformAdmin.blockFailed",
+        );
+      }
+    } catch {
+      setError("platformAdmin.blockFailed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2xs">
+      <button
+        type="button"
+        onClick={run}
+        disabled={busy}
+        className={`self-start rounded-md px-sm py-xs type-label interactive motion-safe:active:scale-[0.97] ${
+          next ? "bg-danger/15 text-danger" : "bg-hairline text-ink"
+        }`}
+      >
+        {next ? t("platformAdmin.block") : t("platformAdmin.unblock")}
+      </button>
+      {error ? (
+        <p role="alert" className="type-label text-danger">
+          {t(error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function StatsView({ stats }: { stats: PlatformStats }) {
+  const { t } = useI18n();
+  const cells: Array<{ key: string; label: string; value: number }> = [
+    { key: "users", label: t("platformAdmin.statUsers"), value: stats.users },
+    { key: "orgs", label: t("platformAdmin.statOrgs"), value: stats.orgs },
+    { key: "usersWeek", label: `${t("platformAdmin.statUsers")} · ${t("platformAdmin.statWeek")}`, value: stats.usersWeek },
+    { key: "orgsWeek", label: `${t("platformAdmin.statOrgs")} · ${t("platformAdmin.statWeek")}`, value: stats.orgsWeek },
+    { key: "usersMonth", label: `${t("platformAdmin.statUsers")} · ${t("platformAdmin.statMonth")}`, value: stats.usersMonth },
+    { key: "orgsMonth", label: `${t("platformAdmin.statOrgs")} · ${t("platformAdmin.statMonth")}`, value: stats.orgsMonth },
+    { key: "active", label: t("platformAdmin.statActive"), value: stats.activeWeek },
+    { key: "blocked", label: t("platformAdmin.statBlocked"), value: stats.blocked },
+  ];
+  return (
+    <div className="flex flex-col gap-sm">
+      <dl className="grid grid-cols-2 gap-xs">
+        {cells.map((c) => (
+          <div key={c.key} className="flex flex-col gap-2xs rounded-md bg-card px-sm py-sm">
+            <dt className="type-caption text-muted">{c.label}</dt>
+            <dd className="type-title text-ink" data-stat={c.key}>
+              {c.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="type-caption text-muted">{t("platformAdmin.statsNote")}</p>
+    </div>
+  );
+}
+
+const ACTION_LABEL: Record<string, MessageKey> = {
+  issue_login_link: "platformAdmin.actIssueLoginLink",
+  block_user: "platformAdmin.actBlockUser",
+  unblock_user: "platformAdmin.actUnblockUser",
+};
+
+function ActivityView({
+  rows,
+  formatDate,
+}: {
+  rows: AdminActivity[];
+  formatDate: (iso: string) => string;
+}) {
+  const { t } = useI18n();
+  if (rows.length === 0) {
+    return <p className="py-lg text-center type-label text-muted">{t("platformAdmin.activityEmpty")}</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-xs">
+      {rows.map((r) => {
+        const key = ACTION_LABEL[r.action];
+        return (
+          <li key={r.id} className="flex flex-col gap-2xs rounded-md bg-card px-sm py-sm">
+            <div className="flex flex-wrap items-center gap-xs">
+              <span className="type-label text-ink">{key ? t(key) : r.action}</span>
+              {r.failed ? (
+                <span className="rounded-pill bg-hairline px-sm py-2xs type-caption text-muted">
+                  {t("platformAdmin.actFailed")}
+                </span>
+              ) : null}
+              <span className="type-caption text-muted">{formatDate(r.at)}</span>
+            </div>
+            {r.targetEmail ? (
+              <span className="break-all type-caption text-ink" dir="ltr">
+                {contactLabel(r.targetEmail)}
+              </span>
+            ) : null}
+            <span className="break-all type-caption text-muted">
+              {t("platformAdmin.actBy").replace("{email}", contactLabel(r.actorEmail))}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -289,7 +444,17 @@ function AdminHeader({ title }: { title: string }) {
   );
 }
 
-export function AdminTool({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[] }) {
+export function AdminTool({
+  users,
+  orgs,
+  stats,
+  activity,
+}: {
+  users: AdminUser[];
+  orgs: AdminOrg[];
+  stats: PlatformStats;
+  activity: AdminActivity[];
+}) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -327,6 +492,13 @@ export function AdminTool({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
       ),
     [orgs, query],
   );
+  const shownActivity = useMemo(
+    () =>
+      activity.filter((r) =>
+        matches(query, ...searchable(r.actorEmail), ...(r.targetEmail ? searchable(r.targetEmail) : [])),
+      ),
+    [activity, query],
+  );
 
   return (
     <>
@@ -336,10 +508,18 @@ export function AdminTool({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
         <p className="type-label text-muted">
           {tab === "users"
             ? t("platformAdmin.tabUsers").replace("{count}", String(users.length))
-            : t("platformAdmin.tabOrgs").replace("{count}", String(orgs.length))}
+            : tab === "orgs"
+              ? t("platformAdmin.tabOrgs").replace("{count}", String(orgs.length))
+              : tab === "stats"
+                ? t("platformAdmin.statsTitle")
+                : t("platformAdmin.activityTitle").replace("{count}", String(activity.length))}
         </p>
 
-        {tab === "users" ? (
+        {tab === "stats" ? (
+          <StatsView stats={stats} />
+        ) : tab === "activity" ? (
+          <ActivityView rows={shownActivity} formatDate={formatDate} />
+        ) : tab === "users" ? (
           shownUsers.length > 0 ? (
             <ul className="flex flex-col gap-xs">
               {shownUsers.map((u) => (
@@ -365,6 +545,12 @@ export function AdminTool({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
           label={t("platformAdmin.menu")}
           accent="blue"
           items={[
+            { key: "stats", label: t("platformAdmin.menuStats"), onSelect: () => setTab("stats") },
+            {
+              key: "activity",
+              label: t("platformAdmin.menuActivity"),
+              onSelect: () => setTab("activity"),
+            },
             {
               key: "refresh",
               label: t("platformAdmin.refresh"),

@@ -37,6 +37,12 @@
  *
  * The list's `canSendLink` is a DISPLAY HINT computed from rows already loaded
  * (same gates, no per-user round-trips); the action re-checks with the real gate.
+ *
+ * THE SECOND WRITE — block / unblock (ARCHITECTURE.md #55): a GoTrue ban through
+ * the service client, no migration. See setUserBlockedCore.
+ *
+ * ALSO READ: counts for the overview (PlatformStats), and the activity log — the
+ * last ACTIVITY_LIMIT `platform_admin.*` rows of ai_log.
  */
 import type { SupabaseClient } from "@platform/db";
 import { getCurrentUser, isPlatformOwner } from "@platform/auth";
@@ -79,6 +85,12 @@ export interface AdminUser {
   memberships: AdminMembership[];
   /** The staff rule holds right now: a login link may be sent. */
   canSendLink: boolean;
+  /** Blocked right now (a GoTrue ban in force): cannot sign in, sessions refused. */
+  blocked: boolean;
+  /** A platform owner (a `platform_admins` row) — never blockable. */
+  isPlatformAdmin: boolean;
+  /** Display hint: neither a platform owner nor the viewer. The action re-checks. */
+  canBlock: boolean;
 }
 
 export interface AdminOrgMember {
@@ -97,9 +109,47 @@ export interface AdminOrg {
   members: AdminOrgMember[];
 }
 
+/** Counts for the "סקירה" view. "Week" / "month" = the last 7 / 30 days. */
+export interface PlatformStats {
+  users: number;
+  orgs: number;
+  usersWeek: number;
+  usersMonth: number;
+  orgsWeek: number;
+  orgsMonth: number;
+  /** Accounts that signed in during the last 7 days. */
+  activeWeek: number;
+  blocked: number;
+}
+
+/** One platform-admin action from ai_log (`platform_admin.*`). */
+export interface AdminActivity {
+  id: string;
+  at: string;
+  /** "issue_login_link" | "block_user" | "unblock_user" | … (the intent's tail). */
+  action: string;
+  actorEmail: string;
+  targetEmail: string | null;
+  /** True when the row records a refusal / failure (`result.error`). */
+  failed: boolean;
+}
+
 export interface PlatformOverview {
   users: AdminUser[];
   orgs: AdminOrg[];
+  stats: PlatformStats;
+  /** Newest first, at most ACTIVITY_LIMIT rows. */
+  activity: AdminActivity[];
+}
+
+/** How many activity rows the screen shows. */
+export const ACTIVITY_LIMIT = 100;
+/** A ban "forever" — GoTrue takes a duration; 100 years. Lifted with "none". */
+const BAN_FOREVER = "876000h";
+
+/** A ban in force: `banned_until` set and still in the future. */
+function isBanned(u: { banned_until?: string | null }, now: number): boolean {
+  return Boolean(u.banned_until) && Date.parse(u.banned_until!) > now;
 }
 
 export interface PlatformLoginLink {
@@ -148,6 +198,7 @@ async function listAllAuthUsers(serviceDb: SupabaseClient) {
     email?: string;
     created_at: string;
     last_sign_in_at?: string | null;
+    banned_until?: string | null;
     app_metadata?: Record<string, unknown>;
   }> = [];
   for (let page = 1; ; page++) {
@@ -177,9 +228,10 @@ export async function loadPlatformOverview(
   deps: PlatformAdminDeps,
 ): Promise<PlatformOverview | null> {
   const { rlsDb, serviceDb } = deps;
-  if (!(await platformOwnerActor(rlsDb))) return null;
+  const actor = await platformOwnerActor(rlsDb);
+  if (!actor) return null;
 
-  const [authUsers, profiles, orgRows, allMemberships] = await Promise.all([
+  const [authUsers, profiles, orgRows, allMemberships, ownerRows, logRows] = await Promise.all([
     listAllAuthUsers(serviceDb),
     readAll<{ id: string; display_name: string | null }>("users", (a, b) =>
       serviceDb.from("users").select("id, display_name").order("id").range(a, b),
@@ -201,9 +253,23 @@ export async function loadPlatformOverview(
         .order("id")
         .range(a, b),
     ),
+    readAll<{ user_id: string }>("platform_admins", (a, b) =>
+      serviceDb.from("platform_admins").select("user_id").order("user_id").range(a, b),
+    ),
+    // The activity log: this screen's own audit rows, newest first.
+    readAll<LogRow>("ai_log", () =>
+      serviceDb
+        .from("ai_log")
+        .select("id, user_id, intent, input, result, created_at")
+        .like("intent", "platform_admin.%")
+        .order("created_at", { ascending: false })
+        .limit(ACTIVITY_LIMIT),
+    ),
   ]);
 
-  const names = new Map(profiles.map((u) => [u.id, u.display_name]));
+  const owners = new Set(ownerRows.map((r) => r.user_id));
+  const now = Date.now();
+  const names =new Map(profiles.map((u) => [u.id, u.display_name]));
   const orgById = new Map(orgRows.map((o) => [o.id, o]));
   const parentNameOf = (o: OrgRow): string | null =>
     o.parent_id ? (orgById.get(o.parent_id)?.name ?? null) : null;
@@ -254,6 +320,9 @@ export async function loadPlatformOverview(
           return { orgId: org.id, orgName: org.name, parentName: parentNameOf(org), ...rolesOf(m) };
         }),
       canSendLink: linkable.has(u.id),
+      blocked: isBanned(u, now),
+      isPlatformAdmin: owners.has(u.id),
+      canBlock: !owners.has(u.id) && u.id !== actor.id,
     }))
     // Newest account first — the one an admin is most likely looking for.
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -279,7 +348,108 @@ export async function loadPlatformOverview(
       ),
   }));
 
-  return { users, orgs };
+  const DAY = 24 * 60 * 60 * 1000;
+  const since = (iso: string | null | undefined, days: number) =>
+    Boolean(iso) && now - Date.parse(iso!) <= days * DAY;
+  const stats: PlatformStats = {
+    users: users.length,
+    orgs: orgs.length,
+    usersWeek: users.filter((u) => since(u.createdAt, 7)).length,
+    usersMonth: users.filter((u) => since(u.createdAt, 30)).length,
+    orgsWeek: orgs.filter((o) => since(o.createdAt, 7)).length,
+    orgsMonth: orgs.filter((o) => since(o.createdAt, 30)).length,
+    activeWeek: users.filter((u) => since(u.lastSignInAt, 7)).length,
+    blocked: users.filter((u) => u.blocked).length,
+  };
+
+  const activity: AdminActivity[] = logRows.map((r) => {
+    const target = typeof r.input?.userId === "string" ? r.input.userId : null;
+    return {
+      id: r.id,
+      at: r.created_at,
+      action: r.intent.replace(/^platform_admin\./, ""),
+      actorEmail: (r.user_id && emailOf.get(r.user_id)) || "",
+      targetEmail: target ? (emailOf.get(target) ?? null) : null,
+      failed: Boolean(r.result && "error" in r.result),
+    };
+  });
+
+  return { users, orgs, stats, activity };
+}
+
+type LogRow = {
+  id: string;
+  user_id: string | null;
+  intent: string;
+  input: Record<string, unknown> | null;
+  result: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type BlockError = "notFound" | "cannotBlockSelf" | "cannotBlockAdmin" | "failed";
+
+/**
+ * Block (or unblock) an account — a GoTrue ban, no schema change: a banned user
+ * cannot sign in, and GoTrue refuses its EXISTING access and refresh tokens at
+ * once (getUser → "User is banned"), so requireSession sends it to /login on the
+ * next request. Unblock lifts the ban (`ban_duration: "none"`).
+ *
+ * Refused: a non-owner caller ("notFound"), the caller themself
+ * ("cannotBlockSelf"), any platform owner ("cannotBlockAdmin") — checked from
+ * `platform_admins` on the server, never from the browser. Blocking does not touch
+ * memberships or data; it only stops the account from signing in.
+ *
+ * AUDIT: `platform_admin.block_user` / `.unblock_user` in ai_log, written BEFORE
+ * the change (no audit row → no change); a failed change writes a second row with
+ * the error, and a refusal writes one row with it.
+ */
+export async function setUserBlockedCore(
+  deps: PlatformAdminDeps,
+  input: { userId: string; blocked: boolean; auditOrgId: string },
+): Promise<{ ok: true } | { error: BlockError }> {
+  const { rlsDb, serviceDb } = deps;
+  const actor = await platformOwnerActor(rlsDb);
+  if (!actor) return { error: "notFound" };
+
+  const intent = input.blocked ? "platform_admin.block_user" : "platform_admin.unblock_user";
+  const audit = async (result: Record<string, unknown>): Promise<boolean> => {
+    const res = await serviceDb.from("ai_log").insert({
+      user_id: actor.id,
+      org_id: input.auditOrgId,
+      intent,
+      input: { userId: input.userId },
+      result,
+    });
+    if (res.error) console.error("platform admin (ai_log)", res.error.message);
+    return !res.error;
+  };
+  const refuse = async (error: BlockError): Promise<{ error: BlockError }> => {
+    await audit({ error });
+    return { error };
+  };
+
+  if (!input.userId) return refuse("failed");
+  if (input.userId === actor.id) return refuse("cannotBlockSelf");
+  const ownerRes = await serviceDb
+    .from("platform_admins")
+    .select("user_id")
+    .eq("user_id", input.userId)
+    .maybeSingle();
+  if (ownerRes.error) return refuse("failed");
+  if (ownerRes.data) return refuse("cannotBlockAdmin");
+  const target = await serviceDb.auth.admin.getUserById(input.userId);
+  if (target.error || !target.data?.user) return refuse("failed");
+
+  if (!(await audit({ requested: true }))) return { error: "failed" };
+  const res = await serviceDb.auth.admin.updateUserById(input.userId, {
+    ban_duration: input.blocked ? BAN_FOREVER : "none",
+  });
+  if (res.error) {
+    console.error("platform admin (ban)", res.error.message);
+    await audit({ error: "failed" });
+    return { error: "failed" };
+  }
+  return { ok: true };
 }
 
 /**
