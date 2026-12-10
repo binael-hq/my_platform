@@ -8,7 +8,9 @@
  * ✕ is a two-tap delete.
  *
  * The floating bar (ShoppingBar) in the bottom dock is the screen's main place
- * for actions: ☰ (rename / type / clear bought / delete list), ＋ (the add row
+ * for actions: ☰ (rename / type / clear bought / delete list, and — PR 5/5 —
+ * invite / open links / members / leave; rename, delete and sharing only for
+ * the list's managers, ARCHITECTURE.md #57), ＋ (the add row
  * opens above the bar), 🔍 (the search field opens at the TOP of the screen;
  * it filters by name or quantity) and ✓ (show / hide "Bought"). The bar never
  * changes shape (bar v2); this screen holds what is open (BarMode).
@@ -29,6 +31,9 @@ import { useShoppingTypes } from "@/lib/query/useShoppingTypes";
 import { SearchRow, ShoppingBar, focusBarButton, type BarMode } from "./ShoppingBar";
 import { ClearBoughtDialog, DeleteListDialog, RenameListModal } from "./ListDialogs";
 import { ListTypeDialog } from "./TypeViews";
+import { InviteDialog, LeaveListDialog, MembersDialog, OpenLinksDialog } from "./ShareDialogs";
+import { useListSharing } from "@/lib/query/useShoppingSharing";
+import { listMenuKeys } from "../share";
 import { ItemForm } from "./ItemForm";
 import {
   EmptyCard,
@@ -94,8 +99,13 @@ export function ListScreen({ list }: { list: List }) {
   const [deleting, setDeleting] = useState(false);
   const [clearingBought, setClearingBought] = useState(false);
   const [settingType, setSettingType] = useState(false);
+  const [sharing, setSharing] = useState<"invite" | "openLinks" | "members" | "leave" | null>(null);
   // "List type" is offered only while types are available (tables migrated).
   const typesAvailable = useShoppingTypes().available;
+  // Managers (members.manage in the list's org) also rename, delete and share.
+  // Unknown yet = not a manager: the menu offers less, never more.
+  const { canManage } = useListSharing(list.id);
+  const menu = new Set(listMenuKeys({ canManage, typesAvailable }));
   // Item memory: read as the list opens, so the add row's suggestions are
   // ready by the time ＋ is tapped (on a slow link the read takes seconds).
   useItemSuggestions(true);
@@ -290,10 +300,14 @@ export function ListScreen({ list }: { list: List }) {
           boughtCount={isLoading || isError ? null : allBought.length}
           showBought={showBought}
           onToggleBought={() => setShowBought((v) => !v)}
-          onRename={() => setRenaming(true)}
-          onDelete={() => setDeleting(true)}
+          onRename={menu.has("rename") ? () => setRenaming(true) : undefined}
+          onDelete={menu.has("delete") ? () => setDeleting(true) : undefined}
           onClearBought={() => setClearingBought(true)}
-          onSetType={typesAvailable ? () => setSettingType(true) : undefined}
+          onSetType={menu.has("type") ? () => setSettingType(true) : undefined}
+          onInvite={menu.has("invite") ? () => setSharing("invite") : undefined}
+          onOpenLinks={menu.has("openLinks") ? () => setSharing("openLinks") : undefined}
+          onMembers={menu.has("members") ? () => setSharing("members") : undefined}
+          onLeave={menu.has("leave") ? () => setSharing("leave") : undefined}
           toBuyNames={allToBuy.map((i) => i.name)}
         />
       </div>
@@ -301,6 +315,10 @@ export function ListScreen({ list }: { list: List }) {
       {renaming ? <RenameListModal list={list} onClose={() => setRenaming(false)} /> : null}
       {settingType ? <ListTypeDialog listId={list.id} onClose={() => setSettingType(false)} /> : null}
       {deleting ? <DeleteListDialog list={list} onClose={() => setDeleting(false)} /> : null}
+      {sharing === "invite" ? <InviteDialog list={list} onClose={() => setSharing(null)} /> : null}
+      {sharing === "openLinks" ? <OpenLinksDialog listId={list.id} onClose={() => setSharing(null)} /> : null}
+      {sharing === "members" ? <MembersDialog listId={list.id} onClose={() => setSharing(null)} /> : null}
+      {sharing === "leave" ? <LeaveListDialog list={list} onClose={() => setSharing(null)} /> : null}
       {clearingBought ? (
         <ClearBoughtDialog
           listId={list.id}

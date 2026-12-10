@@ -14,7 +14,7 @@ import { useState } from "react";
 import type { ToolViewProps } from "@/tools";
 import { useI18n } from "@/i18n";
 import { useShoppingListById } from "@/lib/query/useShoppingList";
-import { useShoppingNav } from "../nav";
+import { SHOPPING_ROUTE, useShoppingNav } from "../nav";
 import { ListScreen } from "./ListScreen";
 import { BarPlaceholder } from "./ShoppingBar";
 import { MyListsScreen } from "./MyListsScreen";
@@ -83,7 +83,20 @@ function OpenList({ listId }: { listId: string }) {
       ) : list ? (
         <ListScreen list={list} />
       ) : (
-        <EmptyCard titleKey="shopping.listNotFoundTitle" hintKey="shopping.listNotFoundHint" />
+        // Not (or no longer) readable — e.g. its manager removed this person:
+        // a calm screen with the way back, not an error (ARCHITECTURE.md #57).
+        <EmptyCard
+          titleKey="shopping.noAccessTitle"
+          hintKey="shopping.noAccessHint"
+          action={
+            <a
+              href={SHOPPING_ROUTE}
+              className="flex min-h-11 items-center justify-center rounded-md bg-hairline px-md type-label text-ink interactive"
+            >
+              {t("shopping.backToLists")}
+            </a>
+          }
+        />
       )}
     </>
   );

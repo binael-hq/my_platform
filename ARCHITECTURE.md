@@ -1544,3 +1544,28 @@ never shown, and the code is never logged. The page lives in `(auth)`, not
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
 database function leaves the page with nothing to get wrong but wording.
+
+---
+
+## 57. Sharing a List: the Server Takes a List, Never an Org
+
+**Decision:** The shopping tool's sharing intents (`shopping.list_sharing`,
+`create_invite`, `list_open_invites`, `revoke_invite`, `remove_member`,
+`leave_list`) take a LIST id only. The server reads that list's `org_id` under
+RLS as the user (`share-core.ts`); a list they cannot read has no org, and
+nothing runs. The database functions then check again as that user: #41's
+`create_invite_link` / `revoke_invite_link` / `remove_org_member`, and two new
+READ-only functions (migration `20261212000000`): `list_open_invite_links`
+(members.manage in that org) and `get_org_member_names` (any active member;
+display name, manager or not, "me"; never an email). Invite codes are
+`redactInLog` (`code`, and `links` for the open-links list). Leaving reuses
+`leaveOrganizationForCurrentUser` and its last-org / last-admin guards. The ☰
+menu offers rename, delete and the sharing items only to a holder of
+`members.manage` (unknown = not a manager); the database refuses them anyway
+(#40, #41). A list that is not readable shows "You no longer have access", not
+an error.
+
+**Reasoning:** An org id from the browser is a claim; a list id read back through
+RLS is a fact about what this person may see. Two read functions were needed
+because `invite_links` has no grants at all and "is a manager" must be asked
+about other people; they write nothing and change no policy.

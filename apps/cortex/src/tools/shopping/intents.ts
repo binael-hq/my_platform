@@ -126,6 +126,80 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       handler: (input, ctx) => logic.itemSuggestions(input, ctx),
     }),
 
+    // --- sharing a list (invite links, PR 5/5, ARCHITECTURE.md #57) ----------
+    // Each names a LIST; the server finds its org under RLS (never from the
+    // browser). The database functions check members.manage / membership again.
+    defineIntent({
+      name: "shopping.list_sharing",
+      description:
+        "Whether the user may see and manage one shopping list, and (for its managers) who is on it",
+      input: z.object({ listId: z.string().min(1) }),
+      output: z.object({
+        hasAccess: z.boolean(),
+        canManage: z.boolean(),
+        members: z.array(
+          z.object({
+            userId: z.string(),
+            name: z.string().nullable(),
+            isManager: z.boolean(),
+            isSelf: z.boolean(),
+          }),
+        ),
+      }),
+      handler: (input, ctx) => logic.share.sharing(input, ctx),
+    }),
+    // The code is a secret: kept out of ai_log (the ai_log trigger of #41 is
+    // the second lock).
+    defineIntent({
+      name: "shopping.create_invite",
+      description: "Create a one-time invite link to the shopping list (managers only)",
+      input: z.object({ listId: z.string().min(1) }),
+      output: z.union([
+        z.object({ code: z.string() }),
+        z.object({ error: z.enum(["notAllowed", "tooMany"]) }),
+      ]),
+      redactInLog: ["code"],
+      handler: (input, ctx) => logic.share.createInvite(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.list_open_invites",
+      description: "The shopping list's invite links that can still be used, with when each expires (managers only)",
+      input: z.object({ listId: z.string().min(1) }),
+      output: z.object({
+        links: z.array(z.object({ code: z.string(), expiresAt: z.string(), createdAt: z.string() })),
+      }),
+      redactInLog: ["links"],
+      handler: (input, ctx) => logic.share.openInvites(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.revoke_invite",
+      description: "Cancel one of the shopping list's invite links (managers only)",
+      input: z.object({ code: z.string().min(1) }),
+      output: z.object({ revoked: z.literal(true) }),
+      redactInLog: ["code"],
+      handler: (input, ctx) => logic.share.revokeInvite(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.remove_member",
+      description: "Remove a member (not a manager) from the shopping list (managers only)",
+      input: z.object({ listId: z.string().min(1), userId: z.string().min(1) }),
+      output: z.union([
+        z.object({ removed: z.literal(true) }),
+        z.object({ error: z.enum(["manager", "self", "notFound", "notAllowed"]) }),
+      ]),
+      handler: (input, ctx) => logic.share.removeMember(input, ctx),
+    }),
+    defineIntent({
+      name: "shopping.leave_list",
+      description: "Leave the shopping list (the user stops being a member of it)",
+      input: z.object({ listId: z.string().min(1) }),
+      output: z.union([
+        z.object({ left: z.literal(true) }),
+        z.object({ error: z.enum(["lastOrg", "lastAdmin", "notMember"]) }),
+      ]),
+      handler: (input, ctx) => logic.share.leaveList(input, ctx),
+    }),
+
     // --- personal list types --------------------------------------------------
     defineIntent({
       name: "shopping.list_types",

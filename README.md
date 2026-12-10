@@ -120,6 +120,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   Invite links, PR 4/5: the page `/i/<code>` (public; opening it never joins)
   and the join on "Continue" (identity only, so a newcomer with no org can
   join; the list's org becomes active, then the list opens). ARCHITECTURE #56.
+  Invite links, PR 5/5: sharing in the shopping list's ☰ menu — invite
+  (WhatsApp / copy), open links with cancel, members with remove (managers
+  only), leave for everyone; rename/delete hidden from non-managers; a calm
+  "no longer have access" screen. Migration `20261212000000` (two read
+  functions), not applied yet. ARCHITECTURE #57.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

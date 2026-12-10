@@ -63,6 +63,7 @@ import { createShoppingListeners } from "@/tools/shopping/events";
 import { createShoppingCreateList } from "@/tools/shopping/create-list-logic";
 import { createShoppingDeleteList } from "@/tools/shopping/delete-list-logic";
 import { createShoppingListSummaries } from "@/tools/shopping/list-summaries-logic";
+import { createShoppingShare } from "@/tools/shopping/share-logic";
 import { manifest as trainingManifest } from "@/tools/training/manifest";
 import { createTrainingLogic } from "@/tools/training/logic";
 import { createTrainingIntents } from "@/tools/training/intents";
@@ -255,6 +256,9 @@ function build(): DataLayer {
     deleteList: createShoppingDeleteList({ getRls, service }),
     // "My lists" counts made by the database — no item rows (per-user RLS client).
     readListSummaries: createShoppingListSummaries({ getRls }),
+    // Sharing a list (invite links, members, leave) — RLS client; leave also
+    // the service client (@platform/auth's existing leave). ARCHITECTURE.md #57.
+    share: createShoppingShare({ getRls, service }),
   });
   if (!getApp(shoppingManifest.id)) {
     registerApp(shoppingManifest, createShoppingIntents(shoppingLogic), createShoppingListeners(shoppingLogic));

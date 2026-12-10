@@ -642,7 +642,24 @@ not the org's name. See ARCHITECTURE.md #38.
       link that they are in (`get_public_invite` says only "invalid"); the
       page offers a quiet "already joined? open the list" button for signed-in
       visitors, which the database lets through only for members.
-    - Next (PR 5/5): the "invite" button, the member list, remove and leave.
+    - PR 5/5 (sharing screens): IN REVIEW (draft, on top of PR 4). In the
+      list's ☰ menu, for holders of `members.manage` in the list's org:
+      "Invite" (`create_invite_link`; WhatsApp or copy), "Open links"
+      (expiry + cancel), "List members" (display names, "Remove" for
+      non-managers). "Leave list" for every member (the existing
+      `leaveOrganizationForCurrentUser`; last org / last manager get their
+      own line). Rename / delete hidden from non-managers (the database
+      refuses them in #40). A list that is no longer readable shows "You no
+      longer have access". Every intent takes a LIST id; the server reads its
+      org under RLS. New migration `20261212000000` (NOT applied):
+      `list_open_invite_links`, `get_org_member_names`, read-only. Tests:
+      `smoke:shopping-share` (19), `verify:shopping-share` on a throwaway
+      Docker Postgres (28); #41's 106 and PR 4's 28 still pass on top.
+      ARCHITECTURE.md #57.
+    - Open (from PR 5): "Leave" is tested in Docker only by its effect (the
+      @platform/auth leave needs PostgREST); a browser check after the
+      migrations are applied. A sole member leaving keeps the org (the
+      existing leave allows it; "Delete list" is the tidy way).
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
