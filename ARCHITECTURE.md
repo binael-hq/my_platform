@@ -1457,3 +1457,23 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 **Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
+
+## 54. Platform Admin Is a System Tool at `/tools/admin`
+
+**Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
+and looks like a tool: a header, and the shared floating bar (#52) in blue —
+☰ ("רענון הנתונים", which re-runs the server read with `router.refresh()`) ·
+משתמשים · עסקים · 🔍. It is a SYSTEM tool: it is not in the tool registry, the
+catalog ("+") or `app_instances`, so it can't be installed and never shows,
+even locked, to anyone else. Platform owners get a chip in the tools row (last,
+before "+", with no remove menu) and the existing profile row. The chip asks a
+small server action (`amIPlatformOwnerAction`, the caller's own RPC) — decoration
+only. The boundary is unchanged: the page calls `requireSession()` then
+`loadPlatformOverview`, which checks the owner FIRST and 404s everyone else; the
+login-link action re-checks per call. `/profile/admin` now checks the owner and
+redirects only an owner; everyone else still gets 404. No migration.
+
+**Reasoning:** The admin screen should feel like the other tools, but it must
+never be discoverable by a regular user. Keeping it out of the registry and
+catalog makes it invisible by construction, and the server check stays the one
+real gate.
