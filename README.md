@@ -48,6 +48,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   sign-in, businesses + roles, search) and all businesses with their members; a
   "send login link" for an account that has not chosen a password yet, under the
   staff rule (ARCHITECTURE.md #46). No migration.
+- **Platform admin as a tool (in progress):** "ניהול מערכת" moves to
+  `/tools/admin` — a system tool with the shared floating bar (blue: ☰ "רענון
+  הנתונים" · משתמשים · עסקים · 🔍), a chip in the tools row and the profile row,
+  both for platform owners only. Never in "+"; `/profile/admin` forwards owners
+  and 404s everyone else (ARCHITECTURE.md #54). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —

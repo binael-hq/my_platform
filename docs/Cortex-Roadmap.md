@@ -263,6 +263,12 @@ profile shows** (ARCHITECTURE.md #35).
   `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
   list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
   STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).
+- **Platform admin as a tool: built, not merged** (branch `feat/admin-tool`).
+  `/tools/admin` (system tool, not in the registry / catalog / app_instances),
+  shared floating bar in blue (☰ "רענון הנתונים" · משתמשים · עסקים · 🔍), a
+  chip in the tools row + the profile row for platform owners only (decoration;
+  the page is the gate). `/profile/admin` → owners are redirected, everyone else
+  404. ARCHITECTURE.md #54. No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

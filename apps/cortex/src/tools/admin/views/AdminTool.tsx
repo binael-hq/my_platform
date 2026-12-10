@@ -1,24 +1,35 @@
 "use client";
 
 /**
- * "ניהול מערכת" — the platform admin screen (ARCHITECTURE.md #46). Reached from
- * the profile, only by platform owners (the page above 404s everyone else).
+ * "ניהול מערכת" — the platform admin TOOL (ARCHITECTURE.md #46, #54). A SYSTEM
+ * tool: not in the registry, the catalog ("+") or app_instances — it cannot be
+ * installed. Only platform owners see its chip / profile row, and the page above
+ * 404s everyone else (the real boundary; the chip is decoration).
  *
- * Two tabs over data the server already loaded (no client fetch):
+ * Two sections over data the server already loaded (no client fetch), switched
+ * from the shared floating bar (blue): ☰ ("רענון הנתונים" re-runs the server
+ * read) · משתמשים · עסקים · 🔍.
  *   - Users: email, name, registered, last sign-in, businesses + roles; a
  *     "send login link" button for an account that has not chosen a password yet.
  *   - Businesses: every active organization with its members and their roles.
- * One search box filters the active tab (name / email / business name).
+ * The search filters the active section (name / email / business name). The
+ * counts sit at the top of the list (the bar stays narrow enough for a phone).
  *
  * The link panel is the staff tool's (WhatsApp + copy), reusing its strings.
- * Built from the profile flow's Screen frame + design-system utilities only.
  */
-import { useMemo, useState } from "react";
-import { Screen } from "@/components/profile/Screen";
-import { SearchIcon } from "@/components/icons";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronIcon } from "@/components/icons";
+import {
+  BarDivider,
+  BarMenu,
+  BarSearch,
+  BarSegments,
+  FloatingBar,
+} from "@/components/floating-bar/FloatingBar";
 import { useI18n, type MessageKey } from "@/i18n";
 import type { AdminOrg, AdminUser, PlatformLoginLink } from "@/lib/platform-admin-core";
-import { issuePlatformLoginLinkAction } from "./actions";
+import { issuePlatformLoginLinkAction } from "../actions";
 import { contactLabel, fallbackName } from "@/lib/staff-email";
 
 type Tab = "users" | "orgs";
@@ -259,8 +270,29 @@ function OrgCard({ org, formatDate }: { org: AdminOrg; formatDate: (iso: string)
   );
 }
 
-export function AdminView({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[] }) {
+/** Back (leaves the tool) + title — the tools' header. */
+function AdminHeader({ title }: { title: string }) {
+  const { t, dir } = useI18n();
+  const router = useRouter();
+  return (
+    <div className="flex items-center gap-xs">
+      <button
+        type="button"
+        onClick={() => router.back()}
+        aria-label={t("common.back")}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-ink interactive motion-safe:active:scale-[0.97]"
+      >
+        <ChevronIcon style={{ transform: dir === "rtl" ? "scaleX(-1)" : undefined }} />
+      </button>
+      <h1 className="min-w-0 flex-1 truncate type-title text-ink">{title}</h1>
+    </div>
+  );
+}
+
+export function AdminTool({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[] }) {
   const { t, locale } = useI18n();
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const [tab, setTab] = useState<Tab>("users");
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
@@ -296,46 +328,16 @@ export function AdminView({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
     [orgs, query],
   );
 
-  const tabClass = (active: boolean) =>
-    `flex-1 rounded-pill px-sm py-xs type-label interactive ${
-      active ? "bg-accent text-on-fill" : "text-muted"
-    }`;
-
   return (
-    <Screen center={<h1 className="truncate type-title text-ink">{t("platformAdmin.title")}</h1>}>
-      <div className="flex flex-col gap-sm pt-md">
-        <div role="tablist" className="flex gap-2xs rounded-pill bg-card p-2xs">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "users"}
-            onClick={() => setTab("users")}
-            className={tabClass(tab === "users")}
-          >
-            {t("platformAdmin.tabUsers").replace("{count}", String(users.length))}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "orgs"}
-            onClick={() => setTab("orgs")}
-            className={tabClass(tab === "orgs")}
-          >
-            {t("platformAdmin.tabOrgs").replace("{count}", String(orgs.length))}
-          </button>
-        </div>
+    <>
+      <AdminHeader title={t("platformAdmin.title")} />
 
-        <label className="flex min-h-11 items-center gap-xs rounded-md bg-card px-sm">
-          <SearchIcon width={18} height={18} className="shrink-0 text-muted" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("platformAdmin.searchPlaceholder")}
-            aria-label={t("platformAdmin.searchPlaceholder")}
-            className="min-w-0 flex-1 bg-transparent py-xs type-body text-ink outline-none placeholder:text-muted"
-          />
-        </label>
+      <div className="flex flex-col gap-sm pt-md" aria-busy={refreshing}>
+        <p className="type-label text-muted">
+          {tab === "users"
+            ? t("platformAdmin.tabUsers").replace("{count}", String(users.length))
+            : t("platformAdmin.tabOrgs").replace("{count}", String(orgs.length))}
+        </p>
 
         {tab === "users" ? (
           shownUsers.length > 0 ? (
@@ -357,6 +359,38 @@ export function AdminView({ users, orgs }: { users: AdminUser[]; orgs: AdminOrg[
           <p className="py-lg text-center type-label text-muted">{t("platformAdmin.noResults")}</p>
         )}
       </div>
-    </Screen>
+
+      <FloatingBar label={t("platformAdmin.barLabel")}>
+        <BarMenu
+          label={t("platformAdmin.menu")}
+          accent="blue"
+          items={[
+            {
+              key: "refresh",
+              label: t("platformAdmin.refresh"),
+              // Re-runs the server page (the owner check + the read) in place.
+              onSelect: () => startRefresh(() => router.refresh()),
+            },
+          ]}
+        />
+        <BarDivider />
+        <BarSegments
+          accent="blue"
+          segments={[
+            { key: "users", label: t("platformAdmin.segUsers") },
+            { key: "orgs", label: t("platformAdmin.segOrgs") },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+        <BarSearch
+          value={search}
+          onChange={setSearch}
+          label={t("platformAdmin.search")}
+          placeholder={t("platformAdmin.searchShort")}
+          closeLabel={t("platformAdmin.closeSearch")}
+        />
+      </FloatingBar>
+    </>
   );
 }

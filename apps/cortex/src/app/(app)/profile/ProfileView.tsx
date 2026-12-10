@@ -189,7 +189,7 @@ export function ProfileView({
       {/* Platform owners only: the cross-business admin screen. */}
       {platformAdmin ? (
         <ListSection title={t("profile.platformAdmin")}>
-          <ListRow href="/profile/admin" icon={<BuildingIcon />} label={t("profile.platformAdmin")} />
+          <ListRow href="/tools/admin" icon={<BuildingIcon />} label={t("profile.platformAdmin")} />
         </ListSection>
       ) : null}
 
