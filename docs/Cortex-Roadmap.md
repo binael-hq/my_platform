@@ -143,8 +143,10 @@ profile shows** (ARCHITECTURE.md #35).
     built-in authenticator). Shell: a one-time "add fingerprint sign-in?" card.
     My account: the device list, delete, "add this device".
   - To turn on: Supabase → Authentication → Passkeys (relying party ID
-    `cortex.binael.co`, origins incl. the preview domain if wanted), then the
-    env var in Vercel and a redeploy.
+    `cortex.binael.co`), then the env var in Vercel and a REDEPLOY (the value
+    is baked in at build time). A passkey belongs to one domain, so Vercel
+    preview URLs can't use the production passkeys — test on the real domain.
+    The variable is not in `.env.example` yet (add it when this merges).
   - Open: the beta API may change (pin `@supabase/supabase-js`, retest on
     upgrade). The client flag is set in `lib/passkeys.ts`; the clean fix is an
     auth option on `createBrowserDbClient` (packages). A passkey sign-in is not

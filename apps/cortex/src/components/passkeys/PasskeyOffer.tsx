@@ -7,10 +7,12 @@
  * Shown once per user per device, only when ALL hold: signed in, this device has a
  * built-in authenticator, and the user has no passkey yet. "Not now" or "Yes"
  * both remember the answer on this device (localStorage); the user can always add
- * one later from "My account". Lives in the shell, so it never interrupts the
- * forced set-password screen (that route is outside the shell).
+ * one later from "My account" (where the card is not shown — that screen has its
+ * own "add" button). Never for an account that must still choose a password, and
+ * a user who already has a passkey elsewhere is not asked again on this device.
  */
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useI18n } from "@/i18n";
 import {
   PASSKEYS_ENABLED,
@@ -19,26 +21,51 @@ import {
   listPasskeys,
   passkeyClient,
 } from "@/lib/passkeys";
+import { mustSetPassword } from "@/lib/pending-password";
 
 const SEEN_PREFIX = "cortex.passkeyOffer.";
 
 type Phase = "hidden" | "ask" | "adding" | "added" | "failed";
 
+/** localStorage can throw (private modes, blocked storage) — never break the shell. */
+function seen(userId: string): boolean {
+  try {
+    return localStorage.getItem(SEEN_PREFIX + userId) !== null;
+  } catch {
+    return true;
+  }
+}
+function markSeen(userId: string): void {
+  try {
+    localStorage.setItem(SEEN_PREFIX + userId, "1");
+  } catch {
+    // Not remembered — the card may come back once; harmless.
+  }
+}
+
 export function PasskeyOffer() {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>("hidden");
   const [userId, setUserId] = useState<string | null>(null);
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!PASSKEYS_ENABLED) return;
     let live = true;
     void (async () => {
       const { data } = await passkeyClient().auth.getSession();
-      const id = data.session?.user.id;
-      if (!id || localStorage.getItem(SEEN_PREFIX + id)) return;
+      const user = data.session?.user;
+      if (!user || seen(user.id) || mustSetPassword(user)) return;
+      const id = user.id;
       if (!(await deviceSupportsPasskeys())) return;
       const existing = await listPasskeys();
-      if (!live || existing === null || existing.length > 0) return;
+      if (!live || existing === null) return;
+      // Already has a passkey (another device): don't ask, and don't re-check
+      // on every load.
+      if (existing.length > 0) {
+        markSeen(id);
+        return;
+      }
       setUserId(id);
       setPhase("ask");
     })();
@@ -47,10 +74,10 @@ export function PasskeyOffer() {
     };
   }, []);
 
-  if (!PASSKEYS_ENABLED || phase === "hidden") return null;
+  if (!PASSKEYS_ENABLED || phase === "hidden" || pathname === "/profile/account") return null;
 
   function remember() {
-    if (userId) localStorage.setItem(SEEN_PREFIX + userId, "1");
+    if (userId) markSeen(userId);
   }
   async function onYes() {
     remember();

@@ -59,11 +59,14 @@ export function deviceLabel(): string {
   return "";
 }
 
-/** True when the user just closed the system prompt (no error to show). */
+/**
+ * True only for an ABORTED ceremony (e.g. a second one replaced it) — silent.
+ * `NotAllowedError` is NOT treated as a cancel: browsers also use it for "no
+ * passkey for this site", a timeout and a lost user gesture, so the user gets the
+ * calm "use your password" line instead of nothing.
+ */
 export function isPasskeyCancel(error: unknown): boolean {
-  const e = error as { name?: string; code?: string; message?: string } | null;
-  const text = `${e?.name ?? ""} ${e?.code ?? ""} ${e?.message ?? ""}`;
-  return /NotAllowedError|AbortError|cancel/i.test(text);
+  return (error as { name?: string } | null)?.name === "AbortError";
 }
 
 /** Register a passkey for the signed-in user and name it after the device. */
