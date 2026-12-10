@@ -1342,3 +1342,41 @@ address derived from the phone needs no SMS provider, no migration and no
 phone maps to one address, and emails are unique, so two employees can never share
 one; refusing an existing address means a squatted number can block an add but
 can never hand someone else's account to a manager.
+
+---
+
+## 52. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+**Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
+client can read or write (RLS on, no policies, every grant revoked). Five
+SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
+`members.manage` in that exact org, the tool installed there, a valid target, at
+most 10 open links per org), `get_public_invite` (anon: list name, the inviter's
+display name, valid or not; no ids, never an email; unknown and invalid codes
+look the same), `join_invite_link` (one transaction, the link row locked; all
+checks, membership or the return of one who left with every old role wiped, the
+"Member" role, the tool installed, the link marked used), `revoke_invite_link`
+and `remove_org_member` (never a manager, never yourself). The code is 32
+characters from 24 random bytes, made in the database. Tools are allow-listed;
+today only `shopping` (target = the list in that org). `mode` is `member`;
+`guest` is reserved and refused. Migration `20261211000001`.
+
+The role-escalation guard (20260717000003) gains ONE branch, (a3): an INSERT of
+the org's non-admin, zero-permission role named "Member", on the caller's own
+active membership, passes only if a ticket for exactly that row was written in
+the same transaction. Tickets live in `private.invite_role_tickets` (no grants,
+not even `service_role`); the only writer is `join_invite_link`, after every link
+check passed. A ticket is deleted on use, and the function deletes any leftover.
+Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger
+(`/i/<code>` anywhere, and top-level `inviteCode` / `invite_code` keys), plus a
+one-off fix of stored rows like 20261208000003. Migration `20261211000002`.
+Neither migration is applied yet.
+
+**Reasoning:** The join must run as the newcomer, so every check sees the real
+user, but a newcomer holds no role and the guard rightly refuses to let anyone
+confer what they do not hold. A ticket that only the join function can write,
+valid for one row in one transaction, opens the guard for exactly that case and
+nothing else; and because the door only ever leads to a role with no permissions,
+even a mistake in the join could give no more than plain membership. Doing the
+whole join in one locked function makes "two people, one link" and "half a join"
+impossible, which app code calling several APIs could not promise.
