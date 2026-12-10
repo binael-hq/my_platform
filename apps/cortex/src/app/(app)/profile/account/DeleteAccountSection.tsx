@@ -115,7 +115,7 @@ export function DeleteAccountSection({ deletion }: { deletion: DeletionContext }
                 <ul className="flex flex-col gap-2xs ps-md">
                   {deletion.businesses.map((b) => (
                     <li key={b.name} className="list-disc type-label text-ink">
-                      {t("account.deleteBusinessItem")
+                      {t(b.others === 1 ? "account.deleteBusinessItemOne" : "account.deleteBusinessItem")
                         .replace("{name}", b.name)
                         .replace("{count}", String(b.others))}
                     </li>

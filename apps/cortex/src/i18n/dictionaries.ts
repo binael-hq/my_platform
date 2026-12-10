@@ -101,6 +101,7 @@ const he = {
     deleteBusinessNote:
       "אתה מנהל עסק שיש בו עוד אנשים. העסק לא יימחק: הוא והנתונים שלו נשארים לשאר החברים. אם אין בו מנהל נוסף, כדאי למנות מנהל אחר (בכלי \"צוות\") לפני שיעברו 30 הימים.",
     deleteBusinessItem: "{name} — עוד {count} אנשים",
+    deleteBusinessItemOne: "{name} — עוד אדם אחד",
     deleteSharedNote: "יש לך {count} רשימות או תוכניות משותפות. הן נשארות לשאר המשתתפים, בלעדיך.",
     deletePassword: "הקלד את הסיסמה שלך כדי לאשר",
     deleteSubmit: "מחיקת החשבון בעוד 30 יום",
@@ -610,6 +611,7 @@ const en: Messages = {
     deleteBusinessNote:
       "You manage a business with other people in it. The business is not deleted: it and its data stay with the other members. If it has no other manager, appoint one (in \"Staff\") before the 30 days are up.",
     deleteBusinessItem: "{name} — {count} other people",
+    deleteBusinessItemOne: "{name} — one other person",
     deleteSharedNote: "You have {count} shared lists or plans. They stay with the other members, without you.",
     deletePassword: "Type your password to confirm",
     deleteSubmit: "Delete my account in 30 days",
