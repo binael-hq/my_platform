@@ -8,6 +8,7 @@ import type { MessageKey } from "@/i18n";
 import { isPasswordStrong } from "@/lib/password-rules";
 import { isInternalStaffEmail, loginEmailFor } from "@/lib/staff-email";
 import { landingAfterSignIn, readNext } from "@/lib/post-auth-next";
+import { startEmailConfirmation } from "@/lib/email-confirm-server";
 
 export interface LoginState {
   /** A `login.*` i18n key, or null. NEVER a raw server message — see below. */
@@ -165,6 +166,10 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   if (!supabase) return { error: "signup.notConfigured" };
   const signInRes = await signIn(supabase, email, password);
   if (signInRes.error) return { error: "signup.failed" };
+
+  // #59 — only with NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true: stamp the account
+  // "confirm within 7 days" and email the link. Never fails the signup.
+  if (signInRes.user) await startEmailConfirmation(signInRes.user.id, signInRes.user.email ?? emailTrim);
 
   // requireSession() on the landing finds the freshly-created membership. Same
   // landing rule as every other sign-in path (a new owner has no pending flag

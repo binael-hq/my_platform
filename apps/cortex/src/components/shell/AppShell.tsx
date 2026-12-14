@@ -26,6 +26,7 @@ import { AppTabsRow, type ToolTab } from "./AppTabsRow";
 import { AiSheet } from "./AiSheet";
 import { UrgencyInbox } from "./UrgencyInbox";
 import { PasskeyOffer } from "@/components/passkeys/PasskeyOffer";
+import { EmailConfirmBanner } from "./EmailConfirmBanner";
 
 /**
  * Drive the `--app-vh` CSS variable from the VisualViewport API — the height of
@@ -147,6 +148,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           // Single scroll area: Header + chips row + page content scroll together.
           <div ref={scrollRef} className="flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
             <Header onOpenInbox={() => setInboxOpen(true)} />
+            {/* #59 — nothing unless NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true. */}
+            <EmailConfirmBanner />
 
             <div className="px-md">
               <AppTabsRow tools={tabs} />

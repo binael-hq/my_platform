@@ -1457,3 +1457,28 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 **Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
+
+## 59. Confirm Your Email Within 7 Days — Our Own Key, Behind a Flag
+
+(Numbered after #54–#58, which are in open PRs.)
+
+**Decision:** Behind `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED` (off unless exactly
+"true" at build time; off → nothing is stamped, shown or enforced). A
+SELF-SERVICE signup made while it is on is stamped
+`app_metadata.cortex_email_confirm_since` (service role) and emailed a GoTrue
+magic link (`signInWithOtp`, `shouldCreateUser: false`) whose template points at
+`/confirm?token_hash=…&type=magiclink`. The user is in the app at once and sees a
+reminder strip ("נשארו N ימים") linking to `/verify-email`; after 7 days
+`requireSession()` holds them on `/verify-email` (resend, sign out) until they
+open the link. `/confirm` clears the key on a magic-link verification. Every
+account WITHOUT the key counts as confirmed — existing users, employees a
+manager adds, candidates, a first Google sign-in — and an `@staff.binael.co`
+address (#48) is never asked even with a key. GoTrue's own "Confirm email" is
+not used: every account is created already confirmed (admin `createUser`
+`email_confirm: true`), so turning it on in Supabase changes nothing here. No
+migration.
+
+**Reasoning:** Signing up must stay instant, yet a pilot should not collect
+accounts whose address nobody owns. A key only on new self-signups can never
+lock out an existing user, an employee or a Google user, and the flag lets it
+ship dark.

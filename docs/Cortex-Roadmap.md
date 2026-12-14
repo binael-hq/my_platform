@@ -173,6 +173,12 @@ profile shows** (ARCHITECTURE.md #35).
     phone-only employee (internal address) can't use Google.
   - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
     return route.
+- **Confirm email within 7 days: built, not merged** (branch
+  `feat/email-confirm-7d`; ARCHITECTURE.md #59). OFF until
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`. Key `cortex_email_confirm_since` on new
+  self-signups only; reminder strip; `/verify-email` after 7 days; `/confirm`
+  (magic link) clears it. **Before turning on:** the "Magic Link" email template
+  must build the `/confirm?token_hash=…&type=magiclink` link.
   - `safeRelativePath` now also refuses control characters and backslashes
     anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
   - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,
