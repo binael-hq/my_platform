@@ -173,6 +173,9 @@ profile shows** (ARCHITECTURE.md #35).
     phone-only employee (internal address) can't use Google.
   - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
     return route.
+  - **Fixes (branch `fix/google-new-user`, not merged; #58):** a brand-new
+    Google user (no membership ever) is provisioned like a signup — profile +
+    personal org; the button sends `prompt=select_account`.
   - `safeRelativePath` now also refuses control characters and backslashes
     anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
   - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,

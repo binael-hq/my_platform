@@ -1457,3 +1457,25 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 **Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
+
+## 58. A First Google Sign-In Gets a Personal Space; Google Always Asks Which Account
+
+(Numbered after #54–#57, which are in open PRs.)
+
+**Decision:** GoTrue creates the auth user on a first "המשך עם Google" with no
+account behind it, but no profile and no organization — so the user was stuck
+on "/no-organization". `/google-linked` now calls
+`provisionNewAccountIfNeeded` (lib/google-provision-core.ts) after the existing
+checks: for an account with NO membership rows at all (removed ones included —
+a never-provisioned account) it writes the `users` profile (the Google name,
+else the email's local part) and creates an org named after the user through
+`createOrganizationForCurrentUser`, the user as Admin — the same result as a
+regular signup (Model A). Anyone who ever belonged to an org is left alone, and
+a second call does nothing. If it fails, the user is signed out and sent to
+`/login?error=google`; the next Google sign-in retries. The Google button sends
+`prompt=select_account` (sign-in and link), so Google always shows its account
+chooser. No migration, no `packages` change.
+
+**Reasoning:** Signing up with Google should land in the same place as signing
+up with a password. Keying on "no membership ever" provisions exactly the new
+accounts and can never add a stray org to an existing user or an employee.

@@ -10,7 +10,10 @@
  *      (a manager holding the first-login link must not attach their own Google).
  *      With a matching Google identity, end the first-login era: clear the two
  *      flags and void any outstanding link (lib/google-link-server.ts).
- *   3. Go on to `next` (sanitised, default "/").
+ *   3. A brand-new account (a first Google sign-in, never in any org) gets a
+ *      profile and a personal organization, exactly like a regular signup
+ *      (lib/google-provision-core.ts, ARCHITECTURE.md #58).
+ *   4. Go on to `next` (sanitised, default "/").
  *
  * Failures: a user still in the first-login era goes back to the forced
  * set-password screen with `google=failed` (or `google=mismatch`); anyone else
@@ -25,6 +28,7 @@ import { safeRelativePath } from "@/lib/safe-next";
 import { mustSetPassword } from "@/lib/pending-password";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { endFirstLoginWithGoogle } from "@/lib/google-link-server";
+import { provisionNewAccountIfNeeded } from "@/lib/google-provision-core";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -73,6 +77,24 @@ export async function GET(request: Request) {
     redirect(await failTo("mismatch"));
   }
   if (result.outcome !== "ok") redirect(await failTo("failed"));
+
+  // A brand-new account (first Google sign-in, never in any org) gets the same
+  // personal space as a regular signup (#58). On failure: sign out and say so —
+  // the next Google sign-in retries (the account still has no membership).
+  let provisioned: Awaited<ReturnType<typeof provisionNewAccountIfNeeded>>;
+  try {
+    provisioned = await provisionNewAccountIfNeeded({
+      rlsDb: supabase,
+      serviceDb: createCortexAdminClient(),
+      userId: user.id,
+    });
+  } catch {
+    provisioned = "failed";
+  }
+  if (provisioned === "failed") {
+    await supabase.auth.signOut();
+    redirect("/login?error=google");
+  }
 
   redirect(next);
 }
