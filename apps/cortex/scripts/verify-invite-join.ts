@@ -73,7 +73,7 @@ async function as(pg: PgClient, role: DbRole, userId: string | null, sql: string
 /** The app's client shape, backed by Postgres as `userId` (null = no user). */
 function clientAs(pg: PgClient, role: DbRole, userId: string | null): InviteRpcClient {
   return {
-    rpc: (_fn, args) => as(pg, role, userId, "select * from public.join_invite_link($1)", [args.p_code]),
+    rpc: (fn, args) => as(pg, role, userId, `select * from public.${fn}($1)`, [args.p_code]),
   };
 }
 
@@ -243,6 +243,23 @@ async function main(): Promise<void> {
     check("'already joined' still opens the list", again.ok && again.destination === `/tools/shopping?list=${L.list}`, JSON.stringify(again));
     check("and uses nothing more", (await uses(pg, code)) === 1);
 
+    // --- [4b] "Already joined?" (member only) ------------------------------------
+    console.log("\n[4b] 'Already joined? Open the list' — members only, never joins");
+    const memberOnly = await joinInviteCore(clientAs(pg, "authenticated", newcomer), code, "memberOnly");
+    check("a member on the used link → the list", memberOnly.ok && memberOnly.destination === `/tools/shopping?list=${L.list}`, JSON.stringify(memberOnly));
+    check("…and nothing is used", (await uses(pg, code)) === 1);
+    const freshCode = await createLink(pg, owner, L);
+    const outsider = await makeUser(pg, "outsider", "Out Sider");
+    const sneaky = await joinInviteCore(clientAs(pg, "authenticated", outsider), freshCode, "memberOnly");
+    check(
+      "a NON-member on a VALID link → the one 'no longer valid' line",
+      !sneaky.ok && !sneaky.notAuthenticated && joinErrorKey(sneaky.code) === "invite.invalid",
+      JSON.stringify(sneaky),
+    );
+    check("…the link stays unused", (await uses(pg, freshCode)) === 0);
+    check("…and they did NOT join", !(await isMember(pg, outsider, L.org)));
+    check("…the link still shows as a valid invitation", (await pageKind(pg, freshCode)) === "signedOut");
+
     // --- [5] Used ----------------------------------------------------------------
     console.log("\n[5] Someone else tries the used link");
     const used = await joinInviteCore(clientAs(pg, "authenticated", second), code);
@@ -286,6 +303,19 @@ async function main(): Promise<void> {
     check("unknown: the page shows the SAME line", (await pageKind(pg, unknown)) === "invalid");
     const unk = await joinInviteCore(clientAs(pg, "authenticated", second), unknown);
     check("unknown: 'no longer valid' line", !unk.ok && !unk.notAuthenticated && joinErrorKey(unk.code) === "invite.invalid", JSON.stringify(unk));
+
+    // --- [8b] "Already joined?" by a non-member on every dead link ---------------
+    console.log("\n[8b] A non-member's 'already joined' — one line for every reason");
+    const reasons: Array<[string, string]> = [
+      ["used", code], ["expired", expCode], ["inviter removed", coCode], ["cancelled", revCode], ["unknown", unknown],
+    ];
+    const lines = new Set<string>();
+    for (const [, c] of reasons) {
+      const r = await joinInviteCore(clientAs(pg, "authenticated", outsider), c, "memberOnly");
+      lines.add(r.ok ? "JOINED" : r.notAuthenticated ? "login" : joinErrorKey(r.code));
+    }
+    check("used / expired / inviter removed / cancelled / unknown → the SAME line", lines.size === 1 && lines.has("invite.invalid"), [...lines].join(","));
+    check("…and the outsider is still not a member", !(await isMember(pg, outsider, L.org)));
 
     // --- [9] The last admin comes back -------------------------------------------
     console.log("\n[9] The list's last admin left and comes back by link");

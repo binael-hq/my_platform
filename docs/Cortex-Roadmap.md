@@ -635,13 +635,16 @@ not the org's name. See ARCHITECTURE.md #38.
       newcomer has no org) calling `join_invite_link` as the user; success sets
       the active-org cookie and opens `/tools/shopping?list=<id>`; each #41
       refusal has its own line. Not an intent, so nothing reaches `ai_log`
-      (no `redactInLog` needed; the trigger stays the second lock). Tests:
+      (the trigger stays the second lock). Tests:
       `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
       Docker Postgres (28). ARCHITECTURE.md #56.
-    - Open (from PR 4): the page cannot tell a member who reopens a USED
-      link that they are in (`get_public_invite` says only "invalid"); the
-      page offers a quiet "already joined? open the list" button for signed-in
-      visitors, which the database lets through only for members.
+    - Review fixes (#48): "Already joined? Open the list" sends
+      `mode=memberOnly` and the server calls only the read-only
+      `open_invite_as_member` (migration `20261211000003`, NOT applied): a
+      member gets the list, anyone else the one "no longer valid" line; it
+      can never join or use a link. The service worker never caches `/i/…`
+      or any address with `next`. The code does reach Vercel's request logs
+      (cannot be prevented; single-use, 7 days). Tests: smoke 45, Docker 36.
     - PR 5/5 (sharing screens): IN REVIEW (draft, on top of PR 4). In the
       list's ☰ menu, for holders of `members.manage` in the list's org:
       "Invite" (`create_invite_link`; WhatsApp or copy), "Open links"
@@ -654,7 +657,7 @@ not the org's name. See ARCHITECTURE.md #38.
       org under RLS. New migration `20261212000000` (NOT applied):
       `list_open_invite_links`, `get_org_member_names`, read-only. Tests:
       `smoke:shopping-share` (19), `verify:shopping-share` on a throwaway
-      Docker Postgres (28); #41's 106 and PR 4's 28 still pass on top.
+      Docker Postgres (28); #41's 106 and PR 4's 36 still pass on top.
       ARCHITECTURE.md #57.
     - Open (from PR 5): "Leave" is tested in Docker only by its effect (the
       @platform/auth leave needs PostgREST); a browser check after the

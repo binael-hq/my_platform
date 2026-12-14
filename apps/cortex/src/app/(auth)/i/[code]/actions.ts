@@ -25,7 +25,13 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
 import { mustSetPassword } from "@/lib/pending-password";
 import { landingAfterSignIn } from "@/lib/post-auth-next";
-import { inviteAuthHref, invitePath, isInviteCode, joinErrorKey } from "@/lib/invite-links";
+import {
+  inviteAuthHref,
+  invitePath,
+  isInviteCode,
+  joinErrorKey,
+  joinModeFromForm,
+} from "@/lib/invite-links";
 import { joinInviteCore } from "@/lib/invite-join-core";
 
 export interface JoinInviteState {
@@ -41,6 +47,8 @@ const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
  * the active one (like switching org), and open the list. Not signed in → the
  * login screen, coming back here after. Already a member → straight to the list
  * (the database answers success and does not use the link up).
+ * With mode=memberOnly (the "already joined" button) nothing is ever joined or
+ * used: see joinInviteCore.
  */
 export async function joinInviteAction(
   _prev: JoinInviteState,
@@ -59,7 +67,10 @@ export async function joinInviteAction(
   // (requireSession would send it there anyway on the next screen, without next).
   if (mustSetPassword(user)) redirect(landingAfterSignIn(user, invitePath(code)));
 
-  const result = await joinInviteCore(supabase, code);
+  // "Already joined? Open the list" sends mode=memberOnly: then the server only
+  // ever calls the READ-ONLY open_invite_as_member — no join, no used link —
+  // and a non-member gets the one "no longer valid" line.
+  const result = await joinInviteCore(supabase, code, joinModeFromForm(formData.get("mode")));
   if (!result.ok) {
     if (result.notAuthenticated) redirect(inviteAuthHref(code, "login"));
     // The kind only — never the code.
