@@ -16,6 +16,7 @@ import {
   isInviteCode,
   joinErrorCode,
   joinErrorKey,
+  joinModeFromForm,
 } from "../invite-links";
 import { joinInviteCore, type InviteRpcClient } from "../invite-join-core";
 import { readNext } from "../post-auth-next";
@@ -162,6 +163,30 @@ async function main(): Promise<void> {
     const r = await joinInviteCore(fake({ data: null, error: { message: "invite_returning_last_admin" } }), CODE);
     assert.deepEqual(r, { ok: false, notAuthenticated: false, code: "invite_returning_last_admin" });
   });
+  // --- "Already joined? Open the list" (member only, never joins) ---------------
+  await check("form mode: only the exact 'memberOnly' selects member-only", () => {
+    assert.equal(joinModeFromForm("memberOnly"), "memberOnly");
+    for (const other of [null, "", "join", "MEMBERONLY", "memberOnly ", 1]) {
+      assert.equal(joinModeFromForm(other), "join");
+    }
+  });
+  await check("member-only calls the READ-ONLY function, never join_invite_link", async () => {
+    const c = fake({ data: [{ org_id: "org-1", target_id: "list-1", tool_key: "shopping" }], error: null });
+    const r = await joinInviteCore(c, CODE, "memberOnly");
+    assert.equal(r.ok, true);
+    assert.deepEqual(c.calls, [["open_invite_as_member", { p_code: CODE }]]);
+  });
+  for (const dbError of ["invite_invalid", "invite_revoked", "invite_expired", "invite_used", "invite_inviter_lost_access", "boom"]) {
+    await check(`member-only: '${dbError}' → the one 'no longer valid' line`, async () => {
+      const r = await joinInviteCore(fake({ data: null, error: { message: dbError } }), CODE, "memberOnly");
+      assert.ok(!r.ok && !r.notAuthenticated && joinErrorKey(r.code) === "invite.invalid", JSON.stringify(r));
+    });
+  }
+  await check("member-only: no row → the same line", async () => {
+    const r = await joinInviteCore(fake({ data: [], error: null }), CODE, "memberOnly");
+    assert.ok(!r.ok && !r.notAuthenticated && joinErrorKey(r.code) === "invite.invalid");
+  });
+
   await check("core: no row → generic failure", async () => {
     const r = await joinInviteCore(fake({ data: [], error: null }), CODE);
     assert.deepEqual(r, { ok: false, notAuthenticated: false, code: null });

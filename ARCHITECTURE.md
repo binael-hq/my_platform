@@ -1541,6 +1541,22 @@ refusal of `join_invite_link` has its own translated line; the raw message is
 never shown, and the code is never logged. The page lives in `(auth)`, not
 `(public)`, because it reads who is signed in.
 
+"Already joined? Open the list" (offered only to a signed-in visitor of a link
+that reads as dead) sends `mode=memberOnly`. The server then calls only
+`open_invite_as_member` (migration `20261211000003`): READ-ONLY, it answers
+where the link leads for an active member of its org and nothing else, so that
+button can never join anyone or use a link up, even if the link is valid.
+Every non-member gets the one "no longer valid" line, whatever the reason
+(cancelled, expired, used, inviter without the right, unknown).
+
+Where the code can and cannot end up: the service worker (`public/sw.js`)
+never caches `/i/…` or any address with a `next` (`/login?next=/i/<code>`,
+`/set-password?…&next=…`), so no code sits in the device's offline cache. The
+address IS written to Vercel's request logs (path and query of every request),
+and the app cannot prevent that; the code's protection there is that it is
+single-use and expires after 7 days, and those logs are visible only to the
+project's members.
+
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
 database function leaves the page with nothing to get wrong but wording.

@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { useI18n } from "@/i18n";
 import { contactLabel } from "@/lib/staff-email";
-import { inviteAuthHref, type InvitePageState } from "@/lib/invite-links";
+import { MEMBER_ONLY, inviteAuthHref, type InvitePageState } from "@/lib/invite-links";
 import { joinInviteAction, signOutForInviteAction, type JoinInviteState } from "./actions";
 
 const PRIMARY =
@@ -41,6 +41,9 @@ function JoinForm({ code, idleKey }: { code: string; idleKey: "invite.continue" 
   return (
     <form action={formAction} className="flex w-full flex-col gap-sm">
       <input type="hidden" name="code" value={code} />
+      {/* The "already joined" button opens the list ONLY for a member: the
+          server then never joins and never uses the link (actions.ts). */}
+      {idleKey === "invite.alreadyMember" ? <input type="hidden" name="mode" value={MEMBER_ONLY} /> : null}
       {state.error ? (
         <p role="alert" className="rounded-md bg-card px-sm py-xs text-center type-body text-ink">
           {t(state.error)}
@@ -92,9 +95,9 @@ export function InviteView({
         <p role="alert" className="type-body text-ink">
           {t("invite.invalid")}
         </p>
-        {/* Someone who already joined may open the same link again later: the
-            database lets a member through even when the link is used up, and
-            refuses everyone else (nothing is used up on a refusal). */}
+        {/* Someone who already joined may open the same link again later.
+            This button never joins: it opens the list for a member only, and
+            everyone else gets this same line again. */}
         {state.signedIn && code ? <JoinForm code={code} idleKey="invite.alreadyMember" /> : null}
         <Link href="/" className={QUIET}>
           {t("invite.toApp")}

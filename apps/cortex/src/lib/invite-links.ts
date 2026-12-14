@@ -85,6 +85,19 @@ export function invitePageState(input: {
     : { kind: "signedOut", listName, inviterName };
 }
 
+/**
+ * How the join form asks. "join" = "Continue" (join_invite_link: may really
+ * join and use the link). "memberOnly" = "Already joined? Open the list"
+ * (open_invite_as_member: read-only, never joins, never uses a link; one
+ * answer for every non-member). Only the exact value "memberOnly" selects it;
+ * the "already joined" button is the only form that sends it.
+ */
+export type JoinMode = "join" | "memberOnly";
+export const MEMBER_ONLY = "memberOnly";
+export function joinModeFromForm(raw: unknown): JoinMode {
+  return raw === MEMBER_ONLY ? "memberOnly" : "join";
+}
+
 /** Every refusal `join_invite_link` raises, as its exact message (20261211000001). */
 const JOIN_ERRORS = [
   "invite_invalid",
