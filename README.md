@@ -177,6 +177,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   longer have access" screen. Migration `20261215000007` (four functions).
   ARCHITECTURE #57. Follow-up: while the sharing answer loads, ☰ shows a
   dimmed "loading sharing options…" row where "Invite" will be.
+  Joining a business by link (#68), PR 1 — database: one join link per
+  business (same `invite_links` table, `purpose = org_join`, valid until the
+  manager cancels it); "Continue" makes a pending request, never a membership;
+  only a holder of `members.manage` in that business approves (same role as a
+  manual add) or rejects. Migration `20261216000001`; Docker harness
+  `verify:org-join-sql`. Page and manager screen: next PRs.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

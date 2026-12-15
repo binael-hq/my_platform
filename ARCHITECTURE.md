@@ -1875,3 +1875,62 @@ accounts).
 **Not covered:** a call straight to the database (PostgREST) with the user's own
 token. Closing that needs the same rule in RLS (a migration reading
 `app_metadata` from the JWT) — a separate decision.
+
+---
+
+## 68. Joining a Business by Link Is a Request; Only Its Manager Approves
+
+**Decision:** A business (an org of kind `general` that holds no training plan
+and no shopping list — the same test as #60's contacts rule; a personal space is
+kind `personal`, so never one) gets ONE open join link, kept in the same
+`invite_links` table and opened on the same `/i/<code>` page as #64 / #65. No
+second mechanism: a new column `invite_links.purpose` (`tool` | `org_join`); an
+`org_join` row names no tool and no target (`definition_id` is now nullable;
+a CHECK fixes each purpose's shape), never expires on its own
+(`expires_at = 'infinity'`), never counts uses, and lives until a manager
+cancels it. A partial unique index allows one open `org_join` link per org;
+"new link" cancels the old one in the same call. Every #64 / #65 function
+already refuses an `org_join` link (its tool key is null), so none was changed.
+
+Opening the link and tapping "Continue" creates a PENDING REQUEST in
+`org_join_requests` (RLS on, no policies, no grants), never a membership. A
+request gives nothing: no membership, no role, no read under RLS. One row per
+(org, person): a second tap changes nothing. After a rejection the same link
+answers `declined` and writes nothing; only a NEW link (the manager's choice)
+lets that person ask again, so a refused person cannot keep pushing to the top
+of the list. At most 100 waiting requests per org (people already in do not
+count). A tap and an approval of the same person are serialized (an advisory
+lock per org + person), and a request left pending by someone added by hand
+meanwhile is closed on their next tap. An active
+member's tap answers `member` and writes nothing (the app opens the business).
+A phone-only staff account (internal address `@staff.binael.co`, #48) is
+refused (`join_staff_account`) and asked to have the manager add them; anyone
+else may ask, including someone already in another business.
+
+Only a holder of `members.manage` in THAT org reads the requests
+(`list_org_join_requests`) and approves or rejects them; anyone else gets
+"not found". Email and phone are returned only under #60's rule (an `is_admin`
+role in a business); a non-admin manager sees the name only. The phone is the
+one the app keeps on the account (`app_metadata.cortex_staff_phone`); nobody
+signs up by phone. Approval adds the person exactly as the staff tool's manual
+add does (`addMemberToOrg`): a membership plus the org's non-admin role
+("Member" exactly — never an admin role, and no fallback to another role the
+manager cannot see; without it nothing is added), the role written
+AS THE MANAGER, so the role guard (20260717000003) decides it against the
+manager's own rights. No ticket and no new guard branch: a manager who could
+not add the person by hand cannot approve them either. Someone who left comes
+back with every old role wiped (a returning last admin is refused, as in #64).
+No tool is installed, as with a manual add. Functions:
+`create_org_join_link`, `get_org_join_link` (the code itself, for the
+manager's screen and QR), `revoke_org_join_link`, `get_public_org_invite`
+(anon: business name, inviter's display name, valid or not — unknown and
+invalid look the same), `request_org_join`, `list_org_join_requests`,
+`approve_org_join_request`, `reject_org_join_request`. Migration
+`20261216000001`. Docker harness: `pnpm --filter @platform/db
+verify:org-join-sql`.
+
+**Reasoning:** A business link is passed around (WhatsApp groups, a QR on the
+wall), so whoever holds it must not get in: the manager is the gate, every
+time. Reusing the table, the code generator, the page and the "only on a tap"
+rule keeps one mechanism to secure; writing the role as the manager reuses the
+guard that already protects manual adds, instead of opening a second door.
