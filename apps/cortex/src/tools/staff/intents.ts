@@ -46,7 +46,7 @@ export function createStaffIntents(logic: StaffLogic) {
   return [
     defineIntent({
       name: "staff.list_members",
-      description: "List the members of the current organization",
+      description: "List the members of the current organization with their contact (admin only)",
       input: z.object({}),
       output: z.array(member),
       handler: (input, ctx) => logic.listMembers(input, ctx),
