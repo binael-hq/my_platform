@@ -15,7 +15,8 @@
  * week (`weekOverview`). The
  * deadline is enforced HERE (`assertOpen`), not in RLS — see deadline.ts.
  *
- * THE ORG MEMBER LIST comes from `@platform/auth`'s `getOrganizationMembers`,
+ * THE ORG MEMBER LIST (manager only) comes from `listOrgMembersWithContacts`
+ * (lib/org-members.ts; ARCHITECTURE.md #60 — emails reach the org admin only),
  * through the SAME per-user RLS client the staff tool uses (`getRls`, injected —
  * see staff/logic.ts for why a logic takes `getRls` rather than the CortexDb).
  * The memberships SELECT policy already hides soft-deleted memberships, so
@@ -27,7 +28,7 @@
  * Writes do not set `visibility` — it defaults to 'org'.
  */
 import type { SupabaseClient } from "@platform/db";
-import { getOrganizationMembers } from "@platform/auth";
+import { ADMIN_ONLY_DENIED, listOrgMembersWithContacts } from "@/lib/org-members";
 import { safeRandomUUID, type Ctx, type CortexDb, type DbRow } from "@platform/cortex-core";
 import { isWeekOpenFor, openWeeks } from "./deadline";
 import { ANSWER_NUMBER_MAX, ANSWER_TEXT_MAX } from "./intents";
@@ -838,8 +839,11 @@ export function createShiftsLogic({
 
     // --- org members + employees in the tool --------------------------------
     async listOrgMembers(_input, ctx) {
-      // Same call and same per-user RLS client as the staff tool — never service.
-      const members = await getOrganizationMembers(await getRls(), ctx.orgId);
+      // MANAGER-ONLY, checked here on the server (the manager screens are the only
+      // callers; a server action can still be called directly). Same call and same
+      // per-user RLS client as the staff tool — never service.
+      if (!ctx.isAdmin) throw new Error(ADMIN_ONLY_DENIED);
+      const members = await listOrgMembersWithContacts(await getRls(), ctx.orgId);
       return members.map((m) => ({
         userId: m.userId,
         email: m.email,
