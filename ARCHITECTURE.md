@@ -1638,6 +1638,54 @@ frozen `owner_id`, it can be handed over.
 
 ---
 
+## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+
+**Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
+through `get_public_invite`. Rendering it NEVER joins; the join is a server
+action behind "Continue" (a POST), so a chat app's preview bot cannot use a
+link up (the `/join` rule). Every dead link (unknown, expired, used, revoked,
+malformed) shows the same one line. The action checks identity with
+`getCurrentUser` alone, not `requireSession()`, and is not an intent: a newcomer
+who just signed up has no org, and `requireSession()` would send them to
+`/no-organization`. It calls `join_invite_link` on the RLS client (the user's
+own JWT), so the database checks the real joiner; the form sends only the code.
+Because it does not go through `runIntent`, no `ai_log` row is written and the
+code cannot reach the log (#54's trigger stays the second lock). On success the
+action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
+trusts after matching it to the user's memberships) and opens the list. A
+dead link — unknown, cancelled, expired, used, or its inviter no longer
+allowed to invite — gets ONE line, "no longer valid", on the page and on
+"Continue" alike, so a non-member learns nothing about why (a member never sees
+these refusals: `join_invite_link` lets a member through first). Only "you were
+the last manager" and "cannot join this list right now" have their own lines.
+The raw message is never shown, and the code is never logged. The page lives in `(auth)`, not
+`(public)`, because it reads who is signed in.
+
+"Already joined? Open the list" (offered only to a signed-in visitor of a link
+that reads as dead) sends `mode=memberOnly`. The server then calls only
+`open_invite_as_member` (migration `20261215000006`): READ-ONLY, it answers
+where the link leads for an active member of its org and nothing else, so that
+button can never join anyone or use a link up, even if the link is valid. It
+checks exactly what `join_invite_link` checks before its "already a member"
+answer: org alive, standalone, of kind `shopping_list`, tool installed, target
+there.
+Every non-member gets the one "no longer valid" line, whatever the reason
+(cancelled, expired, used, inviter without the right, unknown).
+
+Where the code can and cannot end up: the service worker (`public/sw.js`)
+never caches `/i/…` or any address with a `next` (`/login?next=/i/<code>`,
+`/set-password?…&next=…`), so no code sits in the device's offline cache. The
+address IS written to Vercel's request logs (path and query of every request),
+and the app cannot prevent that; the code's protection there is that it is
+single-use and expires after 7 days, and those logs are visible only to the
+project's members.
+
+**Reasoning:** A link opened by a bot must not be spent, and a link meant for a
+newcomer must work before they belong anywhere. Keeping every rule in the one
+database function leaves the page with nothing to get wrong but wording.
+
+---
+
 ## 60. A Member's Email (and Phone) Is Readable by the Org's Admin Only
 
 **Decision:** `authenticated` no longer has table-wide SELECT on `public.users`
