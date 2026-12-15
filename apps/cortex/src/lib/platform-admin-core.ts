@@ -42,9 +42,12 @@
  * the service client, no migration. See setUserBlockedCore.
  *
  * ALSO READ: counts for the overview (PlatformStats), and the activity log — the
- * last ACTIVITY_LIMIT `platform_admin.*` rows of ai_log.
+ * last ACTIVITY_LIMIT `platform_admin.*` rows of ai_log. A pending account
+ * deletion request (#56) is passed as its date only (never the rest of
+ * app_metadata).
  */
 import type { SupabaseClient } from "@platform/db";
+import { deletionRequestedAt } from "@/lib/account-deletion";
 import { getCurrentUser, isPlatformOwner } from "@platform/auth";
 import {
   candidateRecordOf,
@@ -91,6 +94,8 @@ export interface AdminUser {
   isPlatformAdmin: boolean;
   /** Display hint: neither a platform owner nor the viewer. The action re-checks. */
   canBlock: boolean;
+  /** A pending deletion request (ISO), or null — lib/account-deletion.ts, #56. */
+  deletionRequestedAt: string | null;
 }
 
 export interface AdminOrgMember {
@@ -120,6 +125,8 @@ export interface PlatformStats {
   /** Accounts that signed in during the last 7 days. */
   activeWeek: number;
   blocked: number;
+  /** Accounts with a pending deletion request (#56). */
+  pendingDeletion: number;
 }
 
 /** One platform-admin action from ai_log (`platform_admin.*`). */
@@ -323,6 +330,7 @@ export async function loadPlatformOverview(
       blocked: isBanned(u, now),
       isPlatformAdmin: owners.has(u.id),
       canBlock: !owners.has(u.id) && u.id !== actor.id,
+      deletionRequestedAt: deletionRequestedAt(u),
     }))
     // Newest account first — the one an admin is most likely looking for.
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -360,6 +368,7 @@ export async function loadPlatformOverview(
     orgsMonth: orgs.filter((o) => since(o.createdAt, 30)).length,
     activeWeek: users.filter((u) => since(u.lastSignInAt, 7)).length,
     blocked: users.filter((u) => u.blocked).length,
+    pendingDeletion: users.filter((u) => u.deletionRequestedAt).length,
   };
 
   const activity: AdminActivity[] = logRows.map((r) => {
