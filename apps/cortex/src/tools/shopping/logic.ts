@@ -17,6 +17,13 @@
  * more — the Home card shows "My lists" too.
  */
 import { safeRandomUUID, type Ctx, type CortexDb, type DbRow } from "@platform/cortex-core";
+import type {
+  CreateInviteResult,
+  LeaveListResult,
+  ListSharing,
+  OpenInvite,
+  RemoveMemberResult,
+} from "./share";
 
 export const LISTS_TABLE = "shopping_lists";
 export const ITEMS_TABLE = "shopping_list_items";
@@ -250,7 +257,38 @@ export interface CreateListResult {
   orgId: string;
 }
 
+/**
+ * Sharing a list (invite links, PR 5/5, ARCHITECTURE.md #57). Server only: the
+ * server passes share-logic.ts; without it (the client runtime, tests) every
+ * call throws. Each call names a LIST; the server finds its org under RLS.
+ */
+export interface ShoppingShare {
+  /** May I see / manage this list (managers also get the member list). */
+  sharing(input: { listId: string }, ctx: Ctx): Promise<ListSharing>;
+  createInvite(input: { listId: string }, ctx: Ctx): Promise<CreateInviteResult>;
+  openInvites(input: { listId: string }, ctx: Ctx): Promise<{ links: OpenInvite[] }>;
+  /** Cancel by the link's id — the screen never holds a code. */
+  revokeInvite(input: { linkId: string }, ctx: Ctx): Promise<{ revoked: true }>;
+  removeMember(input: { listId: string; userId: string }, ctx: Ctx): Promise<RemoveMemberResult>;
+  /** Leave the list (`leave_list_org`: not a manager, someone else stays). */
+  leaveList(input: { listId: string }, ctx: Ctx): Promise<LeaveListResult>;
+}
+
+function serverOnly(name: string): never {
+  throw new Error(`shopping.${name} runs server-side only`);
+}
+const SHARE_SERVER_ONLY: ShoppingShare = {
+  sharing: () => serverOnly("list_sharing"),
+  createInvite: () => serverOnly("create_invite"),
+  openInvites: () => serverOnly("list_open_invites"),
+  revokeInvite: () => serverOnly("revoke_invite"),
+  removeMember: () => serverOnly("remove_member"),
+  leaveList: () => serverOnly("leave_list"),
+};
+
 export interface ShoppingLogic {
+  /** Sharing a list — server only (see {@link ShoppingShare}). */
+  share: ShoppingShare;
   /** Every list the user can read, across all their orgs, with item counts. */
   listLists(input: Record<string, never>, ctx: Ctx): Promise<ListSummary[]>;
   /** One list by id; null when the user cannot read it. */
@@ -332,9 +370,17 @@ export function createShoppingLogic({
   createList,
   deleteList,
   readListSummaries,
+  share = SHARE_SERVER_ONLY,
+  requireListManager,
 }: {
   db: CortexDb;
   emit: Emit;
+  /** INJECTED, server only: sharing a list (share-logic.ts). Omitted → throws. */
+  share?: ShoppingShare;
+  /** INJECTED, server only: the members.manage check before rename (share-logic.ts
+   *  createListManagerCheck; ARCHITECTURE.md #57). Omitted (client runtime,
+   *  tests) → no check here; the server always passes it. */
+  requireListManager?: (listId: string, ctx: Ctx) => Promise<unknown>;
   /** INJECTED, server only: "My lists" with the counts made by the database
    *  (no item rows read). Without it — the client runtime, tests — the counts
    *  are made here from every item row. */
@@ -346,6 +392,7 @@ export function createShoppingLogic({
   deleteList: (input: DeleteListInput, ctx: Ctx) => Promise<DeleteListResult>;
 }): ShoppingLogic {
   return {
+    share,
     async listLists(_input, ctx) {
       // NO org filter on purpose: RLS returns exactly the lists of the orgs the
       // user is a member of. On the server the database counts the items (one
@@ -365,7 +412,10 @@ export function createShoppingLogic({
     },
     createList,
 
-    async renameList(input, _ctx) {
+    async renameList(input, ctx) {
+      // Only a holder of members.manage in the list's org (server check; #40's
+      // policy refuses it in the database too). Throws before any write.
+      if (requireListManager) await requireListManager(input.id, ctx);
       // The list's name only — the org's name never changes.
       await db.update(
         LISTS_TABLE,

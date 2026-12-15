@@ -1740,6 +1740,62 @@ database function leaves the page with nothing to get wrong but wording.
 
 ---
 
+## 57. Sharing a List: the Server Takes a List, Never an Org
+
+**Decision:** The shopping tool's sharing intents (`shopping.list_sharing`,
+`create_invite`, `list_open_invites`, `revoke_invite`, `remove_member`,
+`leave_list`) take a LIST id only (cancel takes a LINK id). The server reads the
+list's `org_id` under RLS as the user (`share-core.ts`); a list they cannot read
+has no org, and nothing runs. What blocks what:
+
+- **Rename / delete a list.** Two locks, each enough alone. (1) The SERVER:
+  `shopping.rename_list` and `shopping.delete_list` first run
+  `requireListManager` — `members.manage` in the list's org, through
+  `@platform/auth`'s `hasPermission`; it needs no new migration. (2) The
+  DATABASE: #40's migration `20261215000002` (a separate PR, applied; not in this
+  branch) makes the `shopping_lists` update / delete policies require
+  `members.manage`, so a direct write by a plain member changes 0 rows. Until
+  #40 is applied, (1) is the lock — and only for the app: **#40's migration
+  must reach the database BEFORE any migration that lets people join
+  (`20261215000004` onward)**, or a joined member could rename / delete a list
+  by calling the database directly. `verify:shopping-share` runs this branch's
+  migrations together with #40's (`scripts/local-pg-with-pr40.sh`) and proves
+  both. Items stay writable by every member.
+- **Invite / open links / cancel / remove** — the database functions, as the
+  user: #41's `create_invite_link` (also refuses an org that is not a
+  `shopping_list`) and `remove_org_member`; migration `20261215000007`'s
+  `list_open_invite_links` (ids and times, never the code) and
+  `revoke_invite_link_by_id` (unknown id and not-a-manager give the same
+  refusal). All need `members.manage` in that org. Only the code of a NEW
+  link is `redactInLog`; no other intent carries a code.
+- **Leave** — `leave_list_org` (`20261215000007`): only a `shopping_list` org,
+  only a member WITHOUT `members.manage`, and only while another member stays.
+  It is allowed even when it is the person's only org (someone who came by a
+  link). A manager is told to remove the others, then delete the list; the
+  general `leaveOrganizationForCurrentUser` is not used (it refuses a last org).
+- **The member list** — `get_org_member_names` (any active member; display
+  name, manager or not, "me"; never an email). A plain member can read their
+  co-members through RLS anyway; the menu simply shows the list to managers.
+- **The ☰ menu** only hides what the server and database refuse anyway: a
+  manager gets rename, invite / open links (only when `canShare`, i.e. kind
+  `shopping_list`), members and delete, never "leave"; a plain member gets
+  "leave" only when someone else is on the list. While loading, or when the
+  read FAILS (network, server): only clear / type — never rename / delete on a
+  guess. Only when the sharing function is truly MISSING in the database
+  (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
+  is the menu the one from before sharing (rename, clear, delete), with no
+  error. A list that is not readable shows "You no longer have access".
+  `leave_list_org` checks "a member" before it locks the org's memberships.
+
+**Reasoning:** An org id from the browser is a claim; a list id read back through
+RLS is a fact about what this person may see. The server check keeps rename /
+delete safe before #40 reaches the database, and the database keeps them safe
+from a direct call. New functions were needed because `invite_links` has no
+grants at all, "is a manager" must be asked about other people, and a list must
+be leavable even when it is someone's only org.
+
+---
+
 ## 60. A Member's Email (and Phone) Is Readable by the Org's Admin Only
 
 **Decision:** `authenticated` no longer has table-wide SELECT on `public.users`
