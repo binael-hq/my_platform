@@ -54,7 +54,7 @@ begin
 end;
 $$;
 
-comment on function private.enforce_org_kind_immutable() is 'BEFORE UPDATE guard on organizations: kind never changes after creation, for any caller including service_role. 20261211000000, ARCHITECTURE.md #54.';
+comment on function private.enforce_org_kind_immutable() is 'BEFORE UPDATE guard on organizations: kind never changes after creation, for any caller including service_role. 20261215000003, ARCHITECTURE.md #54.';
 
 revoke all on function private.enforce_org_kind_immutable() from public;
 

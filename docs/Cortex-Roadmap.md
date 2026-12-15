@@ -263,6 +263,12 @@ profile shows** (ARCHITECTURE.md #35).
   `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
   list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
   STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).
+- **Platform admin as a tool: built, not merged** (branch `feat/admin-tool`).
+  `/tools/admin` (system tool, not in the registry / catalog / app_instances),
+  shared floating bar in blue (☰ "רענון הנתונים" · משתמשים · עסקים · 🔍), a
+  chip in the tools row + the profile row for platform owners only (decoration;
+  the page is the gate). `/profile/admin` → owners are redirected, everyone else
+  404. ARCHITECTURE.md #54. No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
@@ -487,9 +493,15 @@ not the org's name. See ARCHITECTURE.md #38.
 
 - **1 (tables): DONE** (#15). Migration `20261028000001` (`shopping_lists`,
   `shopping_list_items`) applied.
-- Open for stage 2: who may delete a whole list — only its owner, or every
-  member? Today every member of the list's org may (no member but the owner
-  exists in stage 1).
+- Decided (invite links, PR 1/5, #40): who may rename or delete a whole list.
+  Only a holder of `members.manage` in the list's org (its creator is the org's
+  admin), enforced in the `shopping_lists` UPDATE / DELETE policies. Items stay
+  open to every member. Migration `20261215000002` (renamed from
+  `20261210000001` so it sorts after #55's migration; applied with the DB
+  Migrations workflow). Proven by
+  `verify-shopping-list-manager-sql.ts` (Postgres only): 15/18 without the
+  migration, 18/18 with it. `verify-shopping-list-manager.ts` (supabase-js)
+  has not been run yet. See ARCHITECTURE.md #55.
 - Decided (stage 1 screens): after "create", the app creates the list's org,
   installs the tool there, switches to that org and lands in the new list.
 - Open: one screen that gathers all of a user's lists in one place. Today each
@@ -602,12 +614,14 @@ not the org's name. See ARCHITECTURE.md #38.
     last types.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
-  - Invite links, PR 3/5 (database core): IN REVIEW (draft). Table
+  - Invite links, PR 3/5 (database core): MERGED (#41). Table
     `invite_links` (no direct access) and the functions `create_invite_link`,
     `get_public_invite`, `join_invite_link`, `revoke_invite_link`,
     `remove_org_member`; one ticketed exception in the role guard (Member only,
-    join only); invite codes kept out of `ai_log`. Migrations `20261211000001`
-    and `20261211000002`, NOT applied. Tested only on a throwaway local Docker
+    join only); invite codes kept out of `ai_log`. Migrations `20261215000004`
+    and `20261215000005` (with `20261215000003`; renamed from `20261211…` to sort
+    after the last applied migration), applied with the DB Migrations workflow.
+    Tested on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
     106/106 after the second review round (the backfill and its 13 checks
     were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #54.
@@ -699,6 +713,10 @@ a training partner) = a membership in the plan's org.
   with an "N exercises · M sets" summary. Home card adds the day count.
   Reorder = the full id list, `sort_order` = index.
 - Not in stage 1: workout logs, history and goals tables (stages 2–4).
+- Known gap (ARCHITECTURE.md #55): `workout_plans` UPDATE / DELETE are open to
+  every member of the plan's org (`training.delete_plan` is owner-only in the
+  app only). Today the owner is the only member. Close it in the database, as
+  shopping did (`20261215000002`), before a plan can be shared.
 
 ## Decisions and why
 

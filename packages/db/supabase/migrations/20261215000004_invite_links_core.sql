@@ -13,7 +13,7 @@
 --      (the inviter, the person being removed). Callers use the existing one.
 --   3. public.create_invite_link   — members.manage in THAT org, the org is
 --      standalone (root, no children) AND was created as kind 'shopping_list'
---      (20261211000000), tool installed there, a valid target,
+--      (20261215000003), tool installed there, a valid target,
 --      at most 10 open links per org. Returns the code.
 --   4. public.get_public_invite    — anon-safe preview: list name, inviter's
 --      display name (never the email), valid or not. No ids.
@@ -65,7 +65,7 @@ create table public.invite_links (
 );
 
 comment on table  public.invite_links        is 'One-time invite links (/i/<code>). RLS on with NO policies and NO grants: reachable only through create_invite_link / get_public_invite / join_invite_link / revoke_invite_link. ARCHITECTURE.md #54.';
-comment on column public.invite_links.code   is '32 random base64url characters, made in the database. A secret: never logged (see 20261211000002).';
+comment on column public.invite_links.code   is '32 random base64url characters, made in the database. A secret: never logged (see 20261215000005).';
 comment on column public.invite_links.mode   is '''member'' today. ''guest'' is reserved for a later PR and is refused by create_invite_link.';
 comment on column public.invite_links.target_id is 'What the link opens inside the tool, e.g. the shopping list id. Checked against the org at create and at join.';
 
@@ -168,7 +168,7 @@ $$;
 
 revoke all on function private.invite_org_is_standalone(uuid) from public;
 
--- The org's kind must match the tool (20261211000000). Today: a shopping link
+-- The org's kind must match the tool (20261215000003). Today: a shopping link
 -- opens only an org created as kind 'shopping_list'. A 'general' org (a
 -- restaurant, a family, …) never gets a link, whatever is installed in it.
 create or replace function private.invite_org_kind_ok(p_tool_key text, p_org_id uuid)
@@ -457,7 +457,7 @@ begin
   -- (b) INSERT / UPDATE: you must be entitled to confer the role you are writing.
   if tg_op in ('INSERT', 'UPDATE') then
     if not private.auth_user_may_assign_role(new.organization_id, new.role_id) then
-      -- (a3) INVITE EXCEPTION (20261211000001, ARCHITECTURE.md #54). INSERT only,
+      -- (a3) INVITE EXCEPTION (20261215000004, ARCHITECTURE.md #54). INSERT only,
       --      never UPDATE. Passes ONLY with a ticket that join_invite_link wrote
       --      in this same transaction, for this caller's own active membership,
       --      and only for the org's non-admin 'Member' role with zero
@@ -496,7 +496,7 @@ begin
 end;
 $$;
 
-comment on function private.enforce_no_role_escalation() is 'BEFORE ROW guard on membership_roles: you may only assign/revoke a role you could already confer (admin in the org, or a holder of that role). Exempts the very first assignment in an org (bootstrap; 20260717000003) and ONE invite case: INSERT of the zero-permission non-admin ''Member'' role on the caller''s own membership, with a ticket written by join_invite_link in the same transaction (20261211000001). Fires for service_role too.';
+comment on function private.enforce_no_role_escalation() is 'BEFORE ROW guard on membership_roles: you may only assign/revoke a role you could already confer (admin in the org, or a holder of that role). Exempts the very first assignment in an org (bootstrap; 20260717000003) and ONE invite case: INSERT of the zero-permission non-admin ''Member'' role on the caller''s own membership, with a ticket written by join_invite_link in the same transaction (20261215000004). Fires for service_role too.';
 
 revoke all on function private.enforce_no_role_escalation() from public;
 

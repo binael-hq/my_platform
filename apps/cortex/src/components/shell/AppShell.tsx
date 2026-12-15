@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { appRoute, useRegisteredApps } from "@/cortex/apps";
 import { useInstalledApps, usePinnedApps } from "@/lib/installed-apps";
+import { usePlatformOwner } from "@/lib/platform-owner";
 import { markNavigation } from "@/lib/navigation-history";
 import { useI18n, type MessageKey } from "@/i18n";
 import { Header } from "./Header";
@@ -116,6 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const apps = useRegisteredApps();
   const installed = useInstalledApps();
   const pinned = usePinnedApps();
+  const platformOwner = usePlatformOwner();
   const byId = new Map(apps.map((manifest) => [manifest.id, manifest]));
   // Pinned apps sort to the front (in pin order), then the remaining installed
   // apps (in install order), with no duplicates.
@@ -128,6 +130,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!manifest) return [];
     return [{ id, label: t(manifest.name.key as MessageKey), route: appRoute(id) }];
   });
+  // Platform owners only: the "ניהול מערכת" SYSTEM tool (ARCHITECTURE.md #54),
+  // last before "+". Not installable and not removable (`system`). Decoration
+  // only — /tools/admin itself 404s everyone else.
+  if (platformOwner) {
+    tabs.push({ id: "platform-admin", label: t("platformAdmin.title"), route: "/tools/admin", system: true });
+  }
 
   return (
     <div

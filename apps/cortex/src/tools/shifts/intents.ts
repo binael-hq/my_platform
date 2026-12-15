@@ -282,7 +282,7 @@ export function createShiftsIntents(logic: ShiftsLogic) {
     // --- org members + employees in the tool --------------------------------
     defineIntent({
       name: "shifts.list_org_members",
-      description: "List the active members of the current organization (candidates for the shifts tool)",
+      description: "List the active members of the current organization with their contact (admin only; candidates for the shifts tool)",
       input: z.object({}),
       output: z.array(orgMember),
       handler: (input, ctx) => logic.listOrgMembers(input, ctx),

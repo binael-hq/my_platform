@@ -14,6 +14,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Members' email/phone for the admin only (in progress — security fix):** a
+  co-member no longer reads other members' emails (a phone worker's address holds
+  their phone). Migration `20261215000001` (written, NOT applied yet) narrows
+  `public.users` SELECT to id/name/photo and adds `get_org_member_contacts` for
+  the org's admin; `staff.list_members` and `shifts.list_org_members` refuse a
+  non-admin on the server (ARCHITECTURE.md #60).
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by
@@ -48,6 +54,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   sign-in, businesses + roles, search) and all businesses with their members; a
   "send login link" for an account that has not chosen a password yet, under the
   staff rule (ARCHITECTURE.md #46). No migration.
+- **Platform admin as a tool (in progress):** "ניהול מערכת" moves to
+  `/tools/admin` — a system tool with the shared floating bar (blue: ☰ "רענון
+  הנתונים" · משתמשים · עסקים · 🔍), a chip in the tools row and the profile row,
+  both for platform owners only. Never in "+"; `/profile/admin` forwards owners
+  and 404s everyone else (ARCHITECTURE.md #54). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —
@@ -113,10 +124,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   opens the search at the top; stable from the first frame; 44px taps.
   Polish review: long quantities and type names no longer hide text, a
   full-height tick target, named row actions; open findings in the roadmap.
+  Invite links started (PR 1/5): only the list's manager may rename or delete
+  a list, enforced in the database (migration `20261215000002`).
   Invite links, PR 3/5: the database core (links table, create / preview /
   join / revoke / remove-member functions, one ticketed role-guard exception);
   `organizations.kind` set at creation only (lists are `shopping_list`);
-  migrations `20261211000000`–`02`, not applied yet; no UI. ARCHITECTURE #54.
+  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #54.
   Invite links, PR 4/5: the page `/i/<code>` (public; opening it never joins)
   and the join on "Continue" (identity only, so a newcomer with no org can
   join; the list's org becomes active, then the list opens). "Already joined?"

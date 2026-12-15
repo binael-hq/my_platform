@@ -1458,6 +1458,26 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
 
+## 54. Platform Admin Is a System Tool at `/tools/admin`
+
+**Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
+and looks like a tool: a header, and the shared floating bar (#52) in blue —
+☰ ("רענון הנתונים", which re-runs the server read with `router.refresh()`) ·
+משתמשים · עסקים · 🔍. It is a SYSTEM tool: it is not in the tool registry, the
+catalog ("+") or `app_instances`, so it can't be installed and never shows,
+even locked, to anyone else. Platform owners get a chip in the tools row (last,
+before "+", with no remove menu) and the existing profile row. The chip asks a
+small server action (`amIPlatformOwnerAction`, the caller's own RPC) — decoration
+only. The boundary is unchanged: the page calls `requireSession()` then
+`loadPlatformOverview`, which checks the owner FIRST and 404s everyone else; the
+login-link action re-checks per call. `/profile/admin` now checks the owner and
+redirects only an owner; everyone else still gets 404. No migration.
+
+**Reasoning:** The admin screen should feel like the other tools, but it must
+never be discoverable by a regular user. Keeping it out of the registry and
+catalog makes it invisible by construction, and the server check stays the one
+real gate.
+
 ---
 
 ## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
@@ -1482,7 +1502,7 @@ only about ANOTHER person (the inviter, the person removed), kept on purpose so
 the function every RLS rule calls is not changed (review of #41). The code is 32
 characters from 24 random bytes, made in the database. Tools are allow-listed;
 today only `shopping` (target = the list in that org). `mode` is `member`;
-`guest` is reserved and refused. Migration `20261211000001`.
+`guest` is reserved and refused. Migration `20261215000004`.
 
 **What an org is** lives on the org: `organizations.kind` (`general` by default,
 or `shopping_list`), set only when the org is created (`@platform/auth`
@@ -1508,8 +1528,9 @@ walks every depth: any field whose name contains "code" is redacted, and
 `/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
 32-character code-shaped string inside any string (broad on purpose). No fix of
 stored rows: no real link exists yet, and rewriting audit rows would change real
-data for good. Migration `20261211000002`.
-None of the three migrations (`20261211000000`–`02`) is applied yet.
+data for good. Migration `20261215000005`.
+The three migrations are `20261215000003`–`05` (renamed from `20261211…` so they
+sort after the last applied migration), applied with the DB Migrations workflow.
 
 **Reasoning:** The join must run as the newcomer, so every check sees the real
 user, but a newcomer holds no role and the guard rightly refuses to let anyone
@@ -1519,6 +1540,29 @@ nothing else; and because the door only ever leads to a role with no permissions
 even a mistake in the join could give no more than plain membership. Doing the
 whole join in one locked function makes "two people, one link" and "half a join"
 impossible, which app code calling several APIs could not promise.
+
+---
+
+## 55. The "Whole Thing" Row Is Changed Only by Its Org's Manager, in the Database
+
+**Decision:** In a tool whose main row IS the whole thing and lives in its own
+small root org (a shopping list, a trip, a workout plan; #38), only a holder of
+`members.manage` in that org may UPDATE or DELETE that row. The rule sits in the
+row's RLS policies, next to `auth_user_can_write`
+(`private.auth_user_has_permission(org_id, 'members.manage')`); admins pass
+through `is_admin`, so the creator keeps every right. The rows inside it (items,
+days, exercises) stay open to every member. This must be in place BEFORE a tool
+turns on "invite". Shopping lists: migration `20261215000002`.
+Known gap: `training`'s `workout_plans` (`20261028000003`) is still writable and
+deletable by every member of the plan's org; close it the same way before plans
+can be shared.
+
+**Reasoning:** Until a second person can join, every member is the owner, so the
+gap is invisible. The moment invite links exist, any invitee could rename or
+delete the list for everyone. The app's owner-only checks are not enough, because
+RLS is the boundary. `members.manage` is the codebase's existing meaning of
+"manages this org" and the key the invite flow uses to create links. Unlike the
+frozen `owner_id`, it can be handed over.
 
 ---
 
@@ -1567,3 +1611,34 @@ project's members.
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
 database function leaves the page with nothing to get wrong but wording.
+
+---
+
+## 60. A Member's Email (and Phone) Is Readable by the Org's Admin Only
+
+**Decision:** `authenticated` no longer has table-wide SELECT on `public.users`
+— only `id, display_name, avatar_path, created_at` (migration
+`20261215000001`). The row policy "users can read self and co-members" is
+unchanged, so co-members still see each other's name and photo, never the
+email. The one client path to emails is `public.get_org_member_contacts(org)`
+(SECURITY DEFINER): it returns the org's active members' emails only when the
+caller holds an `is_admin` role in an active membership of that exact org, and
+an empty result for anyone else. In the app, `lib/org-members.ts`
+(`listOrgMembersWithContacts`) replaces `@platform/auth`'s
+`getOrganizationMembers` for `staff.list_members` and `shifts.list_org_members`,
+and both handlers refuse a caller whose `ctx.isAdmin` is false ("denied"). Until
+the migration is applied the RPC is missing (`PGRST202`) and the admin's emails
+are read the old way, so deploy order does not matter. A user's own email comes
+from the auth session, as before. Platform admins read emails through the
+service client in their own tool. `getOrganizationMembers` itself is unchanged
+(packages untouched); after the migration it fails for a user client, which
+affects only the manual scripts `verify-platform-owner.ts` and
+`verify-soft-delete.ts`.
+
+**Reasoning:** Table-wide SELECT let every co-member — including a stranger who
+joined a shared list — read every member's email straight from PostgREST, and a
+phone worker's internal address is their phone. Column privileges close it in
+the database, where a worker cannot bypass it; the server check makes the two
+member lists admin-only even before that. Open point: a shopping list's owner is
+"admin" of the list's org, so once invite links (#52) let strangers join, the
+RPC should also require `organizations.kind = 'general'`.
