@@ -1,5 +1,5 @@
 /**
- * After a successful join through an invite link (ARCHITECTURE.md #63): which
+ * After a successful join through an invite link (ARCHITECTURE.md #65): which
  * space the joiner works in, and where the tool is added. Pure — no server
  * imports — so the invite smoke test drives exactly this.
  *

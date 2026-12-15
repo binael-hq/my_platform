@@ -643,7 +643,7 @@ not the org's name. See ARCHITECTURE.md #38.
     Tested on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
     106/106 after the second review round (the backfill and its 13 checks
-    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #62.
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #64.
     - Second review round (#41): `organizations.kind` (`general` /
       `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
       option; `shopping.create_list` passes `shopping_list`), never changed
@@ -672,7 +672,7 @@ not the org's name. See ARCHITECTURE.md #38.
       manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
       (the trigger stays the second lock). Tests:
       `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
-      Docker Postgres (28). ARCHITECTURE.md #63.
+      Docker Postgres (28). ARCHITECTURE.md #65.
     - Review fixes (#48): "Already joined? Open the list" sends
       `mode=memberOnly` and the server calls only the read-only
       `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
@@ -718,8 +718,8 @@ not the org's name. See ARCHITECTURE.md #38.
       rule is `lib/join-space.ts` (`planJoinSpace`, smoke-tested). ☰
       shows a dimmed loading row where "Invite" will be while the sharing
       answer loads. ARCHITECTURE's duplicate numbers fixed: invite links
-      #54 → #62, invite page #56 → #63 (applied migrations keep their old
-      notes). ARCHITECTURE.md #63.
+      #54 → #64, invite page #56 → #65 (applied migrations keep their old
+      notes). ARCHITECTURE.md #65.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is

@@ -1,5 +1,5 @@
 /**
- * Smoke test for the invite page's logic (ARCHITECTURE.md #63): the code's
+ * Smoke test for the invite page's logic (ARCHITECTURE.md #65): the code's
  * shape, the sign-in addresses (next), the page states, the error lines, and the
  * join core's handling of every `join_invite_link` answer (with a fake client).
  * Run: pnpm --filter @platform/cortex smoke:invite-links
@@ -194,7 +194,7 @@ async function main(): Promise<void> {
     assert.deepEqual(r, { ok: false, notAuthenticated: false, code: null });
   });
 
-  // ---- After a join: the joiner's space (join-space.ts, ARCHITECTURE.md #63) ----
+  // ---- After a join: the joiner's space (join-space.ts, ARCHITECTURE.md #65) ----
   const G = { orgId: "g1", kind: "general" };
   const G2 = { orgId: "g2", kind: "general" };
   const L = { orgId: "l1", kind: "shopping_list" };

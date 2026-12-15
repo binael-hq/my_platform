@@ -176,7 +176,7 @@ const he = {
     signingOut: "מתנתק…",
     backToApp: "חזרה לאפליקציה",
   },
-  // /i/<code> — an invite link (ARCHITECTURE.md #63). Opening it never joins;
+  // /i/<code> — an invite link (ARCHITECTURE.md #65). Opening it never joins;
   // only "Continue" does. One line for every link that cannot be used.
   invite: {
     title: "{inviter} הזמין אותך לרשימה '{list}'",

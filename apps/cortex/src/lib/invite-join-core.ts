@@ -1,6 +1,6 @@
 /**
  * The join itself: one call to `join_invite_link` (20261215000004,
- * ARCHITECTURE.md #62) as the signed-in user, and its answer turned into
+ * ARCHITECTURE.md #64) as the signed-in user, and its answer turned into
  * "where to go" or "which error". Every rule lives in that function (one locked
  * transaction); nothing here re-checks or adds to it.
  *

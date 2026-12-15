@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * The invite page's two actions (ARCHITECTURE.md #63). Both run ONLY on a tap
+ * The invite page's two actions (ARCHITECTURE.md #65). Both run ONLY on a tap
  * (a POST) — never on the GET that renders /i/<code> — so a chat app's
  * link-preview bot opening the link can never join anyone or use it up.
  *
@@ -46,7 +46,7 @@ const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 /**
  * "Continue": join through the link as the signed-in user and open the list in
- * place. A list never becomes the active org (#63, settleJoinerSpace). Not signed in → the
+ * place. A list never becomes the active org (#65, settleJoinerSpace). Not signed in → the
  * login screen, coming back here after. Already a member → straight to the list
  * (the database answers success and does not use the link up).
  * With mode=memberOnly (the "already joined" button) nothing is ever joined or
@@ -82,13 +82,13 @@ export async function joinInviteAction(
   }
 
   // "Already joined? Open the list" WRITES NOTHING: no cookie, no install.
-  // Only a real join ("Continue") settles the space (ARCHITECTURE.md #63).
+  // Only a real join ("Continue") settles the space (ARCHITECTURE.md #65).
   if (mode === "join") await settleJoinerSpace(supabase, user.id, result.toolKey);
   redirect(result.destination);
 }
 
 /**
- * After a join: a list is never the active org (ARCHITECTURE.md #63). The rule
+ * After a join: a list is never the active org (ARCHITECTURE.md #65). The rule
  * is lib/join-space.ts `planJoinSpace`:
  *  - active org (cookie, else earliest membership) is `general` → it stays; the
  *    tool is added there.

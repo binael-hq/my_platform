@@ -1577,10 +1577,10 @@ date, not deleting, makes the first step safe to ship on its own.
 
 ---
 
-## 62. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+## 64. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
 
-(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool"
-— renumbered; older notes in applied migrations still say #54.)
+(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool",
+now #62 — renumbered to 64; older notes in applied migrations still say #54.)
 
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
@@ -1666,10 +1666,10 @@ frozen `owner_id`, it can be handed over.
 
 ---
 
-## 63. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
+## 65. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
 
-(Numbered 56 when written, which clashed with "Account Deletion" — renumbered;
-an older note in an applied migration still says #56.)
+(Numbered 56 when written, which clashed with "Account Deletion", now #63 —
+renumbered to 65; an older note in an applied migration still says #56.)
 
 **Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
 through `get_public_invite`. Rendering it NEVER joins; the join is a server
@@ -1681,7 +1681,7 @@ who just signed up has no org, and `requireSession()` would send them to
 `/no-organization`. It calls `join_invite_link` on the RLS client (the user's
 own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
-code cannot reach the log (#62's trigger stays the second lock). On success the
+code cannot reach the log (#64's trigger stays the second lock). On success the
 list opens in place, in the shopping tool, which reads lists from every org
 (#40), and a list is never made the active org. After a real join ("Continue";
 never after "Already joined?", which writes nothing at all) the action reads the

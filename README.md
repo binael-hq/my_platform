@@ -150,7 +150,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   Invite links, PR 3/5: the database core (links table, create / preview /
   join / revoke / remove-member functions, one ticketed role-guard exception);
   `organizations.kind` set at creation only (lists are `shopping_list`);
-  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #62.
+  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #64.
   Invite links, PR 4/5: the page `/i/<code>` (public; opening it never joins)
   and the join on "Continue" (identity only, so a newcomer with no org can
   join; the list opens in place — since the follow-up fix the active org is
@@ -158,7 +158,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   back to) their own general space and shopping is added there; no general
   space → nothing is installed). "Already joined?" (writes nothing)
   opens the list for members only and never joins (read-only function,
-  migration `20261215000006`). ARCHITECTURE #63.
+  migration `20261215000006`). ARCHITECTURE #65.
   Invite links, PR 5/5: sharing in the shopping list's ☰ menu — invite
   (WhatsApp / copy), open links with cancel by id, members with remove
   (managers only); "leave" for plain members while someone else stays (also
