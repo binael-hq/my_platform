@@ -245,7 +245,11 @@ const he = {
   },
   session: {
     noOrgTitle: "אין לך ארגון",
-    noOrgHint: "החשבון שלך אינו משויך לאף ארגון. פנה למנהל המערכת כדי שיצרף אותך.",
+    noOrgHint: "לחשבון שלך עדיין אין מרחב. צור לעצמך מרחב אישי כדי להתחיל.",
+    noOrgCreate: "צור מרחב אישי",
+    noOrgCreating: "יוצר…",
+    noOrgCreateFailed: "לא הצלחנו ליצור את המרחב. נסה שוב בעוד רגע.",
+    noOrgSignOut: "התנתק",
     signOut: "יציאה",
     // Asked before every sign-out (#48). The phone-only variant: such an
     // account has no mailbox, so a forgotten password needs a manager's link.
@@ -807,8 +811,11 @@ const en: Messages = {
   },
   session: {
     noOrgTitle: "You have no organization",
-    noOrgHint:
-      "Your account isn't attached to any organization. Ask an administrator to add you to one.",
+    noOrgHint: "Your account has no space yet. Create your personal space to get started.",
+    noOrgCreate: "Create personal space",
+    noOrgCreating: "Creating…",
+    noOrgCreateFailed: "We couldn't create your space. Try again in a moment.",
+    noOrgSignOut: "Sign out",
     signOut: "Sign out",
     signOutConfirm:
       'Are you sure? To sign in again you will need your password. If you forget it, you can reset it with "Forgot password?" on the sign-in screen.',

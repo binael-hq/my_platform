@@ -2055,3 +2055,24 @@ wall), so whoever holds it must not get in: the manager is the gate, every
 time. Reusing the table, the code generator, the page and the "only on a tap"
 rule keeps one mechanism to secure; writing the role as the manager reuses the
 guard that already protects manual adds, instead of opening a second door.
+
+---
+
+## 71. "You Have No Organization" Is a Safety Net With Two Buttons
+
+**Decision:** `/no-organization` (reached only when `requireSession()`'s
+personal-space safety net, #66, could not make the space) shows a short line,
+**Create personal space** and **Sign out**. "Create" is a server action
+(`app/(auth)/no-organization/actions.ts`) that checks identity alone
+(`getActingUser`, the #67 gate; `requireSession()` would loop back here) and
+calls the same `ensurePersonalOrganization` every path uses. It can only make
+or return the caller's own space (idempotent, one per user). On success it sets
+that space as the active org and goes to `/`; on failure the screen shows one
+translated line. "Sign out" is the profile's `signOutAction`, as on
+`/verify-email`. The page itself still reads no identity; a logged-out visitor
+who taps "Create" is sent to `/login`. No migration, no new permission.
+
+**Reasoning:** The safety net backs off for five minutes after a failure, so a
+user who lands here once had no way forward but to wait or ask someone. A
+manual retry of the same mechanism, plus a way out, fixes that without a new
+door: it does nothing the safety net would not do on their next entry.
