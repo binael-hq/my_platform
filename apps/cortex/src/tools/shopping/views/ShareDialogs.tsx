@@ -7,12 +7,14 @@
  *   Invite       — managers: makes a one-time link (7 days, one person) and
  *                  offers "Send on WhatsApp" or "Copy".
  *   Open links   — managers: the links that can still be used, each with when
- *                  it expires and "Cancel".
+ *                  it expires and "Cancel" (by the link's id: this screen never
+ *                  holds a code it did not just create).
  *   Members      — managers: everyone on the list by display name (never an
- *                  email), "Remove" for each member who is not a manager.
- *   Leave list   — everyone: the existing self-leave of the list's org; a clear
- *                  line when it is the person's last org or they are its last
- *                  manager.
+ *                  email), "Remove" for each member who is not a manager, and —
+ *                  while others are on it — how a manager gets out (remove
+ *                  everyone, then delete the list).
+ *   Leave list   — members who are not managers, while someone else stays
+ *                  (`leave_list_org`); allowed even when it is their only org.
  *
  * Every call names the LIST only; the server finds its org (share-core.ts).
  * Invite codes never leave this screen except inside the link itself.
@@ -178,18 +180,18 @@ export function OpenLinksDialog({ listId, onClose }: { listId: string; onClose: 
   const when = (iso: string) =>
     new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  async function revoke(code: string) {
+  async function revoke(linkId: string) {
     if (revoking) return;
-    setRevoking(code);
+    setRevoking(linkId);
     setWriteError(null);
-    const res = await runIntentAction("shopping.revoke_invite", { code });
+    const res = await runIntentAction("shopping.revoke_invite", { linkId });
     setRevoking(null);
     if (!res.ok) {
       setWriteError(res.code);
       return;
     }
     queryClient.setQueryData<OpenInvite[]>(openInvitesKey(listId), (prev) =>
-      prev?.filter((l) => l.code !== code),
+      prev?.filter((l) => l.id !== linkId),
     );
   }
 
@@ -212,7 +214,7 @@ export function OpenLinksDialog({ listId, onClose }: { listId: string; onClose: 
       ) : (
         <ul className="flex flex-col divide-y divide-hairline">
           {links.map((l, i) => (
-            <li key={l.code} className="flex items-center gap-sm py-xs">
+            <li key={l.id} className="flex items-center gap-sm py-xs">
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="type-label text-ink">
                   {t("shopping.openLinkName").replace("{n}", String(links.length - i))}
@@ -223,7 +225,7 @@ export function OpenLinksDialog({ listId, onClose }: { listId: string; onClose: 
               </div>
               <button
                 type="button"
-                onClick={() => void revoke(l.code)}
+                onClick={() => void revoke(l.id)}
                 disabled={revoking !== null}
                 className={DANGER_SMALL}
               >
@@ -275,10 +277,15 @@ export function MembersDialog({ listId, onClose }: { listId: string; onClose: ()
   }
 
   const members = data?.members ?? [];
+  // A manager does not "leave" a list someone else is still on: say how to go.
+  const othersOnList = members.some((m) => !m.isSelf);
   return (
     <Dialog title={t("shopping.membersTitle")} onClose={onClose}>
       <WriteErrorBanner code={writeError} />
       {refusal ? <Refusal text={t(refusal)} /> : null}
+      {data?.canManage && othersOnList ? (
+        <p className="type-label text-muted">{t("shopping.managerLeaveHint")}</p>
+      ) : null}
       {isLoading ? (
         <>
           <LoadingAnnouncement />
@@ -336,9 +343,10 @@ export function MembersDialog({ listId, onClose }: { listId: string; onClose: ()
 }
 
 const LEAVE_REFUSAL: Record<Extract<LeaveListResult, { error: string }>["error"], MessageKey> = {
-  lastOrg: "shopping.leaveRefusedLastOrg",
-  lastAdmin: "shopping.leaveRefusedLastAdmin",
+  manager: "shopping.managerLeaveHint",
+  soleMember: "shopping.leaveRefusedSoleMember",
   notMember: "shopping.noAccessTitle",
+  notList: "shopping.leaveRefusedNotList",
 };
 
 /** "Leave list": asks first; then a full load back to "My lists". */

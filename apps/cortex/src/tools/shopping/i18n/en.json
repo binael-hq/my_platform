@@ -80,7 +80,7 @@
   "deleteListBody": "\"{name}\" and all its items will be deleted. This can't be undone.",
   "deleteListConfirm": "Delete list",
   "deleteRefusedLastOrg": "The list can't be deleted: this is your only organization. Nothing was deleted.",
-  "deleteRefusedOtherMembers": "The list can't be deleted because other people are on it. Nothing was deleted.",
+  "deleteRefusedOtherMembers": "The list can't be deleted because other people are on it. To delete it (or leave it), first remove everyone in 'List members'. Nothing was deleted.",
   "deleteHideFailed": "The list was deleted, but its organization couldn't be hidden. You can hide it on the Organizations screen.",
   "close": "Close",
   "closeAdd": "Close adding",
@@ -130,6 +130,7 @@
   "leaveTitle": "Leave the list?",
   "leaveBody": "You'll stop seeing the list '{name}'. To come back you'll need a new link.",
   "leaveConfirm": "Leave list",
-  "leaveRefusedLastOrg": "This is your last organization, so you can't leave it. Create or join another one first.",
-  "leaveRefusedLastAdmin": "You're the list's last manager. Another manager must be on the list before you can leave."
+  "managerLeaveHint": "You manage this list, so you can't leave it while others are on it. To leave: remove everyone else first, then delete the list.",
+  "leaveRefusedSoleMember": "You're the only one on this list, so you can't leave it. You can delete it instead.",
+  "leaveRefusedNotList": "You can't leave from here."
 }

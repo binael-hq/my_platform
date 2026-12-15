@@ -137,6 +137,8 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       output: z.object({
         hasAccess: z.boolean(),
         canManage: z.boolean(),
+        canShare: z.boolean(),
+        memberCount: z.number(),
         members: z.array(
           z.object({
             userId: z.string(),
@@ -165,18 +167,17 @@ export function createShoppingIntents(logic: ShoppingLogic) {
       name: "shopping.list_open_invites",
       description: "The shopping list's invite links that can still be used, with when each expires (managers only)",
       input: z.object({ listId: z.string().min(1) }),
+      // Ids and times only — the code never leaves the database.
       output: z.object({
-        links: z.array(z.object({ code: z.string(), expiresAt: z.string(), createdAt: z.string() })),
+        links: z.array(z.object({ id: z.string(), expiresAt: z.string(), createdAt: z.string() })),
       }),
-      redactInLog: ["links"],
       handler: (input, ctx) => logic.share.openInvites(input, ctx),
     }),
     defineIntent({
       name: "shopping.revoke_invite",
       description: "Cancel one of the shopping list's invite links (managers only)",
-      input: z.object({ code: z.string().min(1) }),
+      input: z.object({ linkId: z.string().min(1) }),
       output: z.object({ revoked: z.literal(true) }),
-      redactInLog: ["code"],
       handler: (input, ctx) => logic.share.revokeInvite(input, ctx),
     }),
     defineIntent({
@@ -191,11 +192,12 @@ export function createShoppingIntents(logic: ShoppingLogic) {
     }),
     defineIntent({
       name: "shopping.leave_list",
-      description: "Leave the shopping list (the user stops being a member of it)",
+      description:
+        "Leave the shopping list (a member who is not its manager, while someone else stays on it)",
       input: z.object({ listId: z.string().min(1) }),
       output: z.union([
         z.object({ left: z.literal(true) }),
-        z.object({ error: z.enum(["lastOrg", "lastAdmin", "notMember"]) }),
+        z.object({ error: z.enum(["manager", "soleMember", "notMember", "notList"]) }),
       ]),
       handler: (input, ctx) => logic.share.leaveList(input, ctx),
     }),

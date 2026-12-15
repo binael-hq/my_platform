@@ -4,9 +4,10 @@
  * and the invite link's address / WhatsApp message. No server imports — used by
  * the server core, the screens and the smoke test (__demo__/share-smoke.ts).
  *
- * Every rule lives in the database (#41 and 20261212000000); this file only
- * shapes what the screens need. The screens hide what a person may not do, and
- * the database refuses it anyway.
+ * Every rule lives in the database (#40, #41, 20261212000000) and, for rename
+ * and delete, in a server check too; this file only shapes what the screens
+ * need. The menu hides what a person may not do; the server and the database
+ * refuse it anyway.
  */
 
 /** One active member of the list's org, as the member list shows them. */
@@ -22,19 +23,29 @@ export interface ListMember {
 /**
  * What the signed-in person may do with one list. `hasAccess` false = not (or no
  * longer) a member: the screen says "you no longer have access".
- * `members` is filled for managers only (the only ones who see the list).
  */
 export interface ListSharing {
   hasAccess: boolean;
   canManage: boolean;
+  /** The list's org is a `shopping_list` org — the only kind a link may open (#41). */
+  canShare: boolean;
+  /** Active members of the list's org, me included. */
+  memberCount: number;
+  /** Filled for managers only (the only ones the screen shows it to). */
   members: ListMember[];
 }
 
-export const NO_ACCESS: ListSharing = { hasAccess: false, canManage: false, members: [] };
+export const NO_ACCESS: ListSharing = {
+  hasAccess: false,
+  canManage: false,
+  canShare: false,
+  memberCount: 0,
+  members: [],
+};
 
-/** One link that can still be used. */
+/** One link that can still be used. Never its code: cancel goes by `id`. */
 export interface OpenInvite {
-  code: string;
+  id: string;
   /** ISO time it stops working. */
   expiresAt: string;
   createdAt: string;
@@ -44,9 +55,11 @@ export type CreateInviteResult = { code: string } | { error: "notAllowed" | "too
 export type RemoveMemberResult =
   | { removed: true }
   | { error: "manager" | "self" | "notFound" | "notAllowed" };
-export type LeaveListResult = { left: true } | { error: "lastOrg" | "lastAdmin" | "notMember" };
+export type LeaveListResult =
+  | { left: true }
+  | { error: "manager" | "soleMember" | "notMember" | "notList" };
 
-/** The ☰ menu's items for a list, in order. Managers get the sharing items. */
+/** The ☰ menu's items for a list, in order. */
 export type ListMenuKey =
   | "rename"
   | "type"
@@ -58,19 +71,39 @@ export type ListMenuKey =
   | "delete";
 
 /**
- * Which items the ☰ menu shows. Not a manager (or not known yet) → no rename,
- * no delete, no sharing items: the database refuses them (#40, #41) and the
- * menu does not offer them. "Leave" is for every member.
+ * What the menu knows about the person: still asking, the sharing read failed
+ * (e.g. 20261212000000 not applied yet), or the answer.
  */
-export function listMenuKeys(opts: { canManage: boolean; typesAvailable: boolean }): ListMenuKey[] {
-  const keys: ListMenuKey[] = [];
-  if (opts.canManage) keys.push("rename");
-  if (opts.typesAvailable) keys.push("type");
-  keys.push("clear");
-  if (opts.canManage) keys.push("invite", "openLinks", "members");
-  keys.push("leave");
-  if (opts.canManage) keys.push("delete");
-  return keys;
+export type MenuAccess = "loading" | "unavailable" | ListSharing;
+
+/**
+ * Which items the ☰ menu shows.
+ *  - loading:     only what every member may do (type, clear).
+ *  - unavailable: exactly the menu from before sharing existed (rename, type,
+ *                 clear, delete) — no sharing items, no error. The server still
+ *                 checks members.manage on rename / delete.
+ *  - a manager:   rename, invite (only when the list can be shared), open
+ *                 links, members, delete. No "leave": a list never stays
+ *                 without its manager (they remove the others, then delete).
+ *  - a member:    "leave" only while someone else stays on the list.
+ */
+export function listMenuKeys(opts: { access: MenuAccess; typesAvailable: boolean }): ListMenuKey[] {
+  const { access, typesAvailable } = opts;
+  const type: ListMenuKey[] = typesAvailable ? ["type"] : [];
+  if (access === "loading") return [...type, "clear"];
+  if (access === "unavailable") return ["rename", ...type, "clear", "delete"];
+  if (!access.hasAccess) return [...type, "clear"];
+  if (access.canManage) {
+    return [
+      "rename",
+      ...type,
+      "clear",
+      ...(access.canShare ? (["invite", "openLinks"] as const) : []),
+      "members",
+      "delete",
+    ];
+  }
+  return [...type, "clear", ...(access.memberCount > 1 ? (["leave"] as const) : [])];
 }
 
 /** A database error message → the refusal it means (exact match), else null. */
@@ -97,12 +130,13 @@ export function removeMemberRefusal(message: string | null | undefined) {
   } as const);
 }
 
-/** `leaveOrganizationForCurrentUser` errors (@platform/auth) the screen explains. */
-export function leaveRefusal(key: string | null | undefined) {
-  return exact(key, {
-    cannotLeaveLastOrg: "lastOrg",
-    lastAdminMustHandOff: "lastAdmin",
-    notAllowed: "notMember",
+/** `leave_list_org` refusals the screen explains; anything else is a failure. */
+export function leaveRefusal(message: string | null | undefined) {
+  return exact(message, {
+    leave_manager: "manager",
+    leave_sole_member: "soleMember",
+    leave_not_member: "notMember",
+    leave_not_list: "notList",
   } as const);
 }
 

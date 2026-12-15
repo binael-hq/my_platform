@@ -8,7 +8,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { runIntentAction } from "@/cortex/actions";
-import type { ListSharing } from "@/tools/shopping/share";
+import type { ListSharing, MenuAccess } from "@/tools/shopping/share";
 
 export const listSharingKey = (listId: string) => ["shopping", "sharing", listId] as const;
 
@@ -20,7 +20,12 @@ export function useListSharing(listId: string) {
       if (!res.ok) throw new Error(res.code);
       return res.data as ListSharing;
     },
+    // A failure (e.g. the sharing migration not applied yet) means "today's
+    // menu" at once — no retries that would leave the menu short for seconds.
+    retry: false,
   });
-  // Unknown (loading or failed) = not a manager: the menu offers less, never more.
-  return { ...query, canManage: query.data?.canManage === true };
+  // For the ☰ menu: still asking, the read failed (e.g. the sharing migration
+  // is not applied yet: the menu from before sharing, no error), or the answer.
+  const access: MenuAccess = query.data ?? (query.isError ? "unavailable" : "loading");
+  return { ...query, access };
 }

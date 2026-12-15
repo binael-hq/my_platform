@@ -102,10 +102,11 @@ export function ListScreen({ list }: { list: List }) {
   const [sharing, setSharing] = useState<"invite" | "openLinks" | "members" | "leave" | null>(null);
   // "List type" is offered only while types are available (tables migrated).
   const typesAvailable = useShoppingTypes().available;
-  // Managers (members.manage in the list's org) also rename, delete and share.
-  // Unknown yet = not a manager: the menu offers less, never more.
-  const { canManage } = useListSharing(list.id);
-  const menu = new Set(listMenuKeys({ canManage, typesAvailable }));
+  // Managers (members.manage in the list's org) also rename, delete and share;
+  // members may leave while someone else stays (share.ts listMenuKeys). If the
+  // sharing read fails, the menu is the one from before sharing, with no error.
+  const { access } = useListSharing(list.id);
+  const menu = new Set(listMenuKeys({ access, typesAvailable }));
   // Item memory: read as the list opens, so the add row's suggestions are
   // ready by the time ＋ is tapped (on a slow link the read takes seconds).
   useItemSuggestions(true);

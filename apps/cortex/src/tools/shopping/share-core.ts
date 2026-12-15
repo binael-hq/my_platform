@@ -1,23 +1,30 @@
 /**
  * Shopping — sharing a list, the framework-free core (ARCHITECTURE.md #57).
  *
- * Every call takes a LIST id and finds the list's org itself, under RLS (the
- * user's own JWT): the org never comes from the browser. A list the user cannot
- * read has no org here, so nothing runs. The database functions then check
- * everything again as that user (#41: create / revoke / remove; 20261212000000:
- * open links / member names).
+ * Every call takes a LIST id (or, to cancel, a link id) and finds the list's org
+ * itself, under RLS (the user's own JWT): the org never comes from the browser.
+ * A list the user cannot read has no org here, so nothing runs. The database
+ * functions then check everything again as that user (#41: create / remove;
+ * 20261212000000: open links, cancel by id, member names, leave).
  *
- * The client is a two-method interface so the local Docker harness
+ * `requireListManager` is the SERVER check before rename / delete: it asks
+ * `canManageOrg` (members.manage in the list's org). #40's policies refuse the
+ * same writes in the database; this check does not depend on them.
+ *
+ * The client is a small interface so the local Docker harness
  * (apps/cortex/scripts/verify-shopping-share.ts) drives this exact code; the
  * server wiring (share-logic.ts) passes the Supabase RLS client.
  *
- * Invite codes are secrets: never logged, never put in an error.
+ * Invite codes are secrets: never logged, never put in an error, and never read
+ * back (open links come by id).
  */
 import {
   NO_ACCESS,
   createInviteRefusal,
+  leaveRefusal,
   removeMemberRefusal,
   type CreateInviteResult,
+  type LeaveListResult,
   type ListMember,
   type ListSharing,
   type OpenInvite,
@@ -31,7 +38,15 @@ export interface ShareDb {
   ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
   /** The list's org as the user sees it under RLS; null = not readable. */
   listOrgId(listId: string): Promise<string | null>;
+  /** The org's kind as the user sees it under RLS (#41: fixed at creation). */
+  orgKind(orgId: string): Promise<string | null>;
+  /** Does the signed-in user hold members.manage in this org? */
+  canManageOrg(orgId: string): Promise<boolean>;
 }
+
+/** Thrown when a non-manager tries to rename / delete. The words map to a
+ *  "not allowed" line in runIntentAction ("permission denied"). */
+export const NOT_LIST_MANAGER = "shopping: permission denied (members.manage)";
 
 async function orgOf(db: ShareDb, listId: string): Promise<string> {
   const orgId = await db.listOrgId(listId);
@@ -45,6 +60,16 @@ function failed(fn: string, message: string): Error {
   return new Error(`shopping (${fn}): ${message}`);
 }
 
+/**
+ * The server check before renaming or deleting a list: the caller must hold
+ * members.manage in the LIST's org. Returns that org. Throws otherwise.
+ */
+export async function requireListManager(db: ShareDb, listId: string): Promise<string> {
+  const orgId = await orgOf(db, listId);
+  if (!(await db.canManageOrg(orgId))) throw new Error(NOT_LIST_MANAGER);
+  return orgId;
+}
+
 interface MemberRow {
   user_id: string;
   display_name: string | null;
@@ -52,7 +77,11 @@ interface MemberRow {
   is_self: boolean;
 }
 
-/** May I see / manage this list? Managers also get the member list. */
+/**
+ * May I see / manage / share this list? Managers also get the member list.
+ * Throws when a sharing function is missing or fails — the screen then shows
+ * the menu from before sharing existed (share.ts, "unavailable").
+ */
 export async function getListSharing(db: ShareDb, listId: string): Promise<ListSharing> {
   const orgId = await db.listOrgId(listId);
   if (!orgId) return NO_ACCESS;
@@ -73,7 +102,8 @@ export async function getListSharing(db: ShareDb, listId: string): Promise<ListS
         isSelf: Boolean(r.is_self),
       }))
     : [];
-  return { hasAccess: true, canManage, members };
+  const canShare = (await db.orgKind(orgId)) === "shopping_list";
+  return { hasAccess: true, canManage, canShare, memberCount: rows.length, members };
 }
 
 /** A new invite link to this list. */
@@ -95,28 +125,28 @@ export async function createListInvite(db: ShareDb, listId: string): Promise<Cre
 }
 
 interface OpenRow {
-  code: string;
+  id: string;
   expires_at: string | Date;
   created_at: string | Date;
 }
 const iso = (v: string | Date) => (v instanceof Date ? v.toISOString() : String(v));
 
-/** This list's links that can still be used, newest first. */
+/** This list's links that can still be used, newest first — ids, never codes. */
 export async function listOpenInvites(db: ShareDb, listId: string): Promise<OpenInvite[]> {
   const orgId = await orgOf(db, listId);
   const res = await db.rpc("list_open_invite_links", { p_org_id: orgId });
   if (res.error) throw failed("list_open_invite_links", res.error.message);
   return ((Array.isArray(res.data) ? res.data : []) as OpenRow[]).map((r) => ({
-    code: String(r.code),
+    id: String(r.id),
     expiresAt: iso(r.expires_at),
     createdAt: iso(r.created_at),
   }));
 }
 
-/** Cancel one link (the database checks members.manage in the link's own org). */
-export async function revokeListInvite(db: ShareDb, code: string): Promise<{ revoked: true }> {
-  const res = await db.rpc("revoke_invite_link", { p_code: code });
-  if (res.error) throw failed("revoke_invite_link", res.error.message);
+/** Cancel one link by its id (the database checks members.manage in its org). */
+export async function revokeListInvite(db: ShareDb, linkId: string): Promise<{ revoked: true }> {
+  const res = await db.rpc("revoke_invite_link_by_id", { p_link_id: linkId });
+  if (res.error) throw failed("revoke_invite_link_by_id", res.error.message);
   return { revoked: true };
 }
 
@@ -134,4 +164,17 @@ export async function removeListMember(
     throw failed("remove_org_member", res.error.message);
   }
   return { removed: true };
+}
+
+/** Leave the list: a member who is not a manager, while someone else stays. */
+export async function leaveList(db: ShareDb, listId: string): Promise<LeaveListResult> {
+  const orgId = await db.listOrgId(listId);
+  if (!orgId) return { error: "notMember" };
+  const res = await db.rpc("leave_list_org", { p_org_id: orgId });
+  if (res.error) {
+    const refusal = leaveRefusal(res.error.message);
+    if (refusal) return { error: refusal };
+    throw failed("leave_list_org", res.error.message);
+  }
+  return { left: true };
 }

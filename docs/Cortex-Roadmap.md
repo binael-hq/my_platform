@@ -668,7 +668,7 @@ not the org's name. See ARCHITECTURE.md #38.
       (NOT applied): `list_open_invite_links`, `revoke_invite_link_by_id`,
       `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
       and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
-      migration (`scripts/local-pg-with-pr40.sh`). ARCHITECTURE.md #57.
+      migration (`scripts/local-pg-with-pr40.sh`): 30 and 56. ARCHITECTURE.md #57.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is

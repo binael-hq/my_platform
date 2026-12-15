@@ -267,9 +267,10 @@ export interface ShoppingShare {
   sharing(input: { listId: string }, ctx: Ctx): Promise<ListSharing>;
   createInvite(input: { listId: string }, ctx: Ctx): Promise<CreateInviteResult>;
   openInvites(input: { listId: string }, ctx: Ctx): Promise<{ links: OpenInvite[] }>;
-  revokeInvite(input: { code: string }, ctx: Ctx): Promise<{ revoked: true }>;
+  /** Cancel by the link's id — the screen never holds a code. */
+  revokeInvite(input: { linkId: string }, ctx: Ctx): Promise<{ revoked: true }>;
   removeMember(input: { listId: string; userId: string }, ctx: Ctx): Promise<RemoveMemberResult>;
-  /** Leave the list (the existing self-leave of an org). */
+  /** Leave the list (`leave_list_org`: not a manager, someone else stays). */
   leaveList(input: { listId: string }, ctx: Ctx): Promise<LeaveListResult>;
 }
 
@@ -370,11 +371,16 @@ export function createShoppingLogic({
   deleteList,
   readListSummaries,
   share = SHARE_SERVER_ONLY,
+  requireListManager,
 }: {
   db: CortexDb;
   emit: Emit;
   /** INJECTED, server only: sharing a list (share-logic.ts). Omitted → throws. */
   share?: ShoppingShare;
+  /** INJECTED, server only: the members.manage check before rename (share-logic.ts
+   *  createListManagerCheck; ARCHITECTURE.md #57). Omitted (client runtime,
+   *  tests) → no check here; the server always passes it. */
+  requireListManager?: (listId: string, ctx: Ctx) => Promise<unknown>;
   /** INJECTED, server only: "My lists" with the counts made by the database
    *  (no item rows read). Without it — the client runtime, tests — the counts
    *  are made here from every item row. */
@@ -406,7 +412,10 @@ export function createShoppingLogic({
     },
     createList,
 
-    async renameList(input, _ctx) {
+    async renameList(input, ctx) {
+      // Only a holder of members.manage in the list's org (server check; #40's
+      // policy refuses it in the database too). Throws before any write.
+      if (requireListManager) await requireListManager(input.id, ctx);
       // The list's name only — the org's name never changes.
       await db.update(
         LISTS_TABLE,
