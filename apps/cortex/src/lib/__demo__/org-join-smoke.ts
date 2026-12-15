@@ -71,6 +71,11 @@ async function main(): Promise<void> {
     assert.deepEqual(r, { ok: true, status: "pending" });
     assert.deepEqual(calls, [{ fn: "request_org_join", args: { p_code: CODE } }]);
   });
+  await check("'declined' → declined (rejected through this link)", async () => {
+    const { client } = fakeClient({ data: [{ status: "declined", org_id: null }], error: null });
+    assert.deepEqual(await requestOrgJoinCore(client, CODE), { ok: true, status: "declined" });
+    assert.ok(dictionaries.he.invite.requestDeclined.length > 0);
+  });
   await check("'member' with an org → open the business", async () => {
     const { client } = fakeClient({ data: [{ status: "member", org_id: "org-1" }], error: null });
     assert.deepEqual(await requestOrgJoinCore(client, CODE), { ok: true, status: "member", orgId: "org-1" });

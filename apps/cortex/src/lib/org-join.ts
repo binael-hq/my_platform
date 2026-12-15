@@ -82,6 +82,8 @@ export interface OrgJoinRpcClient {
 export type OrgJoinRequestResult =
   /** A pending request exists now (new, or already waiting). No access yet. */
   | { ok: true; status: "pending" }
+  /** Rejected through this same link: nothing new until the manager makes a new link. */
+  | { ok: true; status: "declined" }
   /** Already an active member: open the business. */
   | { ok: true; status: "member"; orgId: string }
   | { ok: false; notAuthenticated: true }
@@ -103,6 +105,7 @@ export async function requestOrgJoinCore(client: OrgJoinRpcClient, code: string)
     | null
     | undefined;
   if (row?.status === "pending") return { ok: true, status: "pending" };
+  if (row?.status === "declined") return { ok: true, status: "declined" };
   if (row?.status === "member" && typeof row.org_id === "string" && row.org_id) {
     return { ok: true, status: "member", orgId: row.org_id };
   }

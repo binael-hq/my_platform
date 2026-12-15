@@ -161,6 +161,7 @@ export interface RequestOrgJoinState {
  * Answers: a request is waiting → "sent" (the screen says so; the joiner's
  * active space is NOT touched — once approved, the business simply appears in
  * their org switcher). Already an active member → straight into the business.
+ * Rejected before through this same link → "the manager did not approve".
  * Refused → one translated line (a dead link gets the page's one line).
  */
 export async function requestOrgJoinAction(
@@ -192,6 +193,9 @@ export async function requestOrgJoinAction(
     jar.set(ORG_COOKIE, result.orgId, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
     redirect("/");
   }
+
+  // Rejected through this link before: say so, plainly — nothing was sent.
+  if (result.status === "declined") return { error: "invite.requestDeclined", sent: false };
 
   return { error: null, sent: true };
 }
