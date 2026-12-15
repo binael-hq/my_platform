@@ -57,6 +57,21 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   sign-in, businesses + roles, search) and all businesses with their members; a
   "send login link" for an account that has not chosen a password yet, under the
   staff rule (ARCHITECTURE.md #46). No migration.
+- **Platform admin as a tool (in progress):** "ניהול מערכת" moves to
+  `/tools/admin` — a system tool with the shared floating bar (blue: ☰ "רענון
+  הנתונים" · משתמשים · עסקים · 🔍), a chip in the tools row and the profile row,
+  both for platform owners only. Never in "+"; `/profile/admin` forwards owners
+  and 404s everyone else (ARCHITECTURE.md #54). No migration.
+- **Platform admin 2 (in progress):** ☰ adds "סקירה" (user / business counts,
+  new this week / month, signed in this week, blocked) and "יומן פעילות" (what
+  platform admins did); a user can be blocked / unblocked (a Supabase ban — no
+  sign-in, sessions refused; never yourself or a platform admin; every action
+  logged). ARCHITECTURE.md #61. No migration.
+- **Account deletion (in progress):** "מחיקת חשבון" in "החשבון שלי" — a warning
+  and the password, then a request with 30 days to cancel (sign in and press
+  "ביטול המחיקה"). A manager of a business with other members is told the
+  business stays. The admin tool shows who is waiting. The real deletion after
+  30 days is only a plan (ARCHITECTURE.md #56). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —
@@ -124,6 +139,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   full-height tick target, named row actions; open findings in the roadmap.
   Invite links started (PR 1/5): only the list's manager may rename or delete
   a list, enforced in the database (migration `20261215000002`).
+  Invite links, PR 3/5: the database core (links table, create / preview /
+  join / revoke / remove-member functions, one ticketed role-guard exception);
+  `organizations.kind` set at creation only (lists are `shopping_list`);
+  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #54.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

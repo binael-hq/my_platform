@@ -1480,6 +1480,139 @@ chooser. No migration, no `packages` change.
 up with a password. Keying on "no membership ever" provisions exactly the new
 accounts and can never add a stray org to an existing user or an employee.
 
+## 54. Platform Admin Is a System Tool at `/tools/admin`
+
+**Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
+and looks like a tool: a header, and the shared floating bar (#52) in blue —
+☰ ("רענון הנתונים", which re-runs the server read with `router.refresh()`) ·
+משתמשים · עסקים · 🔍. It is a SYSTEM tool: it is not in the tool registry, the
+catalog ("+") or `app_instances`, so it can't be installed and never shows,
+even locked, to anyone else. Platform owners get a chip in the tools row (last,
+before "+", with no remove menu) and the existing profile row. The chip asks a
+small server action (`amIPlatformOwnerAction`, the caller's own RPC) — decoration
+only. The boundary is unchanged: the page calls `requireSession()` then
+`loadPlatformOverview`, which checks the owner FIRST and 404s everyone else; the
+login-link action re-checks per call. `/profile/admin` now checks the owner and
+redirects only an owner; everyone else still gets 404. No migration.
+
+**Reasoning:** The admin screen should feel like the other tools, but it must
+never be discoverable by a regular user. Keeping it out of the registry and
+catalog makes it invisible by construction, and the server check stays the one
+real gate.
+
+## 61. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
+
+**Decision:** The admin tool (#54) gains three things, with no migration. ☰
+now holds "סקירה" (counts: users, businesses, new in the last 7 / 30 days,
+signed in during the last 7 days, blocked), "יומן פעילות" (the last 100
+`platform_admin.*` rows of `ai_log`: who did what to whom, refusals marked) and
+"רענון הנתונים". Each user card gets "חסימה" / "שחרור חסימה" behind a
+confirm. Blocking is a GoTrue ban through the service client
+(`auth.admin.updateUserById(id, { ban_duration: "876000h" })`, lifted with
+`"none"`): a banned user cannot sign in ("login.notPermitted"), and GoTrue
+refuses its existing access and refresh tokens at once (checked: `getUser` →
+"User is banned"), so `requireSession` sends it to `/login` on the next request.
+Memberships and data are untouched. `setUserBlockedCore` re-checks the owner,
+then refuses the caller themself and any `platform_admins` row (decided on the
+server; the button is hidden for them too). Every attempt is audited as
+`platform_admin.block_user` / `.unblock_user`, written BEFORE the ban (no audit
+row → no change; a failed change writes a second row with the error).
+
+**Reasoning:** A ban is exactly "this account may not sign in", is reversible,
+and needs no new column or policy. Auditing first keeps the log complete, and
+the self / owner refusals stop a platform from locking out its own admins.
+
+## 56. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
+
+**Decision:** "החשבון שלי" gets "מחיקת חשבון": a clear warning, the password
+typed again (checked with a real sign-in, like the password change), then a
+REQUEST — `app_metadata.cortex_deletion_requested_at = <ISO>`, written by the
+service role (a user cannot write app_metadata), audited first
+(`account.deletion_requested`). Nothing is removed: the user still signs in, sees
+"החשבון שלך יימחק ב-…" and can press "ביטול המחיקה" (no password; clears the
+key, audited `account.deletion_cancelled`). A manager of a business with other
+members is told the business is NOT deleted and stays with them, and to appoint
+another manager; shared lists / plans (one list = one org) are told apart. The
+admin tool (#61) shows a "ממתין למחיקה" badge, a count and a list in "סקירה".
+No migration.
+
+The real deletion after 30 days is a PLAN, not code: a daily server job (service
+role) picks accounts whose request is older than 30 days and, per account: (1)
+re-checks the key is still set; (2) for every org where they are the ONLY active
+member — soft-delete the org (its data goes with the existing org cascade / the
+retention rules); (3) for an org with other members — remove only their
+membership; if they were its only admin, hold the deletion and flag it in the
+admin tool instead of leaving a business without a manager; (4) write an audit
+row; (5) `auth.admin.deleteUser`. It needs its own decision and PR (job host,
+retention, what happens to `owner_id` columns).
+
+**Reasoning:** A mistaken or hijacked deletion must be undoable, and a business
+must never lose its data or its only manager because one person left. Storing a
+date, not deleting, makes the first step safe to ship on its own.
+
+---
+
+## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+**Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
+client can read or write (RLS on, no policies, every grant revoked). Five
+SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
+`members.manage` in that exact org; the org CREATED as kind `shopping_list`, and
+also standalone — no parent and no orgs under it — as a second layer; the tool
+installed there, a valid target, at most 10 open links per org),
+`get_public_invite` (anon: list name, the inviter's
+display name, valid or not; no ids, never an email; unknown and invalid codes
+look the same), `join_invite_link` (one transaction, the link row locked; all
+checks again, including standalone and tool still installed; membership or the
+return of one who left with every old role wiped, the "Member" role, the tool
+installed, the link marked used; a returning LAST admin is refused with
+`invite_returning_last_admin` and nothing is saved), `revoke_invite_link` and
+`remove_org_member` (never a manager, never yourself; also drops the removed
+person's tool installs in that org). Checks of the caller use the existing
+`auth_user_has_permission`; a small copy, `private.user_has_permission`, asks
+only about ANOTHER person (the inviter, the person removed), kept on purpose so
+the function every RLS rule calls is not changed (review of #41). The code is 32
+characters from 24 random bytes, made in the database. Tools are allow-listed;
+today only `shopping` (target = the list in that org). `mode` is `member`;
+`guest` is reserved and refused. Migration `20261215000004`.
+
+**What an org is** lives on the org: `organizations.kind` (`general` by default,
+or `shopping_list`), set only when the org is created (`@platform/auth`
+`createOrganizationForCurrentUser`, option `kind`; `shopping.create_list` passes
+`shopping_list`). A trigger refuses ANY later change of kind, for every caller,
+the service key and the table owner included, and nothing marks an existing org.
+There is no backfill either: the live database was checked (read-only) before
+this PR and holds no shopping list at all, so every existing org correctly
+stays `general`, and every list org from now on is born `shopping_list`.
+"Standalone" alone was not
+enough: a restaurant with no branches looks standalone, and its manager could
+install shopping, add a list and invite someone into the whole restaurant. The
+same column is meant to hide list orgs in the org switcher later.
+
+The role-escalation guard (20260717000003) gains ONE branch, (a3): an INSERT of
+the org's non-admin, zero-permission role named "Member", on the caller's own
+active membership, passes only if a ticket for exactly that row was written in
+the same transaction. Tickets live in `private.invite_role_tickets` (no grants,
+not even `service_role`); the only writer is `join_invite_link`, after every link
+check passed. A ticket is deleted on use, and the function deletes any leftover.
+Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger that
+walks every depth: any field whose name contains "code" is redacted, and
+`/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
+32-character code-shaped string inside any string (broad on purpose). No fix of
+stored rows: no real link exists yet, and rewriting audit rows would change real
+data for good. Migration `20261215000005`.
+The three migrations are `20261215000003`–`05` (renamed from `20261211…` so they
+sort after the last applied migration), applied with the DB Migrations workflow.
+
+**Reasoning:** The join must run as the newcomer, so every check sees the real
+user, but a newcomer holds no role and the guard rightly refuses to let anyone
+confer what they do not hold. A ticket that only the join function can write,
+valid for one row in one transaction, opens the guard for exactly that case and
+nothing else; and because the door only ever leads to a role with no permissions,
+even a mistake in the join could give no more than plain membership. Doing the
+whole join in one locked function makes "two people, one link" and "half a join"
+impossible, which app code calling several APIs could not promise.
+
 ---
 
 ## 55. The "Whole Thing" Row Is Changed Only by Its Org's Manager, in the Database

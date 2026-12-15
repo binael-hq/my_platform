@@ -114,7 +114,7 @@ const noopSubscribe = () => () => {};
  * setState, so React Compiler doesn't flag a cascading render
  * (react-hooks/set-state-in-effect); the render sequence is the same.
  */
-function useHydrated(): boolean {
+export function useHydrated(): boolean {
   return useSyncExternalStore(
     noopSubscribe,
     () => true,

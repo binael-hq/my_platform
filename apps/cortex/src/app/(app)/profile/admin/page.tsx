@@ -1,30 +1,31 @@
 /**
- * Server wrapper for "ניהול מערכת" — the platform admin screen (ARCHITECTURE.md
- * #46). THE access boundary for this route: requireSession() first, then the
- * platform-owner check — both HERE, on the server, before any data is read.
+ * The OLD address of "ניהול מערכת" (ARCHITECTURE.md #46). The screen is now the
+ * /tools/admin tool (#54); this route only forwards to it — and only for a
+ * platform owner. Everyone else gets the app's ordinary 404, exactly as before,
+ * so the old address still confirms nothing.
  *
- * Anyone who is not a platform owner gets the app's ordinary 404, exactly as if
- * the route did not exist (no "forbidden" page that would confirm it does).
- *
- * Data: lib/platform-admin-core.ts reads it with the SERVICE client, and only
- * after re-checking the owner status itself. The props carry no app_metadata —
- * only the derived `canSendLink`.
+ * Order matters: requireSession() first, then the owner check through the
+ * caller's OWN client (the SECURITY DEFINER RPC), and only then the redirect.
+ * `redirect()` throws by design, so it stays outside the try.
  */
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { isPlatformOwner } from "@platform/auth";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createCortexAdminClient } from "@/lib/supabase/admin";
-import { loadPlatformOverview } from "@/lib/platform-admin-core";
-import { AdminView } from "./AdminView";
 
-export default async function PlatformAdminPage() {
+export default async function OldPlatformAdminPage() {
   await requireSession();
 
   const rlsDb = await createSupabaseServerClient();
   if (!rlsDb) notFound();
 
-  const overview = await loadPlatformOverview({ rlsDb, serviceDb: createCortexAdminClient() });
-  if (!overview) notFound();
+  let owner = false;
+  try {
+    owner = await isPlatformOwner(rlsDb);
+  } catch (err) {
+    console.error("OldPlatformAdminPage (isPlatformOwner) failed", err);
+  }
+  if (!owner) notFound();
 
-  return <AdminView users={overview.users} orgs={overview.orgs} />;
+  redirect("/tools/admin");
 }

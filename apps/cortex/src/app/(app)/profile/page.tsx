@@ -80,7 +80,7 @@ export default async function ProfilePage() {
   }
 
   // Platform owners (platform_admins) see a "ניהול מערכת" row. Decoration only —
-  // the /profile/admin page re-checks on the server and 404s everyone else.
+  // the /tools/admin page re-checks on the server and 404s everyone else.
   let platformAdmin = false;
   if (supabase) {
     try {
