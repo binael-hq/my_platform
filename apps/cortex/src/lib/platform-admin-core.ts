@@ -38,7 +38,7 @@
  * The list's `canSendLink` is a DISPLAY HINT computed from rows already loaded
  * (same gates, no per-user round-trips); the action re-checks with the real gate.
  *
- * THE SECOND WRITE — block / unblock (ARCHITECTURE.md #55): a GoTrue ban through
+ * THE SECOND WRITE — block / unblock (ARCHITECTURE.md #61): a GoTrue ban through
  * the service client, no migration. See setUserBlockedCore.
  *
  * ALSO READ: counts for the overview (PlatformStats), and the activity log — the

@@ -273,7 +273,7 @@ profile shows** (ARCHITECTURE.md #35).
   of `feat/admin-tool`). ☰ "סקירה" (counts; week/month = last 7/30 days) and
   "יומן פעילות" (last 100 `platform_admin.*` ai_log rows); block / unblock per
   user = a GoTrue ban (`ban_duration`), refused for yourself and for
-  `platform_admins`, audited before the change. ARCHITECTURE.md #55. No migration.
+  `platform_admins`, audited before the change. ARCHITECTURE.md #61. No migration.
 - **Account deletion (request + 30 days to cancel): built, not merged** (branch
   `feat/account-deletion`, on top of `feat/admin-tool-2`). The request is
   `app_metadata.cortex_deletion_requested_at` (service role), password
@@ -503,9 +503,14 @@ not the org's name. See ARCHITECTURE.md #38.
 
 - **1 (tables): DONE** (#15). Migration `20261028000001` (`shopping_lists`,
   `shopping_list_items`) applied.
-- Open for stage 2: who may delete a whole list — only its owner, or every
-  member? Today every member of the list's org may (no member but the owner
-  exists in stage 1).
+- Decided (invite links, PR 1/5, #40): who may rename or delete a whole list.
+  Only a holder of `members.manage` in the list's org (its creator is the org's
+  admin), enforced in the `shopping_lists` UPDATE / DELETE policies. Items stay
+  open to every member. Migration `20261210000001`, NOT applied yet: it runs
+  only after Supabase moves to Binael. Proven by
+  `verify-shopping-list-manager-sql.ts` (Postgres only): 15/18 without the
+  migration, 18/18 with it. `verify-shopping-list-manager.ts` (supabase-js)
+  has not been run yet. See ARCHITECTURE.md #55.
 - Decided (stage 1 screens): after "create", the app creates the list's org,
   installs the tool there, switches to that org and lands in the new list.
 - Open: one screen that gathers all of a user's lists in one place. Today each
@@ -654,6 +659,10 @@ a training partner) = a membership in the plan's org.
   with an "N exercises · M sets" summary. Home card adds the day count.
   Reorder = the full id list, `sort_order` = index.
 - Not in stage 1: workout logs, history and goals tables (stages 2–4).
+- Known gap (ARCHITECTURE.md #55): `workout_plans` UPDATE / DELETE are open to
+  every member of the plan's org (`training.delete_plan` is owner-only in the
+  app only). Today the owner is the only member. Close it in the database, as
+  shopping did (`20261210000001`), before a plan can be shared.
 
 ## Decisions and why
 
