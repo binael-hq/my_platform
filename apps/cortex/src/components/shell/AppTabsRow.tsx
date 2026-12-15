@@ -21,6 +21,8 @@ export interface ToolTab {
   id: string;
   label: string;
   route: string;
+  /** A system tool (not installed, e.g. platform admin): no remove / pin menu. */
+  system?: boolean;
 }
 
 // `touch-manipulation` drops the ~300ms mobile tap delay; `py-2xs` lets the
@@ -63,6 +65,7 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
   // Anchor the menu to the chip element itself (centered on it), so it's obvious
   // which chip is being removed regardless of where the pointer/cursor was.
   const openMenu = (tab: ToolTab, chip: HTMLElement) => {
+    if (tab.system) return;
     const r = chip.getBoundingClientRect();
     suppressClick.current = true;
     setMenu({ id: tab.id, label: tab.label, route: tab.route, centerX: r.left + r.width / 2, top: r.top, bottom: r.bottom });

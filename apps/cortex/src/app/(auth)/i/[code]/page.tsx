@@ -6,7 +6,7 @@
  * not `(public)`: it reads WHO is signed in (identity only, getCurrentUser), and
  * the `(public)` layout promises its pages read no identity.
  *
- * The data comes through ONE door: `get_public_invite(code)` (20261211000001), on
+ * The data comes through ONE door: `get_public_invite(code)` (20261215000004), on
  * the ordinary server client (anon when signed out), never the admin client. It
  * gives the list's name, the inviter's display name and "valid or not" — never an
  * id, never an email, nothing from inside the list. Unknown, expired, used and

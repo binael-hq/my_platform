@@ -1,5 +1,5 @@
 /**
- * The join itself: one call to `join_invite_link` (20261211000001,
+ * The join itself: one call to `join_invite_link` (20261215000004,
  * ARCHITECTURE.md #54) as the signed-in user, and its answer turned into
  * "where to go" or "which error". Every rule lives in that function (one locked
  * transaction); nothing here re-checks or adds to it.
@@ -39,7 +39,7 @@ interface JoinRow {
  * `mode` "join" (default) = "Continue": `join_invite_link`, which may really
  * join and use the link; each refusal keeps its own code.
  * `mode` "memberOnly" = "Already joined? Open the list": the READ-ONLY
- * `open_invite_as_member` (20261211000003) — never joins, never uses a link —
+ * `open_invite_as_member` (20261215000006) — never joins, never uses a link —
  * and EVERY refusal becomes `invite_invalid`, so a non-member learns nothing
  * about why (cancelled, expired, used, inviter without the right, unknown).
  */
