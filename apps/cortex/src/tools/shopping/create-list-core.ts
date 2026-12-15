@@ -6,7 +6,8 @@
  * verification harness can drive this exact function against a local stack.
  *
  * THE ORDER (ARCHITECTURE.md #38):
- *   (a) create a ROOT org for the caller with `createOrganizationForCurrentUser`
+ *   (a) create a ROOT org for the caller with `createOrganizationForCurrentUser`,
+ *       kind `shopping_list` (fixed for life; invite links need it)
  *       — NOT a child org: a child org is read by its parent's members, so the
  *       owner's workplace would see their home list. The org's name is
  *       `<list name> · <6 random chars>`, to pass the per-user duplicate-name
@@ -51,9 +52,11 @@ export async function createShoppingListCore(
   { rlsDb, serviceDb }: CreateShoppingListDeps,
   { name, userId }: CreateShoppingListInput,
 ): Promise<CreateShoppingListResult> {
-  // (a) The list's own root org.
+  // (a) The list's own root org, created as kind `shopping_list` — the only
+  //     kind an invite link may open (ARCHITECTURE.md #54). Set now or never.
   const org = await createOrganizationForCurrentUser(rlsDb, serviceDb, {
     organizationName: `${name} · ${randomSuffix()}`,
+    kind: "shopping_list",
   });
   if (org.error || !org.organizationId) {
     const known = ["nameExists", "notAllowed", "invalidOrgName"] as const;
