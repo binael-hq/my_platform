@@ -30,7 +30,8 @@ const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
  */
 export async function createPersonalSpaceAction(): Promise<"failed"> {
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getActingUser(supabase) : null;
+  if (!supabase) redirect("/login");
+  const user = await getActingUser(supabase);
   if (!user) redirect("/login");
 
   let spaceId: string | null = null;
@@ -41,6 +42,19 @@ export async function createPersonalSpaceAction(): Promise<"failed"> {
     console.error("createPersonalSpaceAction failed", err);
   }
   if (!spaceId) return "failed";
+
+  // The space must be one the user can actually enter: ensurePersonalOrganization
+  // finds an existing space by its owner alone, so a space whose membership (or
+  // which itself) was soft-deleted would "succeed" here, and requireSession()
+  // would send the user straight back with no message. Ask through the user's
+  // own RLS client — the same read requireSession() does — and say "failed".
+  const live = await supabase
+    .from("memberships")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("organization_id", spaceId)
+    .limit(1);
+  if (live.error || (live.data ?? []).length === 0) return "failed";
 
   (await cookies()).set(ORG_COOKIE, spaceId, {
     path: "/",

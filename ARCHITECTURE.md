@@ -2096,7 +2096,10 @@ personal-space safety net, #66, could not make the space) shows a short line,
 calls the same `ensurePersonalOrganization` every path uses. It can only make
 or return the caller's own space (idempotent, one per user). On success it sets
 that space as the active org and goes to `/`; on failure the screen shows one
-translated line. "Sign out" is the profile's `signOutAction`, as on
+translated line — also when the space exists but the user cannot enter it (its
+membership or the space was soft-deleted), checked through the user's own RLS
+client, so the button never "succeeds" into a silent bounce back here. "Sign
+out" is the profile's `signOutAction`, as on
 `/verify-email`. The page itself still reads no identity; a logged-out visitor
 who taps "Create" is sent to `/login`. No migration, no new permission.
 
