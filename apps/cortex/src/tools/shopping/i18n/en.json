@@ -111,7 +111,7 @@
   "inviteCopy": "Copy",
   "inviteCopied": "Copied",
   "inviteCopyFailed": "Couldn't copy. Select the link and copy it yourself.",
-  "inviteMessage": "Join the shopping list '{list}': {link}",
+  "inviteMessage": "Join the shopping list '{list}': {link}\nIf the app opened without the invite: long-press the link → Open in Chrome",
   "inviteTooMany": "This list already has 10 open links. Cancel one in 'Open links' and try again.",
   "shareNotManager": "Only a manager of the list can do this.",
   "openLinksTitle": "Open links",
