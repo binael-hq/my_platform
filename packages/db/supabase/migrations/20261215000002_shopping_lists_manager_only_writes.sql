@@ -66,4 +66,4 @@ alter policy "delete shopping lists you may write"
   );
 
 comment on table public.shopping_lists is
-  'Cortex Shopping tool — one list per small root organization (the org is the list''s sharing boundary). Readable by the list org''s members; renaming/deleting the list needs members.manage in its org (20261210000001). Items stay writable by every member.';
+  'Cortex Shopping tool — one list per small root organization (the org is the list''s sharing boundary). Readable by the list org''s members; renaming/deleting the list needs members.manage in its org (20261215000002). Items stay writable by every member.';
