@@ -2,7 +2,7 @@
 
 /**
  * "Am I a platform owner?" — for DECORATION only: the shell shows the
- * "ניהול מערכת" chip when this says yes (ARCHITECTURE.md #54). It is NOT a
+ * "ניהול מערכת" chip when this says yes (ARCHITECTURE.md #62). It is NOT a
  * guard: /tools/admin re-checks on the server and 404s everyone else, and every
  * admin action re-checks per call.
  *

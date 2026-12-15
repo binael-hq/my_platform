@@ -1,5 +1,5 @@
 /**
- * Server wrapper for the "ניהול מערכת" tool (ARCHITECTURE.md #46, #54). THE
+ * Server wrapper for the "ניהול מערכת" tool (ARCHITECTURE.md #46, #62). THE
  * access boundary for this route: requireSession() first, then the
  * platform-owner check — both HERE, on the server, before any data is read.
  *

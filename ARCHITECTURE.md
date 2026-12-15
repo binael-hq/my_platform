@@ -1505,7 +1505,7 @@ chooser. No migration, no `packages` change.
 up with a password. Keying on "no membership ever" provisions exactly the new
 accounts and can never add a stray org to an existing user or an employee.
 
-## 54. Platform Admin Is a System Tool at `/tools/admin`
+## 62. Platform Admin Is a System Tool at `/tools/admin`
 
 **Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
 and looks like a tool: a header, and the shared floating bar (#52) in blue —
@@ -1527,7 +1527,7 @@ real gate.
 
 ## 61. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
 
-**Decision:** The admin tool (#54) gains three things, with no migration. ☰
+**Decision:** The admin tool (#62) gains three things, with no migration. ☰
 now holds "סקירה" (counts: users, businesses, new in the last 7 / 30 days,
 signed in during the last 7 days, blocked), "יומן פעילות" (the last 100
 `platform_admin.*` rows of `ai_log`: who did what to whom, refusals marked) and
@@ -1547,7 +1547,7 @@ row → no change; a failed change writes a second row with the error).
 and needs no new column or policy. Auditing first keeps the log complete, and
 the self / owner refusals stop a platform from locking out its own admins.
 
-## 56. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
+## 63. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
 
 **Decision:** "החשבון שלי" gets "מחיקת חשבון": a clear warning, the password
 typed again (checked with a real sign-in, like the password change), then a
@@ -1792,6 +1792,15 @@ affects only the manual scripts `verify-platform-owner.ts` and
 joined a shared list — read every member's email straight from PostgREST, and a
 phone worker's internal address is their phone. Column privileges close it in
 the database, where a worker cannot bypass it; the server check makes the two
-member lists admin-only even before that. Open point: a shopping list's owner is
-"admin" of the list's org, so once invite links (#52) let strangers join, the
-RPC should also require `organizations.kind = 'general'`.
+member lists admin-only even before that.
+
+**Businesses only (migration `20261215000008`):** a shopping list's or training
+plan's owner is "admin" of its own org, and since invite links (#52) strangers
+can join a list. So `get_org_member_contacts` now also returns nothing unless the
+org is an ordinary business: `kind = 'general'` AND no `workout_plans` row AND no
+`shopping_lists` row in it. Training plans are created as `general` (the kind is
+fixed forever), but a plan's org always holds exactly its one plan, so the plan
+row marks it; a future `training_plan` kind is excluded by the kind check
+anyway. Failing closed: a list or plan row inside a business would only hide that
+business's emails from its manager. No app change — staff and shifts read the
+same RPC, and a business manager's result is unchanged.
