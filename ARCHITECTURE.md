@@ -2107,3 +2107,33 @@ who taps "Create" is sent to `/login`. No migration, no new permission.
 user who lands here once had no way forward but to wait or ask someone. A
 manual retry of the same mechanism, plus a way out, fixes that without a new
 door: it does nothing the safety net would not do on their next entry.
+
+---
+
+## 72. After Login, a Full Page Load — Not a Client Navigation
+
+**Decision:** Leaving `/login` for a signed-in user is a full page load
+(`window.location.replace`, so `/login` does not stay in history), never a
+server `redirect()`, in both places that did it:
+- `loginAction` returns the landing (`to`, built on the server by
+  `landingAfterSignIn` over the sanitised `next`) and `LoginForm` goes there;
+- the page's identity guard (an already-signed-in visitor) renders `LeaveTo`,
+  which does the same. This one matters most: the action sets the session
+  cookies, so Next re-renders `/login` on the client right after it, and the
+  guard's old `redirect("/")` started the double redirect by itself.
+
+Only the password login changed; signup, Google, passkeys and `/i/` are as they
+were.
+**Open:** `/set-password`'s action still ends with `redirect(next)`; an org-less
+user who sets a password and lands on `/` could hit the same crash. Not changed
+here — same fix when needed.
+
+**Reasoning:** When the landing page redirects again on the server
+(`requireSession()` → `/no-organization`, and likewise `/set-password` or
+`/verify-email`), Next 16's client router turns the first redirect (from
+`/login`) plus that second one into a hard navigation thrown from inside its
+own render (`app-router.js`, `pushRef.mpaNavigation`); the
+next render has a different number of hooks and React crashes with error #310
+("This page couldn't load"). A full page load makes every server redirect a
+plain HTTP one, needs no change to `requireSession()` or the proxy, and also
+starts the signed-in app with a fresh client cache.

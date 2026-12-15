@@ -10,7 +10,8 @@
  *   - But it MAY check identity alone. An already-authenticated user has no
  *     business seeing the form, so we bounce them to "/" — which also stops the
  *     Android back button from returning to /login after a successful login
- *     (the success redirect leaves /login in history; re-rendering here on the
+ *     (an older or other path may leave /login in history — the password form
+ *     itself now leaves with location.replace, #72; re-rendering here on the
  *     way back ejects them). We forward on IDENTITY ONLY — no memberships query —
  *     so a logged-in user with zero orgs is still forwarded to "/", where
  *     requireSession() routes them on to /no-organization. Deciding that here
@@ -29,10 +30,10 @@
  * uses: here the server half runs the identity guard, and `useActionState` /
  * `useI18n` in the form children need the client.
  */
-import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { AuthPanel } from "./AuthPanel";
+import { LeaveTo } from "./LeaveTo";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
 import { landingAfterSignIn, readNext } from "@/lib/post-auth-next";
 
@@ -58,10 +59,11 @@ export default async function LoginPage({
   // a boundary). No memberships query: forwarding on identity alone lets
   // requireSession() on "/" own the zero-org -> /no-organization decision.
   // With `?next=` they go there instead ("no password yet" → set-password + next).
+  // A FULL page load, not redirect() (#72): see LeaveTo.
   const supabase = await createSupabaseServerClient();
   if (supabase) {
     const user = await getCurrentUser(supabase);
-    if (user) redirect(landingAfterSignIn(user, next));
+    if (user) return <LeaveTo to={landingAfterSignIn(user, next)} />;
   }
 
   // `?mode=signup` (e.g. a business card's "join" button) opens the signup form;
