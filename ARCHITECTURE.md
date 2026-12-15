@@ -1872,6 +1872,72 @@ anyway. Failing closed: a list or plan row inside a business would only hide tha
 business's emails from its manager. No app change — staff and shifts read the
 same RPC, and a business manager's result is unchanged.
 
+## 66. Every User Always Has One Personal Space, Which They Cannot Leave
+
+**Decision:** Every account has exactly one personal space — a root org of the
+new kind `personal`, owned by the user (`organizations.personal_owner_id`,
+unique, set once, `on delete cascade` from `users`). Migration
+`20261215000009` (its comments say "#64": they were written before the invite
+sections took #64/#65; this section is the one they mean). It is made by ONE function, `ensurePersonalOrganization`
+(@platform/auth, service client, idempotent; a concurrent second call hits the
+unique index and returns the existing space), called from every path:
+- **signup** (incl. signup through an invite link `/i/<code>`):
+  `signUpWithNewOrganization(..., { personal: true })` — the signup org IS the
+  space (owner filled in right after the user exists, before the membership);
+- **an employee added by a manager** (staff tool, incl. a phone worker):
+  `addMemberToOrg` calls it AFTER the business membership, for a new account and
+  for an existing one that lacks a space;
+- **Google**: `provisionNewAccountIfNeeded` now asks "has no personal space"
+  (not "never in any org"), so a removed employee or an older account gets one;
+- **every app entry**: `requireSession` calls it when none of the user's
+  memberships is `personal` (a safety net; on failure it backs off for 5 minutes
+  for that user only, per server, and never blocks the app). A first entry
+  fires several requests at once (the page and prefetches): one creates the
+  space, the others must see it. Next memoizes identical GET fetches within a
+  render, so their "look again" reads would return the first, empty answer and
+  send the user to /no-organization — so those re-reads carry their own
+  AbortSignal (never memoized; nothing aborts it), found in testing after
+  the migration.
+
+The space cannot be hidden or left: `hideOrganizationForCurrentUser` /
+`leaveOrganizationForCurrentUser` return `personalOrg`, the organizations
+screen shows it as "המרחב האישי" with no remove control, and the database refuses
+it for every caller (triggers `organizations_personal_guard`,
+`memberships_personal_guard`): no `deleted_at` on the org or on the owner's
+membership, and nobody but the owner may join it. Only deleting the account
+removes it (cascade).
+
+Landing: with no valid org cookie, `requireSession` now picks the earliest org
+that is NOT the personal space, so a new employee or an invited user lands in the
+business they were invited to. After that, which space opens is the shell's
+"last space" (not this decision).
+
+A personal space is not a business: `get_org_member_contacts` already answers
+only for `kind = 'general'` (#60), so it never returns member emails, and the
+admin tool's businesses list / counts leave it out.
+
+No backfill: the migration changes no existing org (no kind, no owner). A signup
+org may be a real business today (a solo owner's restaurant, e.g. the pilot's),
+and the data cannot tell them apart safely. Every existing user gets a NEW
+personal space at their next sign-in (the safety net), and their existing orgs
+stay exactly as they are — the new one is labelled "המרחב האישי", even when an
+old org carries the same name.
+
+Before the migration is applied the code degrades to today's behaviour: signup
+falls back to an ordinary org, `ensurePersonalOrganization` fails softly, and
+the org's `kind` (which exists since #64) is read as before.
+
+**Reasoning:** One marked space per user gives the shell a stable "home" that
+cannot disappear, and keeps businesses and personal data apart. Doing it in one
+function plus a safety net means every path — including ones added later — ends
+in the same state, and the database guards make "cannot leave" true even for a
+server bug or the service key.
+
+**Open point:** a personal space cannot take other members (the DB refuses), so
+the staff tool there cannot add employees: a new owner creates a business from
+the organizations screen. No current business is affected (nothing existing is
+marked personal).
+
 ## 67. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
 
 **Decision:** `lib/acting-user.ts` is the one place the server decides who is

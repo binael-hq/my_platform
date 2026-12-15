@@ -1,30 +1,25 @@
 /**
- * A brand-new account that arrived through "Continue with Google" gets the same
- * personal space as a regular signup (ARCHITECTURE.md #58).
+ * Every account that arrives through "Continue with Google" has a personal space,
+ * like a regular signup (ARCHITECTURE.md #58, #66).
  *
  * WHY: GoTrue creates the auth user on a first Google sign-in, but nothing else —
- * no profile row, no organization — so requireSession() sent such a user to
- * "/no-organization". Regular signup (signupAction → signUpWithNewOrganization)
- * provisions both: a `users` profile and an organization named after the user
- * (Model A), with the user as its Admin.
+ * no profile row, no organization. Regular signup provisions both.
  *
- * WHEN: only for an account with NO membership rows at all — removed ones
- * included (service client) — i.e. one that was never provisioned. Anyone who
- * ever belonged to an org (a regular user, an employee added by a manager, a
- * candidate) is left alone. Idempotent: a second call finds the membership and
- * does nothing; the profile insert ignores an existing row.
+ * WHEN (#66): whenever the account has NO PERSONAL SPACE — not "no membership at
+ * all", so an employee who was removed from their business, or an older account,
+ * gets one too. Idempotent: a second call finds the space and does nothing; the
+ * profile insert ignores an existing row.
  *
- * HOW: the profile row through the service client, then the SAME seam the
- * "create organization" screen uses — `createOrganizationForCurrentUser` (the
- * user's own RLS client for the identity, the service client for the inserts),
- * which also refuses a second org with the same name for this user.
+ * HOW: the profile row through the service client (only if missing), then
+ * `ensurePersonalOrganization` (@platform/auth) — the one function every path
+ * uses to make the space.
  *
  * FRAMEWORK-FREE ON PURPOSE (no `next/*`, no "server-only", no "@/" imports): the
- * clients are injected, so a harness can run it. Server-only in practice — the
+ * client is injected, so a harness can run it. Server-only in practice — the
  * service client holds the secret key.
  */
 import type { SupabaseClient } from "@platform/db";
-import { createOrganizationForCurrentUser } from "@platform/auth";
+import { ensurePersonalOrganization } from "@platform/auth";
 
 export type ProvisionOutcome = "provisioned" | "notNeeded" | "failed";
 
@@ -43,42 +38,46 @@ export function displayNameFor(user: {
 }
 
 export async function provisionNewAccountIfNeeded(deps: {
-  /** The signed-in user's own (RLS) client — the identity for the org seam. */
-  rlsDb: SupabaseClient;
-  /** Service role: the membership check and the inserts. */
+  /** Service role: the profile check, the profile insert and the space. */
   serviceDb: SupabaseClient;
   userId: string;
 }): Promise<ProvisionOutcome> {
-  const { rlsDb, serviceDb, userId } = deps;
+  const { serviceDb, userId } = deps;
 
-  const any = await serviceDb.from("memberships").select("id").eq("user_id", userId).limit(1);
-  if (any.error) return "failed";
-  if ((any.data ?? []).length > 0) return "notNeeded";
-
-  const fresh = await serviceDb.auth.admin.getUserById(userId);
-  const user = fresh.data?.user;
-  if (fresh.error || !user || !user.email) return "failed";
-  const displayName = displayNameFor(user);
-
-  // 1) Profile row (as signup's step 4). An existing row is fine.
-  const profile = await serviceDb
-    .from("users")
-    .upsert(
-      { id: userId, email: user.email.toLowerCase(), display_name: displayName },
-      { onConflict: "id", ignoreDuplicates: true },
-    );
-  if (profile.error) {
-    console.error("google provision (profile)", profile.error.message);
-    return "failed";
+  // 1) Profile row (as signup's step 4), only if missing — never touch an
+  //    existing one (the user may have renamed themselves).
+  const has = await serviceDb.from("users").select("id").eq("id", userId).maybeSingle();
+  if (has.error) return "failed";
+  if (!has.data) {
+    const fresh = await serviceDb.auth.admin.getUserById(userId);
+    const user = fresh.data?.user;
+    if (fresh.error || !user || !user.email) return "failed";
+    const profile = await serviceDb
+      .from("users")
+      .upsert(
+        { id: userId, email: user.email.toLowerCase(), display_name: displayNameFor(user) },
+        { onConflict: "id", ignoreDuplicates: true },
+      );
+    if (profile.error) {
+      console.error("google provision (profile)", profile.error.message);
+      return "failed";
+    }
   }
 
-  // 2) The personal space: an org named after the user, the user its Admin.
-  const org = await createOrganizationForCurrentUser(rlsDb, serviceDb, {
-    organizationName: displayName,
-  });
-  if (org.error) {
-    console.error("google provision (org)", org.error);
-    return "failed";
+  // 2) The personal space (named after the user, the user its only Admin).
+  const space = await ensurePersonalOrganization(serviceDb, userId);
+  if (space.error) {
+    console.error("google provision (personal space)", space.error);
+    // Someone who already belongs to an org can still use the app (and
+    // requireSession retries the space); only an account with nowhere to go
+    // is a failure. Also keeps Google working before migration 20261215000009.
+    const any = await serviceDb
+      .from("memberships")
+      .select("id")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .limit(1);
+    return !any.error && (any.data ?? []).length > 0 ? "notNeeded" : "failed";
   }
-  return "provisioned";
+  return space.created ? "provisioned" : "notNeeded";
 }

@@ -224,7 +224,7 @@ type MembershipRow = {
   deleted_at: string | null;
   membership_roles: Array<{ roles: { name: string; is_admin: boolean } | null }> | null;
 };
-type OrgRow = { id: string; name: string; parent_id: string | null; created_at: string };
+type OrgRow = { id: string; name: string; parent_id: string | null; created_at: string; kind: string };
 
 /**
  * The whole platform, for the admin screen. Returns null when the caller is not a
@@ -246,7 +246,7 @@ export async function loadPlatformOverview(
     readAll<OrgRow>("organizations", (a, b) =>
       serviceDb
         .from("organizations")
-        .select("id, name, parent_id, created_at")
+        .select("id, name, parent_id, created_at, kind")
         .is("deleted_at", null)
         .order("created_at", { ascending: true })
         .order("id")
@@ -335,7 +335,9 @@ export async function loadPlatformOverview(
     // Newest account first — the one an admin is most likely looking for.
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const orgs: AdminOrg[] = orgRows.map((o) => ({
+  // A user's personal space (#66) is not a business: kept out of the businesses
+  // list and its counts (it still shows under the user's own memberships).
+  const orgs: AdminOrg[] = orgRows.filter((o) => o.kind !== "personal").map((o) => ({
     id: o.id,
     name: o.name,
     parentName: parentNameOf(o),

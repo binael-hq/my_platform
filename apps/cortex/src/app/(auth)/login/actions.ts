@@ -156,6 +156,8 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
     password,
     displayName: finalDisplayName,
     organizationName: finalOrgName,
+    // The signup org IS the user's personal space (ARCHITECTURE.md #66).
+    personal: true,
   });
   if (error) return { error: toSignupErrorKey(error) };
 

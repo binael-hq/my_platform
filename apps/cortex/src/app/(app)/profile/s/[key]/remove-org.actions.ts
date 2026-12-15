@@ -29,6 +29,8 @@ function toHideOrgErrorKey(key: string): MessageKey {
       return "profile.hideOrgNotAllowed";
     case "cannotHideLastOrg":
       return "profile.hideOrgLastOrg";
+    case "personalOrg":
+      return "profile.hideOrgPersonal";
     case "orgHasOtherMembers":
       return "profile.hideOrgHasMembers";
     default:
@@ -48,6 +50,8 @@ function toLeaveOrgErrorKey(key: string): MessageKey {
       return "profile.hideOrgNotAllowed";
     case "cannotLeaveLastOrg":
       return "profile.leaveOrgLastOrg";
+    case "personalOrg":
+      return "profile.hideOrgPersonal";
     case "lastAdminMustHandOff":
       return "profile.leaveOrgLastAdmin";
     default:

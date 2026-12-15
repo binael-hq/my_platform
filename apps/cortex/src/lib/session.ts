@@ -3,10 +3,11 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@platform/auth";
+import { ensurePersonalOrganization, getCurrentUser } from "@platform/auth";
 import { mustSetPassword } from "@/lib/pending-password";
 import { assertMayAct } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { ORG_COOKIE } from "@/lib/cookies";
 
 /**
@@ -130,27 +131,54 @@ export async function requireSession(): Promise<Session> {
   //     here. Without the filter, "first by created_at" could return a colleague's
   //     membership and hand this session the wrong org. RLS does not restrict to
   //     the caller's own rows; this line does.
-  const res = await supabase
-    .from("memberships")
-    .select("id, organization_id, created_at")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true });
+  //     The org's kind rides along (the organizations SELECT policy is "member
+  //     of", so the caller reads their own orgs' kind): `personal` marks the
+  //     user's own space (#66).
+  //     `fresh`: a RE-read after the safety net below. Next memoizes identical
+  //     GET fetches within one render, so the same query again would return the
+  //     first (empty) answer; a request with its own AbortSignal is never
+  //     memoized (nothing ever aborts it), so the read is real.
+  const readMemberships = async (fresh = false) => {
+    let q = supabase
+      .from("memberships")
+      .select("id, organization_id, created_at, organizations(kind)")
+      .eq("user_id", user.id);
+    if (fresh) q = q.abortSignal(new AbortController().signal);
+    const res = await q.order("created_at", { ascending: true });
+    if (res.error) {
+      throw new Error(`requireSession (memberships): ${res.error.message}`);
+    }
+    return (res.data ?? []) as unknown as Array<{
+      id: string;
+      organization_id: string;
+      created_at: string;
+      organizations: { kind: string } | null;
+    }>;
+  };
+  let memberships = await readMemberships();
 
-  if (res.error) {
-    throw new Error(`requireSession (memberships): ${res.error.message}`);
+  // (b.2) THE SAFETY NET (#66): every account always has a personal space. One
+  //       that has none (an older account, an employee whose space was not made
+  //       at creation) gets it here, on its next entry — the same
+  //       ensurePersonalOrganization every path uses, so never a second one.
+  //       Best-effort: a failure (e.g. before migration 20261215000009) never
+  //       blocks the app, and is not retried for that user, by this server,
+  //       for a few minutes.
+  //       A CONCURRENT first entry (the page and a prefetch at once): one request
+  //       creates the space; the other finds the org already there while its
+  //       membership is still being written — so read again, briefly, until the
+  //       space shows up, instead of sending the user to /no-organization.
+  if (!memberships.some((m) => m.organizations?.kind === "personal")) {
+    const spaceId = await ensurePersonalSpace(user.id);
+    for (let i = 0; spaceId && i < 6; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 300));
+      memberships = await readMemberships(true);
+      if (memberships.some((m) => m.organization_id === spaceId)) break;
+    }
   }
-  const memberships = (res.data ?? []) as Array<{
-    id: string;
-    organization_id: string;
-    created_at: string;
-  }>;
 
   // (c) Zero memberships -> an explicit, translated state. NOT an empty dashboard.
-  //     Unreachable today: there is no self-service signup, so every account is
-  //     provisioned WITH a membership (by add-member or createOrganization). It
-  //     becomes reachable the day signup exists, and a blank screen then would
-  //     read as a bug rather than as the accurate statement "you are in no org".
-  //     Handled by redirecting to a page that says so.
+  //     Only if the safety net above could not make the personal space.
   if (memberships.length === 0) {
     redirect("/no-organization");
   }
@@ -179,11 +207,17 @@ export async function requireSession(): Promise<Session> {
   //         the caller's own active memberships falls through to memberships[0].
   //         RLS already excluded soft-deleted memberships and inactive orgs, so a
   //         match is inherently a valid, active org owned by this user.
+  //
+  //         NO VALID COOKIE (#66): the earliest org that is NOT the personal
+  //         space — a new employee or an invited user lands in the business they
+  //         were invited to, not their own space. Only the personal space -> it.
   const activeOrgCookie = (await cookies()).get(ORG_COOKIE)?.value;
   const active =
     (activeOrgCookie
       ? memberships.find((m) => m.organization_id === activeOrgCookie)
-      : undefined) ?? memberships[0]!;
+      : undefined) ??
+    memberships.find((m) => m.organizations?.kind !== "personal") ??
+    memberships[0]!;
 
   // (f) Admin status in the ACTIVE org. This is the "a page that wants more asks
   //     for more, explicitly" the Session header promises — a deliberate second
@@ -212,4 +246,48 @@ export async function requireSession(): Promise<Session> {
   const isAdmin = (adminRes.data ?? []).length > 0;
 
   return { userId: user.id, orgId: active.organization_id, isAdmin };
+}
+
+/**
+ * After a failure, this server skips the safety net for THAT USER for a while
+ * (ms). Per user, not global: one failure (a network blip, one broken account)
+ * must not switch the safety net off for everyone else.
+ */
+const ENSURE_BACKOFF_MS = 5 * 60 * 1000;
+const ensureSkipUntil = new Map<string, number>();
+function backOff(userId: string): void {
+  if (ensureSkipUntil.size > 5000) ensureSkipUntil.clear();
+  ensureSkipUntil.set(userId, Date.now() + ENSURE_BACKOFF_MS);
+}
+
+/**
+ * (b.2)'s call: make the user's personal space if it is missing. Returns its
+ * id (just made, or made a moment ago by a concurrent request), or null on
+ * failure. Never throws.
+ */
+async function ensurePersonalSpace(userId: string): Promise<string | null> {
+  if (Date.now() < (ensureSkipUntil.get(userId) ?? 0)) return null;
+  try {
+    const admin = createCortexAdminClient();
+    const res = await ensurePersonalOrganization(admin, userId);
+    if (!res.error && res.organizationId) return res.organizationId;
+    // A request that LOST the race to a concurrent one: its "look again"
+    // inside ensurePersonalOrganization is the same GET as its first lookup,
+    // and Next memoizes identical GETs within a render — so it sees the first
+    // answer (none) and reports a failure. Ask the database itself (a request
+    // with its own AbortSignal is never memoized; nothing aborts it) before
+    // treating it as one.
+    const again = await admin
+      .from("organizations")
+      .select("id")
+      .eq("personal_owner_id", userId)
+      .abortSignal(new AbortController().signal)
+      .maybeSingle();
+    if (!again.error && again.data) return (again.data as { id: string }).id;
+    backOff(userId);
+    return null;
+  } catch {
+    backOff(userId);
+    return null;
+  }
 }
