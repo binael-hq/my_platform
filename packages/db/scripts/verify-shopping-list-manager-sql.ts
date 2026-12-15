@@ -1,7 +1,7 @@
 /**
  * Verification harness — SQL-ONLY twin of verify-shopping-list-manager.ts, for
  * "only the list org's manager renames or deletes a shopping list" (migration
- * 20261210000001_shopping_lists_manager_only_writes).
+ * 20261215000002_shopping_lists_manager_only_writes).
  *
  * WHY A SQL-ONLY TWIN. The supabase-js harness needs the whole local stack
  * (`supabase start`: Postgres + PostgREST + GoTrue). When that stack cannot run,
@@ -208,7 +208,7 @@ async function main(): Promise<void> {
     const migrated = await pg.query(
       "select 1 from pg_policies where tablename = 'shopping_lists' and policyname = 'update shopping lists you may write' and qual like '%members.manage%'",
     );
-    console.log(`\nMigration 20261210000001 present in this DB: ${migrated.rows.length === 1 ? "YES" : "NO"}`);
+    console.log(`\nMigration 20261215000002 present in this DB: ${migrated.rows.length === 1 ? "YES" : "NO"}`);
 
     await cleanup(pg);
 

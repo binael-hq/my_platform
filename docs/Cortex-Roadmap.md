@@ -496,8 +496,9 @@ not the org's name. See ARCHITECTURE.md #38.
 - Decided (invite links, PR 1/5, #40): who may rename or delete a whole list.
   Only a holder of `members.manage` in the list's org (its creator is the org's
   admin), enforced in the `shopping_lists` UPDATE / DELETE policies. Items stay
-  open to every member. Migration `20261210000001`, NOT applied yet: it runs
-  only after Supabase moves to Binael. Proven by
+  open to every member. Migration `20261215000002` (renamed from
+  `20261210000001` so it sorts after #55's migration; applied with the DB
+  Migrations workflow). Proven by
   `verify-shopping-list-manager-sql.ts` (Postgres only): 15/18 without the
   migration, 18/18 with it. `verify-shopping-list-manager.ts` (supabase-js)
   has not been run yet. See ARCHITECTURE.md #55.
@@ -652,7 +653,7 @@ a training partner) = a membership in the plan's org.
 - Known gap (ARCHITECTURE.md #55): `workout_plans` UPDATE / DELETE are open to
   every member of the plan's org (`training.delete_plan` is owner-only in the
   app only). Today the owner is the only member. Close it in the database, as
-  shopping did (`20261210000001`), before a plan can be shared.
+  shopping did (`20261215000002`), before a plan can be shared.
 
 ## Decisions and why
 
