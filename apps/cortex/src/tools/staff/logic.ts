@@ -4,9 +4,11 @@
  * NEW member added to the org (a fresh auth user joined as a plain member).
  *
  * Unlike inventory/tasks, staff has NO table of its own: it reads the EXISTING
- * platform tables (memberships / roles / users) through `@platform/auth`'s
- * `getOrganizationMembers`, which runs as the current user so RLS returns only the
- * caller's org and only co-members' profiles. The role write is a single ATOMIC RPC
+ * platform tables (memberships / roles / users) through `listOrgMembersWithContacts`
+ * (`lib/org-members.ts`), which runs as the current user so RLS returns only the
+ * caller's org and only co-members' profiles. The list is ADMIN-ONLY: the handler
+ * refuses a non-admin, and the emails come from an RPC the DB answers only for the
+ * org's admin (ARCHITECTURE.md #60). The role write is a single ATOMIC RPC
  * — `public.set_member_role` (20260717000008) — which does the add-role + remove-role
  * in one transaction (a rejected demote rolls the add back too, so no orphan role
  * row), resolving the org's Admin/Member roles server-side. Its `membership_roles`
@@ -22,7 +24,7 @@
  *
  * WHY THIS LOGIC TAKES `getRls` (+ `service`), NOT THE `CortexDb`
  * --------------------------------------------------------------
- * `getOrganizationMembers`/`addMemberToOrg` need a real Supabase client (multi-table
+ * `listOrgMembersWithContacts`/`addMemberToOrg` need a real Supabase client (multi-table
  * joins and admin writes the deliberately tiny `CortexDb` surface doesn't express),
  * and `CortexDb` cannot hand one over: `@platform/cortex-core` is framework-agnostic
  * and must not depend on `@supabase/*` (see the header of `packages/cortex-core/src/db.ts`).
@@ -33,7 +35,8 @@
  * profile/membership inserts inside `addMemberToOrg`.
  */
 import type { SupabaseClient } from "@platform/db";
-import { getOrganizationMembers, addMemberToOrg } from "@platform/auth";
+import { addMemberToOrg } from "@platform/auth";
+import { ADMIN_ONLY_DENIED, listOrgMembersWithContacts } from "@/lib/org-members";
 import type { Ctx } from "@platform/cortex-core";
 import { satisfyPasswordPolicy } from "@/lib/password-rules";
 import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
@@ -168,12 +171,15 @@ export function createStaffLogic({
 
   return {
     async listMembers(_input, ctx) {
+      // ADMIN-ONLY, checked HERE on the server: the screen hides the tool from a
+      // non-admin, but a server action can be called directly. ctx.isAdmin comes
+      // from requireSession (an is_admin role in the active org), never the client.
+      if (!ctx.isAdmin) throw new Error(ADMIN_ONLY_DENIED);
       // Through the SAME per-user RLS client the data-layer uses — never service.
-      // getOrganizationMembers runs as the caller, so RLS guarantees it only
-      // returns members of orgs the caller belongs to, and only co-members'
-      // profiles (never the global users table).
+      // RLS limits it to the caller's org; the emails come from an RPC the DB
+      // answers only for that org's admin.
       const supabase = await getRls();
-      const members = await getOrganizationMembers(supabase, ctx.orgId);
+      const members = await listOrgMembersWithContacts(supabase, ctx.orgId);
       return members.map((m) => ({
         membershipId: m.membershipId,
         userId: m.userId,

@@ -14,6 +14,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Members' email/phone for the admin only (in progress — security fix):** a
+  co-member no longer reads other members' emails (a phone worker's address holds
+  their phone). Migration `20261215000001` (written, NOT applied yet) narrows
+  `public.users` SELECT to id/name/photo and adds `get_org_member_contacts` for
+  the org's admin; `staff.list_members` and `shifts.list_org_members` refuse a
+  non-admin on the server (ARCHITECTURE.md #60).
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by
@@ -116,6 +122,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   opens the search at the top; stable from the first frame; 44px taps.
   Polish review: long quantities and type names no longer hide text, a
   full-height tick target, named row actions; open findings in the roadmap.
+  Invite links started (PR 1/5): only the list's manager may rename or delete
+  a list, enforced in the database (migration `20261210000001`, not applied yet).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).
