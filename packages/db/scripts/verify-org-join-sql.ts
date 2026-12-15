@@ -32,6 +32,8 @@ if (!verdict.allowed) {
 
 const PREFIX = "OrgJoinSql Test";
 const EMAIL_DOMAIN = "@orgjoin.test";
+/** The one phone-only staff address this harness creates (and deletes). */
+const STAFF_EMAIL = "972500000199@staff.binael.co";
 
 let passed = 0;
 let failed = 0;
@@ -115,10 +117,12 @@ interface Org {
 
 /** An org as the app builds it: Admin + Member roles, the owner as Admin. */
 async function makeOrg(pg: Client, ownerId: string, name: string, kind = "general"): Promise<Org> {
-  const org = (await one<{ id: string }>(pg, "insert into public.organizations (name, kind) values ($1, $2) returning id", [
-    `${PREFIX} — ${name}`,
-    kind,
-  ])).id;
+  // A personal space names its owner (20261215000009).
+  const org = (await one<{ id: string }>(
+    pg,
+    "insert into public.organizations (name, kind, personal_owner_id) values ($1, $2, $3) returning id",
+    [`${PREFIX} — ${name}`, kind, kind === "personal" ? ownerId : null],
+  )).id;
   const adminRole = (await one<{ id: string }>(
     pg,
     "insert into public.roles (organization_id, name, is_admin) values ($1, 'Admin', true) returning id",
@@ -186,8 +190,10 @@ async function requestRows(pg: Client, userId: string, org: string): Promise<Arr
 async function cleanup(pg: Client): Promise<void> {
   await pg.query("delete from public.organizations where name like $1 and parent_id is not null", [`${PREFIX}%`]);
   await pg.query("delete from public.organizations where name like $1", [`${PREFIX}%`]);
-  await pg.query("delete from public.users where email like $1 or email like '%@staff.binael.co'", [`%${EMAIL_DOMAIN}`]);
-  await pg.query("delete from auth.users where email like $1 or email like '%@staff.binael.co'", [`%${EMAIL_DOMAIN}`]);
+  // Only this harness's own people: its test domain and its ONE phone-style
+  // address — never any other staff account (review of #68).
+  await pg.query("delete from public.users where email like $1 or email = $2", [`%${EMAIL_DOMAIN}`, STAFF_EMAIL]);
+  await pg.query("delete from auth.users where email like $1 or email = $2", [`%${EMAIL_DOMAIN}`, STAFF_EMAIL]);
 }
 
 async function main(): Promise<void> {
@@ -206,7 +212,7 @@ async function main(): Promise<void> {
     const n2 = await makeUser(pg, "n2", "Newcomer Two");
     const n3 = await makeUser(pg, "n3", "Newcomer Three");
     const n4 = await makeUser(pg, "n4", "Newcomer Four");
-    const staff = await makeUser(pg, "staff", "Phone Worker", { email: "972509998877@staff.binael.co" });
+    const staff = await makeUser(pg, "staff", "Phone Worker", { email: STAFF_EMAIL });
 
     const A = await makeOrg(pg, ownerA, "Restaurant A");
     const B = await makeOrg(pg, ownerB, "Restaurant B");
@@ -348,11 +354,11 @@ async function main(): Promise<void> {
     check("…no membership", !(await isActiveMember(pg, n2, A.org)));
     check("…cannot approve a rejected request", errIs(await approve(pg, ownerA, n2Id), "join_request_not_pending"));
     const n2again = await request(pg, n2, code1);
-    check("a new tap after rejection → pending again", n2again.rows[0]?.status === "pending", fmt(n2again));
+    check("a new tap on the SAME link after rejection → 'declined', nothing new", n2again.rows[0]?.status === "declined", fmt(n2again));
     const n2rows = await requestRows(pg, n2, A.org);
-    check("…still ONE row (no duplicate)", n2rows.length === 1 && n2rows[0]?.status === "pending", JSON.stringify(n2rows));
+    check("…still ONE row, still rejected", n2rows.length === 1 && n2rows[0]?.status === "rejected", JSON.stringify(n2rows));
+    check("…the manager's list does not show it", !(await listReq(pg, ownerA, A.org)).rows.some((r) => r.user_id === n2));
     check("…and still no membership", !(await isActiveMember(pg, n2, A.org)));
-    await reject(pg, ownerA, n2Id);
 
     // --- [7] Phone-only staff -------------------------------------------------------
     console.log("\n[7] A phone-only staff account");
@@ -383,6 +389,9 @@ async function main(): Promise<void> {
     const code2 = codeOf(await createLink(pg, ownerA, A.org));
     const code3 = codeOf(await createLink(pg, ownerA, A.org));
     check("a new link replaces the previous one", (await preview(pg, code2)).rows[0]?.is_valid === false && (await preview(pg, code3)).rows[0]?.is_valid === true);
+    const n2new = await request(pg, n2, code3);
+    check("after rejection, a tap on a NEW link → pending again (one row)", n2new.rows[0]?.status === "pending" && (await requestRows(pg, n2, A.org)).length === 1, fmt(n2new));
+    await reject(pg, ownerA, (await requestRows(pg, n2, A.org))[0]?.id as string);
     const open = await one<{ n: string }>(
       pg,
       "select count(*)::text as n from public.invite_links where org_id = $1 and purpose = 'org_join' and revoked_at is null",
@@ -434,8 +443,57 @@ async function main(): Promise<void> {
     check("a join link planted on a list org reads invalid", (await preview(pg, tampered)).rows[0]?.is_valid === false);
     check("…and a tap → join_invalid", errIs(await request(pg, n4, tampered), "join_invalid"));
     await pg.query("update public.organizations set deleted_at = now() where id = $1", [B.org]);
-    check("a hidden business gets no link", errIs(await createLink(pg, ownerB, B.org), "join_not_allowed") || errIs(await createLink(pg, ownerB, B.org), "join_org_not_business"));
+    const hidden = await createLink(pg, ownerB, B.org);
+    check("a hidden business gets no link", errIs(hidden, "join_not_allowed") || errIs(hidden, "join_org_not_business"), fmt(hidden));
     await pg.query("update public.organizations set deleted_at = null where id = $1", [B.org]);
+
+    const P = await makeOrg(pg, n4, "Personal of N4", "personal");
+    check("not for a personal space", errIs(await createLink(pg, n4, P.org), "join_org_not_business"));
+
+    // --- [11b] The old invite functions on a business link -----------------------
+    console.log("\n[11b] Old invite functions on a business link");
+    const linkId = (await one<{ id: string }>(pg, "select id from public.invite_links where code = $1", [code4])).id;
+    const byIdOther = await asUser(pg, ownerB, "select public.revoke_invite_link_by_id($1)", [linkId]);
+    check("manager of B cannot cancel A's business link by id", byIdOther.error !== null, fmt(byIdOther));
+    check("…still valid", (await preview(pg, code4)).rows[0]?.is_valid === true);
+    const oldRevoke = await asUser(pg, plainA, "select public.revoke_invite_link($1)", [code4]);
+    check("plain member cannot cancel it with revoke_invite_link", oldRevoke.error !== null, fmt(oldRevoke));
+    check("…still valid", (await preview(pg, code4)).rows[0]?.is_valid === true);
+
+    // --- [11c] A request left pending by a manual add ----------------------------------
+    console.log("\n[11c] Added by hand while waiting");
+    const n5 = await makeUser(pg, "n5", "Newcomer Five");
+    check("N5 asks", (await request(pg, n5, code4)).rows[0]?.status === "pending");
+    await addMember(pg, A, ownerA, n5);
+    check("the list hides a request of someone already in", !(await listReq(pg, ownerA, A.org)).rows.some((r) => r.user_id === n5));
+    const n5tap = await request(pg, n5, code4);
+    check("N5's next tap → 'member'", n5tap.rows[0]?.status === "member", fmt(n5tap));
+    check("…and the stale request is closed (approved)", (await requestRows(pg, n5, A.org))[0]?.status === "approved");
+    await asUser(pg, ownerA, "select public.remove_org_member($1, $2)", [A.org, n5]);
+    check("removed later: the old request does NOT come back", !(await listReq(pg, ownerA, A.org)).rows.some((r) => r.user_id === n5));
+
+    // --- [11d] A returning former admin ---------------------------------------------------
+    console.log("\n[11d] A former admin asks to come back");
+    const exAdmin = await makeUser(pg, "exadmin", "Ex Admin");
+    const C = await makeOrg(pg, ownerB, "Restaurant C");
+    const exM = await addMember(pg, C, ownerB, exAdmin, C.adminRole);
+    await pg.query("update public.memberships set deleted_at = now() where id = $1", [exM]);
+    const codeC = codeOf(await createLink(pg, ownerB, C.org));
+    check("ex-admin's tap → pending", (await request(pg, exAdmin, codeC)).rows[0]?.status === "pending");
+    const exReq = (await requestRows(pg, exAdmin, C.org))[0]?.id as string;
+    check("owner approves (another admin exists)", (await approve(pg, ownerB, exReq)).error === null);
+    const exRoles = await rolesOf(pg, exAdmin, C.org);
+    check("…back as Member only — the old Admin role is gone", exRoles.length === 1 && exRoles[0]?.name === "Member" && !exRoles[0]?.is_admin, JSON.stringify(exRoles));
+
+    // --- [11e] No "Member" role: nothing is added --------------------------------------
+    console.log("\n[11e] An org without a Member role");
+    const D = await makeOrg(pg, ownerB, "Restaurant D");
+    await pg.query("update public.roles set name = 'Staff' where id = $1", [D.memberRole]);
+    const codeD = codeOf(await createLink(pg, ownerB, D.org));
+    await request(pg, n4, codeD);
+    const dReq = (await requestRows(pg, n4, D.org))[0]?.id as string;
+    check("approval refused with join_no_member_role", errIs(await approve(pg, ownerB, dReq), "join_no_member_role"));
+    check("…not a member", !(await isActiveMember(pg, n4, D.org)));
 
     // --- [12] At most 100 waiting -----------------------------------------------------
     console.log("\n[12] The waiting-request cap");

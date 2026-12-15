@@ -1887,8 +1887,13 @@ already refuses an `org_join` link (its tool key is null), so none was changed.
 Opening the link and tapping "Continue" creates a PENDING REQUEST in
 `org_join_requests` (RLS on, no policies, no grants), never a membership. A
 request gives nothing: no membership, no role, no read under RLS. One row per
-(org, person): a second tap changes nothing; a tap after a rejection puts the
-same row back to pending. At most 100 waiting requests per org. An active
+(org, person): a second tap changes nothing. After a rejection the same link
+answers `declined` and writes nothing; only a NEW link (the manager's choice)
+lets that person ask again, so a refused person cannot keep pushing to the top
+of the list. At most 100 waiting requests per org (people already in do not
+count). A tap and an approval of the same person are serialized (an advisory
+lock per org + person), and a request left pending by someone added by hand
+meanwhile is closed on their next tap. An active
 member's tap answers `member` and writes nothing (the app opens the business).
 A phone-only staff account (internal address `@staff.binael.co`, #48) is
 refused (`join_staff_account`) and asked to have the manager add them; anyone
@@ -1901,7 +1906,8 @@ role in a business); a non-admin manager sees the name only. The phone is the
 one the app keeps on the account (`app_metadata.cortex_staff_phone`); nobody
 signs up by phone. Approval adds the person exactly as the staff tool's manual
 add does (`addMemberToOrg`): a membership plus the org's non-admin role
-("Member", else any non-admin role — never an admin role), the role written
+("Member" exactly — never an admin role, and no fallback to another role the
+manager cannot see; without it nothing is added), the role written
 AS THE MANAGER, so the role guard (20260717000003) decides it against the
 manager's own rights. No ticket and no new guard branch: a manager who could
 not add the person by hand cannot approve them either. Someone who left comes

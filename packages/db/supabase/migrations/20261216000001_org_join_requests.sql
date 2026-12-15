@@ -11,7 +11,7 @@
 -- gives no access to anything. Only a holder of members.manage in that exact
 -- org approves or rejects it. Approval adds the person exactly as the staff
 -- tool's manual "add employee" does today (@platform/auth addMemberToOrg): a
--- membership plus the org's non-admin role ("Member", else any non-admin role),
+-- membership plus the org's non-admin "Member" role,
 -- the role written AS THE MANAGER so the role guard (20260717000003) decides it
 -- against the manager's own rights. No ticket, no new guard branch.
 --
@@ -35,7 +35,8 @@
 --   5. get_public_org_invite(code)  — anon: business name, inviter's display
 --                                      name, valid or not. Unknown = invalid.
 --   6. request_org_join(code)       — the joiner, on a tap: 'member' (already
---                                      in: go in) or 'pending'. A phone-only
+--                                      in: go in), 'pending', or 'declined'
+--                                      (rejected through this same link). A phone-only
 --                                      staff account (@staff.binael.co) is
 --                                      refused with join_staff_account.
 --   7. list_org_join_requests(org)  — manager; pending requests. Email / phone
@@ -87,7 +88,7 @@ create table public.org_join_requests (
   constraint org_join_requests_one_per_person unique (org_id, user_id)
 );
 
-comment on table public.org_join_requests is 'Requests to join a business through its join link (ARCHITECTURE.md #68). A request grants NOTHING. RLS on with NO policies and NO grants: reachable only through request_org_join / list_org_join_requests / approve_org_join_request / reject_org_join_request. One row per (org, person); a new tap after a rejection puts the same row back to pending.';
+comment on table public.org_join_requests is 'Requests to join a business through its join link (ARCHITECTURE.md #68). A request grants NOTHING. RLS on with NO policies and NO grants: reachable only through request_org_join / list_org_join_requests / approve_org_join_request / reject_org_join_request. One row per (org, person); after a rejection, only a tap on a NEW link puts the same row back to pending.';
 
 create index org_join_requests_pending_idx
   on public.org_join_requests (org_id, created_at) where status = 'pending';
@@ -277,6 +278,8 @@ grant execute on function public.get_public_org_invite(text) to anon, authentica
 --    status 'member'  : already an active member; org_id is returned so the app
 --                       can open it. Nothing is written.
 --    status 'pending' : the request exists (new, or already waiting). org_id null.
+--    status 'declined': this person was rejected through this same link; no
+--                       new request until the manager makes a new link.
 -- -----------------------------------------------------------------------------
 create or replace function public.request_org_join(p_code text)
 returns table (status text, org_id uuid)
@@ -290,6 +293,7 @@ declare
   v_link  public.invite_links;
   v_email text;
   v_open  integer;
+  v_req   public.org_join_requests;
 begin
   if v_uid is null then
     raise exception 'join_not_authenticated' using errcode = 'insufficient_privilege';
@@ -305,11 +309,22 @@ begin
     raise exception 'join_invalid' using errcode = 'no_data_found';
   end if;
 
-  -- Already an active member: go in. Nothing written.
+  -- One person, one org: serialize with approve / reject of this person's
+  -- request (same lock there), so a tap racing an approval can never put an
+  -- approved request back to pending. Statements after this see what the
+  -- other side committed.
+  perform pg_advisory_xact_lock(
+    hashtextextended('org_join_request:' || v_link.org_id::text || ':' || v_uid::text, 0));
+
+  -- Already an active member: go in. A request still marked pending (they
+  -- were added by hand meanwhile) is closed, so it never lingers unseen.
   if exists (
     select 1 from public.memberships m
     where m.user_id = v_uid and m.organization_id = v_link.org_id and m.deleted_at is null
   ) then
+    update public.org_join_requests r
+    set status = 'approved', decided_at = now()
+    where r.org_id = v_link.org_id and r.user_id = v_uid and r.status = 'pending';
     return query select 'member'::text, v_link.org_id;
     return;
   end if;
@@ -326,30 +341,49 @@ begin
     raise exception 'join_staff_account' using errcode = 'check_violation';
   end if;
 
-  -- Same person, same org: one row. Pending stays pending (no second request).
-  if exists (
-    select 1 from public.org_join_requests r
-    where r.org_id = v_link.org_id and r.user_id = v_uid and r.status = 'pending'
-  ) then
+  -- Same person, same org: one row.
+  select * into v_req
+  from public.org_join_requests r
+  where r.org_id = v_link.org_id and r.user_id = v_uid
+  for update;
+
+  -- Already waiting: nothing new (no second request).
+  if v_req.status = 'pending' then
     return query select 'pending'::text, null::uuid;
     return;
   end if;
 
+  -- Rejected through THIS link: the manager decided. No new request until
+  -- the manager hands out a new link — so a refused person cannot keep
+  -- pushing themselves back to the top of the list.
+  if v_req.status = 'rejected' and v_req.link_id is not distinct from v_link.id then
+    return query select 'declined'::text, null::uuid;
+    return;
+  end if;
+
   -- A link passed around widely must not bury the manager: at most 100
-  -- waiting requests per org.
+  -- waiting requests per org (people already in do not count).
   select count(*) into v_open
   from public.org_join_requests r
-  where r.org_id = v_link.org_id and r.status = 'pending';
+  where r.org_id = v_link.org_id and r.status = 'pending'
+    and not exists (
+      select 1 from public.memberships m
+      where m.user_id = r.user_id and m.organization_id = r.org_id and m.deleted_at is null
+    );
   if v_open >= 100 then
     raise exception 'join_too_many_pending' using errcode = 'check_violation';
   end if;
 
-  insert into public.org_join_requests as r (org_id, user_id, link_id)
-  values (v_link.org_id, v_uid, v_link.id)
-  on conflict on constraint org_join_requests_one_per_person do update
-    set status = 'pending', link_id = excluded.link_id, created_at = now(),
+  if v_req.id is null then
+    insert into public.org_join_requests (org_id, user_id, link_id)
+    values (v_link.org_id, v_uid, v_link.id);
+  else
+    -- Rejected through an older link, or approved and later removed: ask again.
+    update public.org_join_requests r
+    set status = 'pending', link_id = v_link.id, created_at = now(),
         decided_at = null, decided_by = null
-    where r.status <> 'pending';
+    where r.id = v_req.id;
+  end if;
 
   return query select 'pending'::text, null::uuid;
 end;
@@ -450,13 +484,19 @@ begin
     raise exception 'join_not_authenticated' using errcode = 'insufficient_privilege';
   end if;
 
-  select * into v_req from public.org_join_requests r where r.id = p_request_id for update;
+  select * into v_req from public.org_join_requests r where r.id = p_request_id;
 
   -- Unknown, and "not your org's request", give the same answer.
   if v_req.id is null
      or not private.auth_user_has_permission(v_req.org_id, 'members.manage') then
     raise exception 'join_request_not_found' using errcode = 'no_data_found';
   end if;
+
+  -- The same per-person lock as request_org_join, then the row again.
+  perform pg_advisory_xact_lock(
+    hashtextextended('org_join_request:' || v_req.org_id::text || ':' || v_req.user_id::text, 0));
+  select * into v_req from public.org_join_requests r where r.id = p_request_id for update;
+
   if v_req.status <> 'pending' then
     raise exception 'join_request_not_pending' using errcode = 'check_violation';
   end if;
@@ -471,13 +511,13 @@ begin
     raise exception 'join_staff_account' using errcode = 'check_violation';
   end if;
 
-  -- The same role the manual add gives (addMemberToOrg): the non-admin
-  -- "Member", else any non-admin role. NEVER an admin role.
+  -- The role the manual add gives (addMemberToOrg): the org's non-admin
+  -- "Member" (every org is created with it). Exactly that role — never an
+  -- admin role, and no fallback to some other role the manager cannot see
+  -- (review of #68): without it, nothing is added.
   select r.id into v_role
   from public.roles r
-  where r.organization_id = v_req.org_id and not r.is_admin
-  order by (r.name = 'Member') desc, r.created_at asc, r.id asc
-  limit 1;
+  where r.organization_id = v_req.org_id and not r.is_admin and r.name = 'Member';
   if v_role is null then
     raise exception 'join_no_member_role' using errcode = 'check_violation';
   end if;
@@ -552,12 +592,17 @@ begin
     raise exception 'join_not_authenticated' using errcode = 'insufficient_privilege';
   end if;
 
-  select * into v_req from public.org_join_requests r where r.id = p_request_id for update;
+  select * into v_req from public.org_join_requests r where r.id = p_request_id;
 
   if v_req.id is null
      or not private.auth_user_has_permission(v_req.org_id, 'members.manage') then
     raise exception 'join_request_not_found' using errcode = 'no_data_found';
   end if;
+
+  perform pg_advisory_xact_lock(
+    hashtextextended('org_join_request:' || v_req.org_id::text || ':' || v_req.user_id::text, 0));
+  select * into v_req from public.org_join_requests r where r.id = p_request_id for update;
+
   if v_req.status <> 'pending' then
     raise exception 'join_request_not_pending' using errcode = 'check_violation';
   end if;
