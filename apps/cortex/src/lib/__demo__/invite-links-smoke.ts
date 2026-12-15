@@ -110,10 +110,11 @@ async function main(): Promise<void> {
   // --- error lines --------------------------------------------------------------
   const expected: Record<string, string> = {
     invite_invalid: "invite.invalid",
-    invite_revoked: "invite.errorRevoked",
-    invite_expired: "invite.errorExpired",
-    invite_used: "invite.errorUsed",
-    invite_inviter_lost_access: "invite.errorInviterLostAccess",
+    // A dead link, whatever the reason: the ONE line (review of #48).
+    invite_revoked: "invite.invalid",
+    invite_expired: "invite.invalid",
+    invite_used: "invite.invalid",
+    invite_inviter_lost_access: "invite.invalid",
     invite_no_member_role: "invite.errorCannotJoin",
     invite_returning_last_admin: "invite.errorReturningLastAdmin",
   };

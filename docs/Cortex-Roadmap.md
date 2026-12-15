@@ -633,8 +633,10 @@ not the org's name. See ARCHITECTURE.md #38.
       "signed in as X", sign out. Opening the page never joins. The join is a
       server action (identity from getCurrentUser, not requireSession: a
       newcomer has no org) calling `join_invite_link` as the user; success sets
-      the active-org cookie and opens `/tools/shopping?list=<id>`; each #41
-      refusal has its own line. Not an intent, so nothing reaches `ai_log`
+      the active-org cookie and opens `/tools/shopping?list=<id>`; every dead
+      link (unknown / cancelled / expired / used / inviter without the right)
+      gets the one "no longer valid" line, on "Continue" too; only "last
+      manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
       (the trigger stays the second lock). Tests:
       `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
       Docker Postgres (28). ARCHITECTURE.md #56.
@@ -644,25 +646,29 @@ not the org's name. See ARCHITECTURE.md #38.
       member gets the list, anyone else the one "no longer valid" line; it
       can never join or use a link. The service worker never caches `/i/…`
       or any address with `next`. The code does reach Vercel's request logs
-      (cannot be prevented; single-use, 7 days). Tests: smoke 45, Docker 36.
+      (cannot be prevented; single-use, 7 days). Second round: one line for
+      every dead link on "Continue" as well; `open_invite_as_member` checks
+      exactly what join's member path checks (standalone, kind, tool
+      installed). Tests: smoke 45, Docker 42.
     - PR 5/5 (sharing screens): IN REVIEW (draft, on top of PR 4). In the
       list's ☰ menu, for holders of `members.manage` in the list's org:
-      "Invite" (`create_invite_link`; WhatsApp or copy), "Open links"
-      (expiry + cancel), "List members" (display names, "Remove" for
-      non-managers). "Leave list" for every member (the existing
-      `leaveOrganizationForCurrentUser`; last org / last manager get their
-      own line). Rename / delete hidden from non-managers (the database
-      refuses them in #40). A list that is no longer readable shows "You no
-      longer have access". Every intent takes a LIST id; the server reads its
-      org under RLS. New migration `20261212000000` (NOT applied):
-      `list_open_invite_links`, `get_org_member_names`, read-only. Tests:
-      `smoke:shopping-share` (19), `verify:shopping-share` on a throwaway
-      Docker Postgres (28); #41's 106 and PR 4's 36 still pass on top.
-      ARCHITECTURE.md #57.
-    - Open (from PR 5): "Leave" is tested in Docker only by its effect (the
-      @platform/auth leave needs PostgREST); a browser check after the
-      migrations are applied. A sole member leaving keeps the org (the
-      existing leave allows it; "Delete list" is the tidy way).
+      "Invite" (only when the org is a `shopping_list`; `create_invite_link`;
+      WhatsApp or copy), "Open links" (expiry + cancel, by link id; the code
+      never leaves the database), "List members" (display names, "Remove"
+      for non-managers), rename and delete. Plain members: "Leave list"
+      (`leave_list_org`: not a manager, someone else stays; allowed even when
+      it is their only org). No "leave" for a manager or the last member; a
+      manager is told to remove the others, then delete the list. Rename /
+      delete also check `members.manage` on the server (`requireListManager`)
+      before writing; #40's policies refuse them in the database. If the
+      sharing functions are missing or fail, the menu is today's (rename,
+      clear, delete), with no error. A list that is no longer readable shows
+      "You no longer have access". Every intent takes a LIST id (or a link
+      id); the server reads the org under RLS. Migration `20261212000000`
+      (NOT applied): `list_open_invite_links`, `revoke_invite_link_by_id`,
+      `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
+      and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
+      migration (`scripts/local-pg-with-pr40.sh`). ARCHITECTURE.md #57.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
