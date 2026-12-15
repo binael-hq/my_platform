@@ -7,7 +7,7 @@ import { Wordmark } from "@/components/shell/Wordmark";
  * The screens here are the ones you reach before (or without) an org to work
  * in: `/login` (sign in / sign up), `/forgot-password`, `/set-password`,
  * `/join` (a staff first-login link), `/i/<code>` (an invite link — public;
- * ARCHITECTURE.md #56) and `/no-organization` (signed in, but no org). The
+ * ARCHITECTURE.md #65) and `/no-organization` (signed in, but no org). The
  * group's `/confirm` and `/google-linked` are route handlers that only
  * redirect and render nothing. All of these would be wrong inside AppShell: it renders
  * a header, an app-tabs row of installed tools, a bottom nav and an AI button —

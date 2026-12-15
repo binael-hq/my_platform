@@ -437,7 +437,7 @@ export interface SignUpInput {
   organizationName: string;
   /**
    * The new org is the user's PERSONAL SPACE (kind `personal`, owner = the new
-   * user; migration 20261215000009, ARCHITECTURE.md #64). The app's signup
+   * user; migration 20261215000009, ARCHITECTURE.md #66). The app's signup
    * always passes true; omitted = an ordinary `general` org (scripts).
    */
   personal?: boolean;
@@ -920,7 +920,7 @@ export async function addMemberToOrg(
       return fail(/Not allowed to assign the role/.test(mrRes.error.message) ? "notAllowed" : "addFailed");
     }
 
-    // Every account has a personal space (#64) — an older one may not yet.
+    // Every account has a personal space (#66) — an older one may not yet.
     // Best-effort: requireSession is the safety net on their next entry.
     await ensurePersonalOrganization(serviceClient, existingUserId);
 
@@ -981,7 +981,7 @@ export async function addMemberToOrg(
     return fail(/Not allowed to assign the role/.test(mrRes.error.message) ? "notAllowed" : "addFailed");
   }
 
-  // The new employee's personal space (#64), AFTER the business membership, so
+  // The new employee's personal space (#66), AFTER the business membership, so
   // the business stays their first org. Best-effort: requireSession is the
   // safety net on their first entry.
   await ensurePersonalOrganization(serviceClient, authId);
@@ -1253,10 +1253,10 @@ export async function createChildOrgWithMember(
 /**
  * What an organization IS, fixed when it is created and never changed after
  * (the database refuses any change, even with the service key; migration
- * 20261215000003, ARCHITECTURE.md #54). `general` is every ordinary org;
+ * 20261215000003, ARCHITECTURE.md #64). `general` is every ordinary org;
  * `shopping_list` is a list's own root org (ARCHITECTURE.md #38), the only kind
  * an invite link may open; `personal` is a user's own space, one per user,
- * made only by ensurePersonalOrganization (20261215000009, ARCHITECTURE.md #64).
+ * made only by ensurePersonalOrganization (20261215000009, ARCHITECTURE.md #66).
  */
 export type OrganizationKind = "general" | "shopping_list" | "personal";
 
@@ -1495,7 +1495,7 @@ export interface EnsurePersonalOrganizationResult {
 
 /**
  * Make sure the user HAS their personal space — every account always does
- * (ARCHITECTURE.md #64). Idempotent: an existing one is returned untouched.
+ * (ARCHITECTURE.md #66). Idempotent: an existing one is returned untouched.
  * SERVER-SIDE ONLY: the service client, because it is also called for someone
  * else (a manager adding an employee) and as a safety net on every app entry.
  *
@@ -1613,7 +1613,7 @@ export async function hideOrganizationForCurrentUser(
   //    target is their ONLY remaining active org, hiding it would leave them
   //    with no active context — refuse.
   const activeOrgs = await getUserOrganizations(actingClient, actingUser.id);
-  // The personal space goes away only with the account (#64; the database
+  // The personal space goes away only with the account (#66; the database
   // refuses it too, 20261215000009).
   if (activeOrgs.some((o) => o.organizationId === input.organizationId && o.kind === "personal")) {
     return fail("personalOrg");
@@ -1735,7 +1735,7 @@ export async function leaveOrganizationForCurrentUser(
   //     target is their ONLY remaining active org, leaving would leave them with no
   //     active context — refuse.
   const activeOrgs = await getUserOrganizations(actingClient, actingUser.id);
-  // The personal space is never left (#64; the database refuses it too).
+  // The personal space is never left (#66; the database refuses it too).
   if (activeOrgs.some((o) => o.organizationId === input.organizationId && o.kind === "personal")) {
     return fail("personalOrg");
   }

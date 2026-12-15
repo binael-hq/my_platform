@@ -9,7 +9,7 @@
  * props, and says the same sentence to everyone, including a logged-out visitor
  * who types the URL. There is nothing here to protect.
  *
- * RARE (ARCHITECTURE.md #64): every account has a personal space, and
+ * RARE (ARCHITECTURE.md #66): every account has a personal space, and
  * requireSession() creates a missing one before it would send anyone here. Only
  * when that fails (the database refuses, or before migration 20261215000009 for
  * an employee removed from their only business) does a user land here.

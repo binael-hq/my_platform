@@ -1,11 +1,11 @@
 /**
  * Every account that arrives through "Continue with Google" has a personal space,
- * like a regular signup (ARCHITECTURE.md #58, #64).
+ * like a regular signup (ARCHITECTURE.md #58, #66).
  *
  * WHY: GoTrue creates the auth user on a first Google sign-in, but nothing else —
  * no profile row, no organization. Regular signup provisions both.
  *
- * WHEN (#64): whenever the account has NO PERSONAL SPACE — not "no membership at
+ * WHEN (#66): whenever the account has NO PERSONAL SPACE — not "no membership at
  * all", so an employee who was removed from their business, or an older account,
  * gets one too. Idempotent: a second call finds the space and does nothing; the
  * profile insert ignores an existing row.

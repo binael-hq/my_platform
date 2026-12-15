@@ -23,7 +23,7 @@ interface OrgRow {
   id: string;
   name: string;
   isAdmin: boolean;
-  /** The user's own space (#64): labelled, and never offered for removal. */
+  /** The user's own space (#66): labelled, and never offered for removal. */
   personal: boolean;
 }
 
@@ -69,7 +69,7 @@ export function OrganizationsScreen({
           // The ACTIVE row carries no remove control on purpose: hiding the
           // org you're currently in would strand the active-org cookie, which
           // is out of scope here — switch away first, then remove it.
-          // The PERSONAL SPACE never has one either (#64): it goes only with the
+          // The PERSONAL SPACE never has one either (#66): it goes only with the
           // account; the server and the database refuse it anyway.
           if (org.personal && !active) {
             return (

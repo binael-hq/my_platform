@@ -1577,7 +1577,10 @@ date, not deleting, makes the first step safe to ship on its own.
 
 ---
 
-## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+## 64. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool",
+now #62 — renumbered to 64; older notes in applied migrations still say #54.)
 
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
@@ -1663,7 +1666,10 @@ frozen `owner_id`, it can be handed over.
 
 ---
 
-## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+## 65. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
+
+(Numbered 56 when written, which clashed with "Account Deletion", now #63 —
+renumbered to 65; an older note in an applied migration still says #56.)
 
 **Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
 through `get_public_invite`. Rendering it NEVER joins; the join is a server
@@ -1675,9 +1681,30 @@ who just signed up has no org, and `requireSession()` would send them to
 `/no-organization`. It calls `join_invite_link` on the RLS client (the user's
 own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
-code cannot reach the log (#54's trigger stays the second lock). On success the
-action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
-trusts after matching it to the user's memberships) and opens the list. A
+code cannot reach the log (#64's trigger stays the second lock). On success the
+list opens in place, in the shopping tool, which reads lists from every org
+(#40), and a list is never made the active org. After a real join ("Continue";
+never after "Already joined?", which writes nothing at all) the action reads the
+joiner's own memberships under RLS, earliest first, and resolves the active org
+exactly as `requireSession()` does (`ORG_COOKIE` if it names one of them, else
+the earliest). The rule (`lib/join-space.ts`, `planJoinSpace`):
+- active org is `general` → the cookie is left as it is; the tool is added there;
+- active org is not `general` (a `shopping_list` cookie left by the first
+  version of the join, which made the list active) and the joiner HAS a
+  `general` org → back to their first `general` org: the cookie is cleared when
+  that org is already the default (the earliest membership), else pointed at
+  it; the tool is added there, never in a list;
+- no `general` org at all → nothing is changed and nothing is installed; the
+  list just opens (it is then the active org only because it is all they have).
+
+"Added" is `installAppFor` (`lib/installed-apps-core.ts`, server-only — it
+takes user and org as parameters, so it is never a server action): per person,
+idempotent, so the list can be found again from the joiner's own space. The
+whole step is best effort — the join already succeeded — but Next's own
+redirect / notFound errors are re-thrown (`unstable_rethrow`) before anything
+is logged.
+
+A
 dead link — unknown, cancelled, expired, used, or its inviter no longer
 allowed to invite — gets ONE line, "no longer valid", on the page and on
 "Continue" alike, so a non-member learns nothing about why (a member never sees
@@ -1707,7 +1734,9 @@ project's members.
 
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
-database function leaves the page with nothing to get wrong but wording.
+database function leaves the page with nothing to get wrong but wording. Joining
+a friend's list must not move someone out of their own (or their business's)
+space: the list is a thing they now see, not a place they now work in.
 
 ---
 
@@ -1750,9 +1779,10 @@ has no org, and nothing runs. What blocks what:
 - **The ☰ menu** only hides what the server and database refuse anyway: a
   manager gets rename, invite / open links (only when `canShare`, i.e. kind
   `shopping_list`), members and delete, never "leave"; a plain member gets
-  "leave" only when someone else is on the list. While loading, or when the
-  read FAILS (network, server): only clear / type — never rename / delete on a
-  guess. Only when the sharing function is truly MISSING in the database
+  "leave" only when someone else is on the list. While loading: clear / type
+  and a dimmed, never-usable "loading sharing options…" row where "invite"
+  would be (not hidden, not a live button). When the read FAILS (network,
+  server): only clear / type — never rename / delete on a guess. Only when the sharing function is truly MISSING in the database
   (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
   is the menu the one from before sharing (rename, clear, delete), with no
   error. A list that is not readable shows "You no longer have access".
@@ -1805,12 +1835,13 @@ anyway. Failing closed: a list or plan row inside a business would only hide tha
 business's emails from its manager. No app change — staff and shifts read the
 same RPC, and a business manager's result is unchanged.
 
-## 64. Every User Always Has One Personal Space, Which They Cannot Leave
+## 66. Every User Always Has One Personal Space, Which They Cannot Leave
 
 **Decision:** Every account has exactly one personal space — a root org of the
 new kind `personal`, owned by the user (`organizations.personal_owner_id`,
 unique, set once, `on delete cascade` from `users`). Migration
-`20261215000009`. It is made by ONE function, `ensurePersonalOrganization`
+`20261215000009` (its comments say "#64": they were written before the invite
+sections took #64/#65; this section is the one they mean). It is made by ONE function, `ensurePersonalOrganization`
 (@platform/auth, service client, idempotent; a concurrent second call hits the
 unique index and returns the existing space), called from every path:
 - **signup** (incl. signup through an invite link `/i/<code>`):
@@ -1851,7 +1882,7 @@ old org carries the same name.
 
 Before the migration is applied the code degrades to today's behaviour: signup
 falls back to an ordinary org, `ensurePersonalOrganization` fails softly, and
-the org's `kind` (which exists since #54) is read as before.
+the org's `kind` (which exists since #64) is read as before.
 
 **Reasoning:** One marked space per user gives the shell a stable "home" that
 cannot disappear, and keeps businesses and personal data apart. Doing it in one
@@ -1863,3 +1894,36 @@ server bug or the service key.
 the staff tool there cannot add employees: a new owner creates a business from
 the organizations screen. No current business is affected (nothing existing is
 marked personal).
+
+## 67. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
+
+**Decision:** `lib/acting-user.ts` is the one place the server decides who is
+acting and whether they may: `getActingUser(supabase)` (the fresh
+`getCurrentUser` read, then `assertMayAct`) and `assertMayAct(user)`, which
+`requireSession()` calls too. Today it enforces #59: with
+`NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, a self-signup past its 7 days without
+confirming is redirected to `/verify-email` by EVERY page, server action and
+route that acts for a user — `runIntentAction` and every other action already
+went through `requireSession()`; the identity-only paths now go through
+`getActingUser`: joining through an invite link (`/i/<code>` page and its join
+action), set-password's action, the platform-owner check, and the account /
+profile reads. Open to such a user: the `/confirm` link, "send the link again"
+(`verify-email/actions.ts`), signing out, and signing in itself (login,
+`/join`, Google) — signing in is not acting; whatever they reach next comes
+through the gate. Flag off: `emailConfirmOverdue` is always false, nothing
+changes.
+
+ESLint (`apps/cortex/eslint.config.mjs`) forbids importing `getCurrentUser`
+from `@platform/auth` anywhere in the app except the gate, the open flows above,
+and the two framework-free cores that run behind `requireSession()` — so a new
+action cannot skip the gate by accident.
+
+**Reasoning:** The proxy refreshes tokens and is explicitly not a security
+boundary (its header); the pages and actions are. One function those all call,
+plus a lint rule, is the closest thing to a single choke point the App Router
+has, and it keeps "who may act" in one file for the next rule (e.g. blocked
+accounts).
+
+**Not covered:** a call straight to the database (PostgREST) with the user's own
+token. Closing that needs the same rule in RLS (a migration reading
+`app_metadata` from the JWT) — a separate decision.

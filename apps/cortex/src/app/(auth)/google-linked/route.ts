@@ -79,7 +79,7 @@ export async function GET(request: Request) {
   if (result.outcome !== "ok") redirect(await failTo("failed"));
 
   // An account without a personal space (a first Google sign-in, a removed
-  // employee, an older account) gets one, as a regular signup does (#58, #64).
+  // employee, an older account) gets one, as a regular signup does (#58, #66).
   // On failure with nowhere to go: sign out and say so — the next sign-in retries.
   let provisioned: Awaited<ReturnType<typeof provisionNewAccountIfNeeded>>;
   try {

@@ -176,7 +176,7 @@ const he = {
     signingOut: "מתנתק…",
     backToApp: "חזרה לאפליקציה",
   },
-  // /i/<code> — an invite link (ARCHITECTURE.md #56). Opening it never joins;
+  // /i/<code> — an invite link (ARCHITECTURE.md #65). Opening it never joins;
   // only "Continue" does. One line for every link that cannot be used.
   invite: {
     title: "{inviter} הזמין אותך לרשימה '{list}'",
@@ -387,7 +387,7 @@ const he = {
     contactPlaceholder: "הוספת אימייל או טלפון",
     roleAdmin: "מנהל",
     roleMember: "חבר",
-    // The user's own space (#64): always there, never removed.
+    // The user's own space (#66): always there, never removed.
     personalSpace: "המרחב האישי",
     // Status tags under the name (stage 1a). Shift positions are the manager's own
     // names, shown as typed — only "owner" is a translated key.

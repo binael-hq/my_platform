@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
 import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
@@ -44,7 +44,7 @@ export async function setPasswordAction(
   if (!supabase) return { error: "setPassword.notConfigured" };
 
   // getUser guard: no session -> back to login (the recovery link must run first).
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   if (!user) redirect("/login");
 
   // Sets the password; for a staff account flagged "no password yet" it also

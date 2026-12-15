@@ -93,8 +93,9 @@ async function main(): Promise<void> {
   await check("a plain member alone: no 'leave' (the list never stays empty)", () => {
     assert.deepEqual(listMenuKeys({ access: sharing({ memberCount: 1 }), typesAvailable: false }), ["clear"]);
   });
-  await check("still loading: only what every member may do", () => {
-    assert.deepEqual(listMenuKeys({ access: "loading", typesAvailable: true }), ["type", "clear"]);
+  await check("still loading: what every member may do, then a loading row (no invite yet)", () => {
+    assert.deepEqual(listMenuKeys({ access: "loading", typesAvailable: true }), ["type", "clear", "sharingLoading"]);
+    assert.deepEqual(listMenuKeys({ access: "loading", typesAvailable: false }), ["clear", "sharingLoading"]);
   });
   await check("the sharing functions missing in the database: the menu from before sharing", () => {
     assert.deepEqual(listMenuKeys({ access: SHARING_MISSING, typesAvailable: true }), ["rename", "type", "clear", "delete"]);

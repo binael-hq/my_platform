@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ensurePersonalOrganization, getCurrentUser } from "@platform/auth";
 import { mustSetPassword } from "@/lib/pending-password";
-import { emailConfirmOverdue } from "@/lib/email-confirm";
+import { assertMayAct } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { ORG_COOKIE } from "@/lib/cookies";
@@ -82,7 +82,7 @@ export interface Session {
  *                                      /login. Its join action does the same:
  *                                      a newcomer has no org yet, so
  *                                      requireSession() would send them to
- *                                      /no-organization (ARCHITECTURE.md #56).
+ *                                      /no-organization (ARCHITECTURE.md #65).
  *   app/layout.tsx                 -> not a page; renders chrome only and reads
  *                                      no identity. See its note.
  */
@@ -107,9 +107,9 @@ export async function requireSession(): Promise<Session> {
   //       NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true): past the 7 days, a self-signup
   //       that has not opened its link is held on /verify-email until it does.
   //       Same fresh getUser() read as (a.2), so confirming takes effect at once.
-  if (emailConfirmOverdue(user)) {
-    redirect("/verify-email");
-  }
+  //       The rule lives in lib/acting-user.ts (#67) — the one place every action,
+  //       page and route asks "may this user act" — so it is the same everywhere.
+  assertMayAct(user);
 
   // (b) Active organizations, through the SAME RLS-scoped client. Never the
   //     admin client: this question is "which orgs may THIS caller act in", and
@@ -133,7 +133,7 @@ export async function requireSession(): Promise<Session> {
   //     the caller's own rows; this line does.
   //     The org's kind rides along (the organizations SELECT policy is "member
   //     of", so the caller reads their own orgs' kind): `personal` marks the
-  //     user's own space (#64).
+  //     user's own space (#66).
   const readMemberships = async () => {
     const res = await supabase
       .from("memberships")
@@ -152,7 +152,7 @@ export async function requireSession(): Promise<Session> {
   };
   let memberships = await readMemberships();
 
-  // (b.2) THE SAFETY NET (#64): every account always has a personal space. One
+  // (b.2) THE SAFETY NET (#66): every account always has a personal space. One
   //       that has none (an older account, an employee whose space was not made
   //       at creation) gets it here, on its next entry — the same
   //       ensurePersonalOrganization every path uses, so never a second one.
@@ -194,7 +194,7 @@ export async function requireSession(): Promise<Session> {
   //         RLS already excluded soft-deleted memberships and inactive orgs, so a
   //         match is inherently a valid, active org owned by this user.
   //
-  //         NO VALID COOKIE (#64): the earliest org that is NOT the personal
+  //         NO VALID COOKIE (#66): the earliest org that is NOT the personal
   //         space — a new employee or an invited user lands in the business they
   //         were invited to, not their own space. Only the personal space -> it.
   const activeOrgCookie = (await cookies()).get(ORG_COOKIE)?.value;

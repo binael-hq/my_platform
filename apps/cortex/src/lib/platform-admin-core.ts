@@ -335,7 +335,7 @@ export async function loadPlatformOverview(
     // Newest account first — the one an admin is most likely looking for.
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  // A user's personal space (#64) is not a business: kept out of the businesses
+  // A user's personal space (#66) is not a business: kept out of the businesses
   // list and its counts (it still shows under the user's own memberships).
   const orgs: AdminOrg[] = orgRows.filter((o) => o.kind !== "personal").map((o) => ({
     id: o.id,
