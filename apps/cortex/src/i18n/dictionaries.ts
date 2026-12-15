@@ -249,7 +249,6 @@ const he = {
     noOrgCreate: "צור מרחב אישי",
     noOrgCreating: "יוצר…",
     noOrgCreateFailed: "לא הצלחנו ליצור את המרחב. נסה שוב בעוד רגע.",
-    noOrgSignOut: "התנתק",
     signOut: "יציאה",
     // Asked before every sign-out (#48). The phone-only variant: such an
     // account has no mailbox, so a forgotten password needs a manager's link.
@@ -815,7 +814,6 @@ const en: Messages = {
     noOrgCreate: "Create personal space",
     noOrgCreating: "Creating…",
     noOrgCreateFailed: "We couldn't create your space. Try again in a moment.",
-    noOrgSignOut: "Sign out",
     signOut: "Sign out",
     signOutConfirm:
       'Are you sure? To sign in again you will need your password. If you forget it, you can reset it with "Forgot password?" on the sign-in screen.',

@@ -56,7 +56,7 @@ export function NoOrganizationView() {
       ) : null}
       <form action={signOutAction} className="flex justify-center">
         <button type="submit" className="type-label text-muted interactive">
-          {t("session.noOrgSignOut")}
+          {t("session.signOut")}
         </button>
       </form>
     </div>
