@@ -43,6 +43,17 @@ import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
 import { fallbackName, internalStaffEmail, isInternalStaffEmail } from "@/lib/staff-email";
 import type { StaffLoginLink } from "./login-link-core";
 import type { StaffLoginLinkOps } from "./login-link-logic";
+import {
+  createJoinLink,
+  decideJoinRequest,
+  getJoinLink,
+  listJoinRequests,
+  revokeJoinLink,
+  type JoinDb,
+  type JoinDecisionRefusal,
+  type JoinLinkRefusal,
+  type JoinRequest,
+} from "./join-requests-core";
 
 /**
  * The temp password for a newly-added member — same policy as the web add-member
@@ -149,6 +160,17 @@ export interface StaffLogic {
     input: ListPendingLoginsInput,
     ctx: Ctx,
   ): Promise<{ userIds: string[]; resetUserIds: string[] }>;
+  /** The business's join link (#68) — ctx.orgId only; the DB checks members.manage. */
+  getJoinLink(input: Record<string, never>, ctx: Ctx): Promise<{ code: string | null; error: JoinLinkRefusal | null }>;
+  createJoinLink(input: Record<string, never>, ctx: Ctx): Promise<{ code: string | null; error: JoinLinkRefusal | null }>;
+  revokeJoinLink(input: Record<string, never>, ctx: Ctx): Promise<{ error: JoinLinkRefusal | null }>;
+  /** Waiting requests to join the active org (#68). */
+  listJoinRequests(input: Record<string, never>, ctx: Ctx): Promise<{ requests: JoinRequest[] }>;
+  /** Approve (adds them as a manual add would) or reject one request (#68). */
+  decideJoinRequest(
+    input: { requestId: string; decision: "approve" | "reject" },
+    ctx: Ctx,
+  ): Promise<{ error: JoinDecisionRefusal | null }>;
 }
 
 export function createStaffLogic({
@@ -352,6 +374,36 @@ export function createStaffLogic({
     async listPendingLogins(_input, ctx) {
       const { pending, reset } = await loginLinks.listPending(ctx);
       return { userIds: pending, resetUserIds: reset };
+    },
+
+    // --- The join link and its requests (ARCHITECTURE.md #68) ----------------
+    // ALWAYS ctx.orgId, ALWAYS the RLS client (the manager's own JWT): the
+    // database functions decide who may (members.manage in that org) and what
+    // happens. No isAdmin check here — the rule is the database's.
+    async getJoinLink(_input, ctx) {
+      const r = await getJoinLink((await getRls()) as unknown as JoinDb, ctx.orgId);
+      return "error" in r ? { code: null, error: r.error } : { code: r.code, error: null };
+    },
+
+    async createJoinLink(_input, ctx) {
+      const r = await createJoinLink((await getRls()) as unknown as JoinDb, ctx.orgId);
+      return "error" in r ? { code: null, error: r.error } : { code: r.code, error: null };
+    },
+
+    async revokeJoinLink(_input, ctx) {
+      const r = await revokeJoinLink((await getRls()) as unknown as JoinDb, ctx.orgId);
+      return { error: "error" in r ? r.error : null };
+    },
+
+    async listJoinRequests(_input, ctx) {
+      return { requests: await listJoinRequests((await getRls()) as unknown as JoinDb, ctx.orgId) };
+    },
+
+    async decideJoinRequest(input, _ctx) {
+      // The request id says which org; the database refuses one that is not of
+      // an org the caller manages ("not found"), whatever the active org.
+      const r = await decideJoinRequest((await getRls()) as unknown as JoinDb, input.requestId, input.decision);
+      return { error: "error" in r ? r.error : null };
     },
   };
 }

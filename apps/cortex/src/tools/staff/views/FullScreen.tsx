@@ -10,6 +10,7 @@
  *                        chip + "send login link again"   (MembersScreen)
  *   Add   (?view=add)  — add an employee → first-login link (AddScreen)
  *   Roles (?view=roles)— the org's roles, read-only          (RolesScreen)
+ *   Join  (?view=join) — the join link + waiting requests    (JoinScreen, #68)
  *
  * Logic, intents and permissions are unchanged from the single-screen version.
  * This route is ADMIN-ONLY (manifest `requiresAdmin`); the page above re-checks
@@ -22,6 +23,7 @@ import { useStaffNav, type StaffSection } from "../nav";
 import { MembersScreen } from "./MembersScreen";
 import { AddScreen } from "./AddScreen";
 import { RolesScreen } from "./RolesScreen";
+import { JoinScreen } from "./JoinScreen";
 import { StaffBar } from "./StaffBar";
 
 // userId/orgId arrive as props (the page called requireSession()) but are NOT sent
@@ -39,13 +41,16 @@ export function FullScreen(_props: ToolViewProps) {
   return (
     <>
       <div className={show("members")}>
-        <MembersScreen onAdd={() => go("add")} />
+        <MembersScreen onAdd={() => go("add")} onJoin={() => go("join")} />
       </div>
       <div className={show("add")}>
         <AddScreen />
       </div>
       <div className={show("roles")}>
         <RolesScreen />
+      </div>
+      <div className={show("join")}>
+        <JoinScreen />
       </div>
       <StaffBar section={section} onChange={go} />
     </>
