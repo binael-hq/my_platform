@@ -1494,7 +1494,7 @@ row's RLS policies, next to `auth_user_can_write`
 (`private.auth_user_has_permission(org_id, 'members.manage')`); admins pass
 through `is_admin`, so the creator keeps every right. The rows inside it (items,
 days, exercises) stay open to every member. This must be in place BEFORE a tool
-turns on "invite". Shopping lists: migration `20261210000001` (not applied yet).
+turns on "invite". Shopping lists: migration `20261215000002`.
 Known gap: `training`'s `workout_plans` (`20261028000003`) is still writable and
 deletable by every member of the plan's org; close it the same way before plans
 can be shared.
