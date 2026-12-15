@@ -90,6 +90,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   "ביטול המחיקה"). A manager of a business with other members is told the
   business stays. The admin tool shows who is waiting. The real deletion after
   30 days is only a plan (ARCHITECTURE.md #63). No migration.
+- **Email change (done):** "שינוי אימייל" in "החשבון שלי" — the new
+  address and the password; the email changes only after the link sent to the
+  new address is opened. Not for employees added by phone. Tested end to end with
+  real mailboxes, both directions (ARCHITECTURE.md #69). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —

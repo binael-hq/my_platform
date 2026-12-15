@@ -288,6 +288,10 @@ profile shows** (ARCHITECTURE.md #35).
   `app_metadata.cortex_deletion_requested_at` (service role), password
   re-checked, audited. **Open:** the real deletion job after 30 days — planned in
   ARCHITECTURE.md #63, not built. No migration.
+- **Email change: done** (#51). GoTrue's confirmed email change; `/confirm`
+  type=email_change returns to My account. Tested end to end with real
+  mailboxes, both directions; the Hebrew "Change Email Address" template is
+  saved in Supabase (ARCHITECTURE.md #69). No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

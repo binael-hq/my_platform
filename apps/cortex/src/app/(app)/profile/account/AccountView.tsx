@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * "My account" — change password, sign out, and account deletion (a request
+ * "My account" — change email (#69; not for a phone employee), change password,
+ * sign out, and account deletion (a request
  * with 30 days to cancel — DeleteAccountSection, ARCHITECTURE.md #63). The same full-bleed Screen frame
  * and settings-list sections as the rest of the profile flow; the password form
  * uses the exact field / error / submit recipe of /set-password and the edit
@@ -25,6 +26,15 @@ import { PasskeysSection } from "@/components/passkeys/PasskeysSection";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
 import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
 import { DeleteAccountSection } from "./DeleteAccountSection";
+import { ChangeEmailSection } from "./ChangeEmailSection";
+
+/** Email-change state (page.tsx; ARCHITECTURE.md #69). */
+export interface EmailChangeContext {
+  /** The address waiting for its confirmation link, or null. */
+  pendingEmail: string | null;
+  /** Just back from a confirmation link. */
+  confirmed: boolean;
+}
 
 /** What the deletion section needs (read by page.tsx; ARCHITECTURE.md #63). */
 export interface DeletionContext {
@@ -40,7 +50,15 @@ export interface DeletionContext {
 
 const initialState: ChangePasswordState = { error: null, done: false };
 
-export function AccountView({ email, deletion }: { email: string; deletion: DeletionContext }) {
+export function AccountView({
+  email,
+  emailChange,
+  deletion,
+}: {
+  email: string;
+  emailChange: EmailChangeContext;
+  deletion: DeletionContext;
+}) {
   const { t } = useI18n();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -85,14 +103,21 @@ export function AccountView({ email, deletion }: { email: string; deletion: Dele
       {email ? (
         <div className="flex flex-col items-center gap-2xs pt-lg">
           {/* An internal address (an employee added by phone, #48) is never shown:
-              the phone stands in for it. Either is LTR under an RTL layout. */}
-          <span className="type-label text-muted">
-            {isInternalStaffEmail(email) ? t("account.phone") : t("account.email")}
-          </span>
+              the phone stands in for it, labelled "טלפון". A real email has no
+              label here: the "אימייל" section right below already names it.
+              Either is LTR under an RTL layout. */}
+          {isInternalStaffEmail(email) ? (
+            <span className="type-label text-muted">{t("account.phone")}</span>
+          ) : null}
           <span className="type-heading text-ink" dir="ltr">
             {contactLabel(email)}
           </span>
         </div>
+      ) : null}
+
+      {/* #69 — not for an employee added by phone (no mailbox behind the address). */}
+      {email && !isInternalStaffEmail(email) ? (
+        <ChangeEmailSection email={email} change={emailChange} />
       ) : null}
 
       <ListSection title={t("account.sectionPassword")}>

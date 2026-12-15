@@ -9,6 +9,8 @@ import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { DELETION_REQUESTED_KEY, deletionRequestedAt } from "@/lib/account-deletion";
 import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
 import { isPasswordStrong } from "@/lib/password-rules";
+import { getBaseUrl } from "@/lib/base-url";
+import { isInternalStaffEmail } from "@/lib/staff-email";
 import type { MessageKey } from "@/i18n";
 
 export interface ChangePasswordState {
@@ -193,4 +195,70 @@ export async function cancelAccountDeletionAction(): Promise<{ ok: boolean }> {
   await auditDeletion(admin, session, "account.deletion_cancelled", {});
   revalidatePath("/profile/account");
   return { ok: true };
+}
+
+export interface ChangeEmailState {
+  /** An `account.*` i18n key, or null. NEVER a raw server message. */
+  error: MessageKey | null;
+  /** The address a confirmation link was sent to, after a successful request. */
+  sentTo: string | null;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Ask to change the sign-in email (ARCHITECTURE.md #69). The address changes
+ * ONLY after the link sent to the NEW address is opened (GoTrue's email change;
+ * with "secure email change" on, the old address must confirm too). Until then
+ * nothing changes and the user keeps signing in with the old address.
+ *
+ * Not for an employee added by phone (#48): their internal address is their
+ * phone, not a mailbox — refused here, the section is hidden for them too.
+ * The password is proven first, as for every account change here. The link
+ * lands on /confirm (type=email_change), which returns to this screen.
+ */
+export async function requestEmailChangeAction(
+  _prev: ChangeEmailState,
+  formData: FormData,
+): Promise<ChangeEmailState> {
+  const newEmail = String(formData.get("newEmail") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+
+  await requireSession();
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { error: "account.notConfigured", sentTo: null };
+  const user = await getActingUser(supabase);
+  const email = user?.email;
+  if (!user || !email) return { error: "account.emailFailed", sentTo: null };
+  if (isInternalStaffEmail(email)) return { error: "account.emailPhoneNotAllowed", sentTo: null };
+
+  if (!EMAIL_RE.test(newEmail) || isInternalStaffEmail(newEmail)) {
+    return { error: "account.emailInvalid", sentTo: null };
+  }
+  if (newEmail === email.toLowerCase()) return { error: "account.emailSame", sentTo: null };
+  if (password.length === 0) return { error: "account.deleteWrongPassword", sentTo: null };
+
+  const check = await signIn(supabase, email, password);
+  if (check.error) {
+    const m = check.error.toLowerCase();
+    const wrong = m.includes("invalid login credentials") || m.includes("invalid credentials");
+    if (!wrong) console.error("requestEmailChangeAction (verify) failed", check.error);
+    return { error: wrong ? "account.deleteWrongPassword" : "account.emailFailed", sentTo: null };
+  }
+
+  const { error } = await supabase.auth.updateUser(
+    { email: newEmail },
+    { emailRedirectTo: `${await getBaseUrl()}/confirm` },
+  );
+  if (error) {
+    const m = `${error.code ?? ""} ${error.message}`.toLowerCase();
+    if (m.includes("email_exists") || m.includes("already been registered")) {
+      return { error: "account.emailTaken", sentTo: null };
+    }
+    if (m.includes("rate") || m.includes("too many")) return { error: "account.emailRateLimited", sentTo: null };
+    console.error("requestEmailChangeAction (update) failed", error.code, error.message);
+    return { error: "account.emailFailed", sentTo: null };
+  }
+  revalidatePath("/profile/account");
+  return { error: null, sentTo: newEmail };
 }
