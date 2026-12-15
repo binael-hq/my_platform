@@ -1457,3 +1457,32 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 **Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
+
+## 60. A Member's Email (and Phone) Is Readable by the Org's Admin Only
+
+**Decision:** `authenticated` no longer has table-wide SELECT on `public.users`
+— only `id, display_name, avatar_path, created_at` (migration
+`20261215000001`). The row policy "users can read self and co-members" is
+unchanged, so co-members still see each other's name and photo, never the
+email. The one client path to emails is `public.get_org_member_contacts(org)`
+(SECURITY DEFINER): it returns the org's active members' emails only when the
+caller holds an `is_admin` role in an active membership of that exact org, and
+an empty result for anyone else. In the app, `lib/org-members.ts`
+(`listOrgMembersWithContacts`) replaces `@platform/auth`'s
+`getOrganizationMembers` for `staff.list_members` and `shifts.list_org_members`,
+and both handlers refuse a caller whose `ctx.isAdmin` is false ("denied"). Until
+the migration is applied the RPC is missing (`PGRST202`) and the admin's emails
+are read the old way, so deploy order does not matter. A user's own email comes
+from the auth session, as before. Platform admins read emails through the
+service client in their own tool. `getOrganizationMembers` itself is unchanged
+(packages untouched); after the migration it fails for a user client, which
+affects only the manual scripts `verify-platform-owner.ts` and
+`verify-soft-delete.ts`.
+
+**Reasoning:** Table-wide SELECT let every co-member — including a stranger who
+joined a shared list — read every member's email straight from PostgREST, and a
+phone worker's internal address is their phone. Column privileges close it in
+the database, where a worker cannot bypass it; the server check makes the two
+member lists admin-only even before that. Open point: a shopping list's owner is
+"admin" of the list's org, so once invite links (#52) let strangers join, the
+RPC should also require `organizations.kind = 'general'`.
