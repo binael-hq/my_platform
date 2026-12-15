@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentUser, signIn } from "@platform/auth";
+import { signIn } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
@@ -52,7 +53,7 @@ export async function changePasswordAction(
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "account.notConfigured", done: false };
 
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   const email = user?.email;
   if (!user || !email) return { error: "account.failed", done: false };
 
@@ -110,7 +111,7 @@ async function auditDeletion(
 }
 
 /**
- * Ask for the account to be deleted in DELETION_GRACE_DAYS (ARCHITECTURE.md #56)
+ * Ask for the account to be deleted in DELETION_GRACE_DAYS (ARCHITECTURE.md #63)
  * — only after proving the password, exactly like changePasswordAction (a live
  * session on an unlocked phone is not enough). Nothing is deleted: the request
  * is stamped in app_metadata (service role only), audited first, and the user
@@ -127,7 +128,7 @@ export async function requestAccountDeletionAction(
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "account.notConfigured" };
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   const email = user?.email;
   if (!user || !email) return { error: "account.deleteFailed" };
   // Already pending: nothing to do — the page shows the pending state.
@@ -171,7 +172,7 @@ export async function requestAccountDeletionAction(
 export async function cancelAccountDeletionAction(): Promise<{ ok: boolean }> {
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  const user = supabase ? await getActingUser(supabase) : null;
   if (!user) return { ok: false };
   if (!deletionRequestedAt(user)) {
     revalidatePath("/profile/account");
@@ -206,7 +207,7 @@ export interface ChangeEmailState {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Ask to change the sign-in email (ARCHITECTURE.md #57). The address changes
+ * Ask to change the sign-in email (ARCHITECTURE.md #69). The address changes
  * ONLY after the link sent to the NEW address is opened (GoTrue's email change;
  * with "secure email change" on, the old address must confirm too). Until then
  * nothing changes and the user keeps signing in with the old address.
@@ -226,7 +227,7 @@ export async function requestEmailChangeAction(
   await requireSession();
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "account.notConfigured", sentTo: null };
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   const email = user?.email;
   if (!user || !email) return { error: "account.emailFailed", sentTo: null };
   if (isInternalStaffEmail(email)) return { error: "account.emailPhoneNotAllowed", sentTo: null };

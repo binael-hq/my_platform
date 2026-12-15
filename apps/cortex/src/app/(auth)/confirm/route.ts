@@ -13,7 +13,7 @@
  * to /login; the expired case carries `?error=expired` so the login page can say
  * so, quietly, above the form.
  *
- * An EMAIL CHANGE link (type=email_change, ARCHITECTURE.md #57) defaults `next`
+ * An EMAIL CHANGE link (type=email_change, ARCHITECTURE.md #69) defaults `next`
  * to "/profile/account?email=confirmed" instead. With "secure email change" on,
  * GoTrue needs BOTH addresses to confirm; after the first click the change is
  * still pending, and "My account" keeps saying so (it reads `new_email`).
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
     : "recovery";
 
   // Where to go when `next` is absent or off-site: the recovery screen, except
-  // for an email change (#57), which returns to "My account" with a notice, and
+  // for an email change (#69), which returns to "My account" with a notice, and
   // the "confirm your email" link (#59, a magic link), which goes Home.
   const isEmailCheck = type === "magiclink" || type === "email";
   const next = safeRelativePath(
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
     if (user) await markEmailConfirmed(user);
   }
 
-  // #57 — an email change: once GoTrue has applied it, copy the confirmed
+  // #69 — an email change: once GoTrue has applied it, copy the confirmed
   // address to public.users (what the org admin sees, #60). While the other
   // address still has to confirm, GoTrue's email is unchanged and nothing moves.
   if (type === "email_change") {

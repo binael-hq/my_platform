@@ -1505,7 +1505,7 @@ chooser. No migration, no `packages` change.
 up with a password. Keying on "no membership ever" provisions exactly the new
 accounts and can never add a stray org to an existing user or an employee.
 
-## 54. Platform Admin Is a System Tool at `/tools/admin`
+## 62. Platform Admin Is a System Tool at `/tools/admin`
 
 **Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
 and looks like a tool: a header, and the shared floating bar (#52) in blue —
@@ -1527,7 +1527,7 @@ real gate.
 
 ## 61. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
 
-**Decision:** The admin tool (#54) gains three things, with no migration. ☰
+**Decision:** The admin tool (#62) gains three things, with no migration. ☰
 now holds "סקירה" (counts: users, businesses, new in the last 7 / 30 days,
 signed in during the last 7 days, blocked), "יומן פעילות" (the last 100
 `platform_admin.*` rows of `ai_log`: who did what to whom, refusals marked) and
@@ -1547,7 +1547,7 @@ row → no change; a failed change writes a second row with the error).
 and needs no new column or policy. Auditing first keeps the log complete, and
 the self / owner refusals stop a platform from locking out its own admins.
 
-## 56. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
+## 63. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
 
 **Decision:** "החשבון שלי" gets "מחיקת חשבון": a clear warning, the password
 typed again (checked with a real sign-in, like the password change), then a
@@ -1575,7 +1575,7 @@ retention, what happens to `owner_id` columns).
 must never lose its data or its only manager because one person left. Storing a
 date, not deleting, makes the first step safe to ship on its own.
 
-## 57. Changing the Email Goes Through GoTrue's Confirmed Email Change
+## 69. Changing the Email Goes Through GoTrue's Confirmed Email Change
 
 **Decision:** "החשבון שלי" gets "שינוי אימייל": the new address and the
 password (proven with a real sign-in, as for every account change), then
@@ -1606,7 +1606,10 @@ column an org admin reads via `get_org_member_contacts`. It runs in `/confirm`
 after an `email_change` verification, and as a safety net on "My account" when it
 opens with `?email=confirmed`. Idempotent, never throws.
 
-## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+## 64. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool",
+now #62 — renumbered to 64; older notes in applied migrations still say #54.)
 
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
@@ -1692,7 +1695,10 @@ frozen `owner_id`, it can be handed over.
 
 ---
 
-## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+## 65. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
+
+(Numbered 56 when written, which clashed with "Account Deletion", now #63 —
+renumbered to 65; an older note in an applied migration still says #56.)
 
 **Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
 through `get_public_invite`. Rendering it NEVER joins; the join is a server
@@ -1704,9 +1710,30 @@ who just signed up has no org, and `requireSession()` would send them to
 `/no-organization`. It calls `join_invite_link` on the RLS client (the user's
 own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
-code cannot reach the log (#54's trigger stays the second lock). On success the
-action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
-trusts after matching it to the user's memberships) and opens the list. A
+code cannot reach the log (#64's trigger stays the second lock). On success the
+list opens in place, in the shopping tool, which reads lists from every org
+(#40), and a list is never made the active org. After a real join ("Continue";
+never after "Already joined?", which writes nothing at all) the action reads the
+joiner's own memberships under RLS, earliest first, and resolves the active org
+exactly as `requireSession()` does (`ORG_COOKIE` if it names one of them, else
+the earliest). The rule (`lib/join-space.ts`, `planJoinSpace`):
+- active org is `general` → the cookie is left as it is; the tool is added there;
+- active org is not `general` (a `shopping_list` cookie left by the first
+  version of the join, which made the list active) and the joiner HAS a
+  `general` org → back to their first `general` org: the cookie is cleared when
+  that org is already the default (the earliest membership), else pointed at
+  it; the tool is added there, never in a list;
+- no `general` org at all → nothing is changed and nothing is installed; the
+  list just opens (it is then the active org only because it is all they have).
+
+"Added" is `installAppFor` (`lib/installed-apps-core.ts`, server-only — it
+takes user and org as parameters, so it is never a server action): per person,
+idempotent, so the list can be found again from the joiner's own space. The
+whole step is best effort — the join already succeeded — but Next's own
+redirect / notFound errors are re-thrown (`unstable_rethrow`) before anything
+is logged.
+
+A
 dead link — unknown, cancelled, expired, used, or its inviter no longer
 allowed to invite — gets ONE line, "no longer valid", on the page and on
 "Continue" alike, so a non-member learns nothing about why (a member never sees
@@ -1734,9 +1761,19 @@ and the app cannot prevent that; the code's protection there is that it is
 single-use and expires after 7 days, and those logs are visible only to the
 project's members.
 
+**An installed app that is already open.** On Android a link tapped in another
+app (WhatsApp) goes to the installed app; when that app was already open, the
+phone brought it forward without moving to the link, so the invite never showed.
+The manifest asks for `launch_handler: { client_mode: "navigate-existing" }` (the
+open app moves to the link). Not every phone honours it, so the invite message
+also says: if the app opened without the invite, long-press the link → Open in
+Chrome.
+
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
-database function leaves the page with nothing to get wrong but wording.
+database function leaves the page with nothing to get wrong but wording. Joining
+a friend's list must not move someone out of their own (or their business's)
+space: the list is a thing they now see, not a place they now work in.
 
 ---
 
@@ -1779,9 +1816,10 @@ has no org, and nothing runs. What blocks what:
 - **The ☰ menu** only hides what the server and database refuse anyway: a
   manager gets rename, invite / open links (only when `canShare`, i.e. kind
   `shopping_list`), members and delete, never "leave"; a plain member gets
-  "leave" only when someone else is on the list. While loading, or when the
-  read FAILS (network, server): only clear / type — never rename / delete on a
-  guess. Only when the sharing function is truly MISSING in the database
+  "leave" only when someone else is on the list. While loading: clear / type
+  and a dimmed, never-usable "loading sharing options…" row where "invite"
+  would be (not hidden, not a live button). When the read FAILS (network,
+  server): only clear / type — never rename / delete on a guess. Only when the sharing function is truly MISSING in the database
   (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
   is the menu the one from before sharing (rename, clear, delete), with no
   error. A list that is not readable shows "You no longer have access".
@@ -1821,6 +1859,133 @@ affects only the manual scripts `verify-platform-owner.ts` and
 joined a shared list — read every member's email straight from PostgREST, and a
 phone worker's internal address is their phone. Column privileges close it in
 the database, where a worker cannot bypass it; the server check makes the two
-member lists admin-only even before that. Open point: a shopping list's owner is
-"admin" of the list's org, so once invite links (#52) let strangers join, the
-RPC should also require `organizations.kind = 'general'`.
+member lists admin-only even before that.
+
+**Businesses only (migration `20261215000008`):** a shopping list's or training
+plan's owner is "admin" of its own org, and since invite links (#52) strangers
+can join a list. So `get_org_member_contacts` now also returns nothing unless the
+org is an ordinary business: `kind = 'general'` AND no `workout_plans` row AND no
+`shopping_lists` row in it. Training plans are created as `general` (the kind is
+fixed forever), but a plan's org always holds exactly its one plan, so the plan
+row marks it; a future `training_plan` kind is excluded by the kind check
+anyway. Failing closed: a list or plan row inside a business would only hide that
+business's emails from its manager. No app change — staff and shifts read the
+same RPC, and a business manager's result is unchanged.
+
+## 67. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
+
+**Decision:** `lib/acting-user.ts` is the one place the server decides who is
+acting and whether they may: `getActingUser(supabase)` (the fresh
+`getCurrentUser` read, then `assertMayAct`) and `assertMayAct(user)`, which
+`requireSession()` calls too. Today it enforces #59: with
+`NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, a self-signup past its 7 days without
+confirming is redirected to `/verify-email` by EVERY page, server action and
+route that acts for a user — `runIntentAction` and every other action already
+went through `requireSession()`; the identity-only paths now go through
+`getActingUser`: joining through an invite link (`/i/<code>` page and its join
+action), set-password's action, the platform-owner check, and the account /
+profile reads. Open to such a user: the `/confirm` link, "send the link again"
+(`verify-email/actions.ts`), signing out, and signing in itself (login,
+`/join`, Google) — signing in is not acting; whatever they reach next comes
+through the gate. Flag off: `emailConfirmOverdue` is always false, nothing
+changes.
+
+ESLint (`apps/cortex/eslint.config.mjs`) forbids importing `getCurrentUser`
+from `@platform/auth` anywhere in the app except the gate, the open flows above,
+and the two framework-free cores that run behind `requireSession()` — so a new
+action cannot skip the gate by accident.
+
+**Reasoning:** The proxy refreshes tokens and is explicitly not a security
+boundary (its header); the pages and actions are. One function those all call,
+plus a lint rule, is the closest thing to a single choke point the App Router
+has, and it keeps "who may act" in one file for the next rule (e.g. blocked
+accounts).
+
+**Not covered:** a call straight to the database (PostgREST) with the user's own
+token. Closing that needs the same rule in RLS (a migration reading
+`app_metadata` from the JWT) — a separate decision.
+
+---
+
+## 68. Joining a Business by Link Is a Request; Only Its Manager Approves
+
+**Decision:** A business (an org of kind `general` that holds no training plan
+and no shopping list — the same test as #60's contacts rule; a personal space is
+kind `personal`, so never one) gets ONE open join link, kept in the same
+`invite_links` table and opened on the same `/i/<code>` page as #64 / #65. No
+second mechanism: a new column `invite_links.purpose` (`tool` | `org_join`); an
+`org_join` row names no tool and no target (`definition_id` is now nullable;
+a CHECK fixes each purpose's shape), never expires on its own
+(`expires_at = 'infinity'`), never counts uses, and lives until a manager
+cancels it. A partial unique index allows one open `org_join` link per org;
+"new link" cancels the old one in the same call. Every #64 / #65 function
+already refuses an `org_join` link (its tool key is null), so none was changed.
+
+Opening the link and tapping "Continue" creates a PENDING REQUEST in
+`org_join_requests` (RLS on, no policies, no grants), never a membership. A
+request gives nothing: no membership, no role, no read under RLS. One row per
+(org, person): a second tap changes nothing. After a rejection the same link
+answers `declined` and writes nothing; only a NEW link (the manager's choice)
+lets that person ask again, so a refused person cannot keep pushing to the top
+of the list. At most 100 waiting requests per org (people already in do not
+count). A tap and an approval of the same person are serialized (an advisory
+lock per org + person), and a request left pending by someone added by hand
+meanwhile is closed on their next tap. An active
+member's tap answers `member` and writes nothing (the app opens the business).
+A phone-only staff account (internal address `@staff.binael.co`, #48) is
+refused (`join_staff_account`) and asked to have the manager add them; anyone
+else may ask, including someone already in another business.
+
+Only a holder of `members.manage` in THAT org reads the requests
+(`list_org_join_requests`) and approves or rejects them; anyone else gets
+"not found". Email and phone are returned only under #60's rule (an `is_admin`
+role in a business); a non-admin manager sees the name only. The phone is the
+one the app keeps on the account (`app_metadata.cortex_staff_phone`); nobody
+signs up by phone. Approval adds the person exactly as the staff tool's manual
+add does (`addMemberToOrg`): a membership plus the org's non-admin role
+("Member" exactly — never an admin role, and no fallback to another role the
+manager cannot see; without it nothing is added), the role written
+AS THE MANAGER, so the role guard (20260717000003) decides it against the
+manager's own rights. No ticket and no new guard branch: a manager who could
+not add the person by hand cannot approve them either. Someone who left comes
+back with every old role wiped (a returning last admin is refused, as in #64).
+No tool is installed, as with a manual add. Functions:
+`create_org_join_link`, `get_org_join_link` (the code itself, for the
+manager's screen and QR), `revoke_org_join_link`, `get_public_org_invite`
+(anon: business name, inviter's display name, valid or not — unknown and
+invalid look the same), `request_org_join`, `list_org_join_requests`,
+`approve_org_join_request`, `reject_org_join_request`. Migration
+`20261216000001`. Docker harness: `pnpm --filter @platform/db
+verify:org-join-sql`.
+
+**The page** is #65's `/i/<code>`: when the code is not a valid list invite it
+asks `get_public_org_invite` and shows "<inviter> invited you to join
+'<business>'", sign in / sign up (coming back with `next`), or "Continue".
+Rendering never writes; "Continue" is a server action (`requestOrgJoinAction`,
+the same identity-only door as the list join: `getActingUser`, the RLS client,
+the form sends only the code; the rules are all in `request_org_join`). A
+waiting request shows "Request sent — waiting for the manager's approval". An
+active member goes straight into the business (the org switcher's cookie). A
+phone account gets "Ask the manager to add you". Any dead link gets #65's one
+line. The joiner's active space is never touched: after approval the business
+just appears in their org switcher. Pure logic in `lib/org-join.ts`
+(`smoke:org-join`).
+
+**The manager's screen** is the staff tool's "Join by link" section
+(`?view=join`, from ☰; a banner on the employees screen when requests wait):
+the link with WhatsApp / copy / QR (`components/QrCode`), "new link" and
+"cancel link" (each after a confirmation), and the waiting requests with name,
+phone, email and Approve / Reject. Five intents (`staff.get_join_link`,
+`create_join_link`, `revoke_join_link`, `list_join_requests`,
+`decide_join_request`), always on `ctx.orgId` (a decision only for a request of the active org) and the RLS client, each one
+database function (`tools/staff/join-requests-core.ts`, `smoke:staff-join`);
+expected refusals come back as results the screen explains. The code and the
+requests (names, emails, phones) are redacted from `ai_log` (`redactInLog`).
+The staff tool stays admin-only, so a plain member never sees this screen; the
+database rule (`members.manage` in that org) is the boundary underneath.
+
+**Reasoning:** A business link is passed around (WhatsApp groups, a QR on the
+wall), so whoever holds it must not get in: the manager is the gate, every
+time. Reusing the table, the code generator, the page and the "only on a tap"
+rule keeps one mechanism to secure; writing the role as the manager reuses the
+guard that already protects manual adds, instead of opening a second door.

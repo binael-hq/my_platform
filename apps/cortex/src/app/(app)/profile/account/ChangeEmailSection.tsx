@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "שינוי אימייל" in My account (ARCHITECTURE.md #57). The new address, the
+ * "שינוי אימייל" in My account (ARCHITECTURE.md #69). The new address, the
  * password, then GoTrue sends a confirmation link to the NEW address; the email
  * changes only when that link is opened. A pending change (`new_email`) is shown
  * until then; a successful confirmation lands back here with a notice. Hidden for

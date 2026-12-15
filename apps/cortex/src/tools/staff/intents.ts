@@ -4,7 +4,9 @@
  * what, read-only), and the writes `staff.set_member_role` (Member↔Admin) and
  * `staff.add_member` (add a new user to the org as a plain member), plus the
  * first-login link pair `staff.issue_login_link` / `staff.list_pending_logins`
- * (see login-link-core.ts for who may get a link).
+ * (see login-link-core.ts for who may get a link), and the business's join
+ * link and its requests (`staff.get_join_link` / `create_join_link` /
+ * `revoke_join_link` / `list_join_requests` / `decide_join_request`, #68).
  *
  * The handler delegates to `logic` (the only code that touches the client) and
  * receives `ctx` from the shell — it never fetches identity or writes SQL itself.
@@ -40,6 +42,27 @@ const roleWithPermissions = z.object({
 const memberRoleLink = z.object({
   membershipId: z.string(),
   roleId: z.string(),
+});
+
+/** A refusal about the join link the screen explains (#68). */
+const joinLinkRefusal = z.enum(["notAllowed", "notBusiness"]);
+const joinDecisionRefusal = z.enum([
+  "notFound",
+  "notPending",
+  "notAllowed",
+  "notBusiness",
+  "returningLastAdmin",
+  "noMemberRole",
+  "staffAccount",
+]);
+/** One waiting request. Email / phone are null unless the DB allows them (#60). */
+const joinRequest = z.object({
+  id: z.string(),
+  userId: z.string(),
+  displayName: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  createdAt: z.string(),
 });
 
 export function createStaffIntents(logic: StaffLogic) {
@@ -104,6 +127,55 @@ export function createStaffIntents(logic: StaffLogic) {
       // The link IS a password reset — never into the ai_log audit row.
       redactInLog: ["link"],
       handler: (input, ctx) => logic.issueLoginLink(input, ctx),
+    }),
+
+    // --- The business's join link and its requests (ARCHITECTURE.md #68) -----
+    // The org is ctx.orgId; the database checks members.manage in it.
+    defineIntent({
+      name: "staff.get_join_link",
+      description: "Read the current organization's open join link code (managers only)",
+      input: z.object({}).strict(),
+      output: z.object({ code: z.string().nullable(), error: joinLinkRefusal.nullable() }),
+      // The code is a secret — never into the ai_log audit row.
+      redactInLog: ["code"],
+      handler: (input, ctx) => logic.getJoinLink(input as Record<string, never>, ctx),
+    }),
+
+    defineIntent({
+      name: "staff.create_join_link",
+      description:
+        "Create a new join link for the current organization; the previous one stops working (managers only)",
+      input: z.object({}).strict(),
+      output: z.object({ code: z.string().nullable(), error: joinLinkRefusal.nullable() }),
+      redactInLog: ["code"],
+      handler: (input, ctx) => logic.createJoinLink(input as Record<string, never>, ctx),
+    }),
+
+    defineIntent({
+      name: "staff.revoke_join_link",
+      description: "Cancel the current organization's join link (managers only)",
+      input: z.object({}).strict(),
+      output: z.object({ error: joinLinkRefusal.nullable() }),
+      handler: (input, ctx) => logic.revokeJoinLink(input as Record<string, never>, ctx),
+    }),
+
+    defineIntent({
+      name: "staff.list_join_requests",
+      description: "List the requests waiting to join the current organization (managers only)",
+      input: z.object({}).strict(),
+      output: z.object({ requests: z.array(joinRequest) }),
+      // Names, emails and phones of people who are not members yet — kept out
+      // of the ai_log audit row (redaction is per top-level key).
+      redactInLog: ["requests"],
+      handler: (input, ctx) => logic.listJoinRequests(input as Record<string, never>, ctx),
+    }),
+
+    defineIntent({
+      name: "staff.decide_join_request",
+      description: "Approve or reject one request to join the organization (managers only)",
+      input: z.object({ requestId: z.string().uuid(), decision: z.enum(["approve", "reject"]) }).strict(),
+      output: z.object({ error: joinDecisionRefusal.nullable() }),
+      handler: (input, ctx) => logic.decideJoinRequest(input, ctx),
     }),
 
     defineIntent({

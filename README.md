@@ -14,12 +14,25 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Members' email/phone for the admin only (in progress — security fix):** a
+- **Invite link when the app is already open (in progress):** the manifest's
+  `launch_handler` moves an already-open installed app to the tapped `/i/` link,
+  and the WhatsApp invite message adds a long-press → Open in Chrome hint
+  (ARCHITECTURE.md #65). No migration.
+- **Members' email/phone for the admin only (done — #55):** a
   co-member no longer reads other members' emails (a phone worker's address holds
-  their phone). Migration `20261215000001` (written, NOT applied yet) narrows
+  their phone). Migration `20261215000001` (applied) narrows
   `public.users` SELECT to id/name/photo and adds `get_org_member_contacts` for
   the org's admin; `staff.list_members` and `shifts.list_org_members` refuse a
-  non-admin on the server (ARCHITECTURE.md #60).
+  non-admin on the server (ARCHITECTURE.md #60). **Businesses only (in
+  progress):** migration `20261215000008` (written, NOT applied yet) makes the
+  function return nothing in a shopping list's or training plan's org, so their
+  owner never gets the emails of people who joined by link.
+- **Email confirmation enforced on the server (in progress):** with
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, an account past its 7 days without
+  confirming is refused by every page and action (joining by invite link
+  included), not only by the screens — except confirming, resending the link
+  and signing out. One gate: `lib/acting-user.ts`, guarded by a lint rule.
+  Flag off: no change. No migration. ARCHITECTURE.md #67.
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by
@@ -66,7 +79,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   `/tools/admin` — a system tool with the shared floating bar (blue: ☰ "רענון
   הנתונים" · משתמשים · עסקים · 🔍), a chip in the tools row and the profile row,
   both for platform owners only. Never in "+"; `/profile/admin` forwards owners
-  and 404s everyone else (ARCHITECTURE.md #54). No migration.
+  and 404s everyone else (ARCHITECTURE.md #62). No migration.
 - **Platform admin 2 (in progress):** ☰ adds "סקירה" (user / business counts,
   new this week / month, signed in this week, blocked) and "יומן פעילות" (what
   platform admins did); a user can be blocked / unblocked (a Supabase ban — no
@@ -76,11 +89,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   and the password, then a request with 30 days to cancel (sign in and press
   "ביטול המחיקה"). A manager of a business with other members is told the
   business stays. The admin tool shows who is waiting. The real deletion after
-  30 days is only a plan (ARCHITECTURE.md #56). No migration.
-- **Email change (in progress):** "שינוי אימייל" in "החשבון שלי" — the new
+  30 days is only a plan (ARCHITECTURE.md #63). No migration.
+- **Email change (done):** "שינוי אימייל" in "החשבון שלי" — the new
   address and the password; the email changes only after the link sent to the
-  new address is opened. Not for employees added by phone. Full end-to-end test
-  waits for the Resend SMTP (ARCHITECTURE.md #57). No migration.
+  new address is opened. Not for employees added by phone. Tested end to end with
+  real mailboxes, both directions (ARCHITECTURE.md #69). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —
@@ -151,19 +164,35 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   Invite links, PR 3/5: the database core (links table, create / preview /
   join / revoke / remove-member functions, one ticketed role-guard exception);
   `organizations.kind` set at creation only (lists are `shopping_list`);
-  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #54.
+  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #64.
   Invite links, PR 4/5: the page `/i/<code>` (public; opening it never joins)
   and the join on "Continue" (identity only, so a newcomer with no org can
-  join; the list's org becomes active, then the list opens). "Already joined?"
+  join; the list opens in place — since the follow-up fix the active org is
+  NOT made the list, the joiner stays in (or, from an old list cookie, goes
+  back to) their own general space and shopping is added there; no general
+  space → nothing is installed). "Already joined?" (writes nothing)
   opens the list for members only and never joins (read-only function,
-  migration `20261215000006`). ARCHITECTURE #56.
+  migration `20261215000006`). ARCHITECTURE #65.
   Invite links, PR 5/5: sharing in the shopping list's ☰ menu — invite
   (WhatsApp / copy), open links with cancel by id, members with remove
   (managers only); "leave" for plain members while someone else stays (also
   from their only org); rename/delete for managers only, checked on the
   server too; the old menu if the sharing functions are missing; a calm "no
   longer have access" screen. Migration `20261215000007` (four functions).
-  ARCHITECTURE #57.
+  ARCHITECTURE #57. Follow-up: while the sharing answer loads, ☰ shows a
+  dimmed "loading sharing options…" row where "Invite" will be.
+  Joining a business by link (#68), PR 1 — database: one join link per
+  business (same `invite_links` table, `purpose = org_join`, valid until the
+  manager cancels it); "Continue" makes a pending request, never a membership;
+  only a holder of `members.manage` in that business approves (same role as a
+  manual add) or rejects. Migration `20261216000001`; Docker harness
+  `verify:org-join-sql`. PR 2 — the `/i/<code>` page for a business link:
+  "Continue" sends the request ("Request sent — waiting for the manager"); a
+  member goes straight in; a phone account is asked to have the manager add
+  them (`smoke:org-join`). PR 3 — the manager's screen in the staff tool (☰ →
+  "Join by link"): WhatsApp / copy / QR, new / cancel link, waiting requests
+  with approve / reject, and a banner on the employees screen
+  (`smoke:staff-join`).
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

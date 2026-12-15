@@ -3,7 +3,7 @@
 /**
  * The staff tool's floating bar — the shared bar (`@/components/floating-bar`)
  * on the staff tool's teal: ☰, a divider, then the daily sections (Employees /
- * Add). ☰ holds "Roles" (?view=roles), the occasional screen — like "Manage
+ * Add). ☰ holds "Join by link" (?view=join, #68) and "Roles" (?view=roles), the occasional screens — like "Manage
  * suppliers" behind the orders ☰.
  */
 import { useI18n } from "@/i18n";
@@ -23,7 +23,10 @@ export function StaffBar({
       <BarMenu
         label={t("staff.menu")}
         accent="teal"
-        items={[{ key: "roles", label: t("staff.tabRoles"), onSelect: () => onChange("roles") }]}
+        items={[
+          { key: "join", label: t("staff.tabJoin"), onSelect: () => onChange("join") },
+          { key: "roles", label: t("staff.tabRoles"), onSelect: () => onChange("roles") },
+        ]}
       />
       <BarDivider />
       <BarSegments

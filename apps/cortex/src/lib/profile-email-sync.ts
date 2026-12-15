@@ -3,7 +3,7 @@ import "server-only";
 /**
  * Keep `public.users.email` equal to the CONFIRMED sign-in address.
  *
- * A confirmed email change (#57) updates only `auth.users.email`. Nothing copies
+ * A confirmed email change (#69) updates only `auth.users.email`. Nothing copies
  * it to `public.users.email` — the column an org's admin reads through
  * `get_org_member_contacts` (#60) — so the staff screen would go on showing the
  * old address. This copies it over.

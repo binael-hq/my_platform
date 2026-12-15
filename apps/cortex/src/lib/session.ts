@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { mustSetPassword } from "@/lib/pending-password";
-import { emailConfirmOverdue } from "@/lib/email-confirm";
+import { assertMayAct } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
 
@@ -49,9 +49,9 @@ export interface Session {
  *   app/profile/s/[key]/page.tsx    -> requireSession()
  *   app/profile/admin/page.tsx      -> requireSession(), then the platform-owner
  *                                      check; owner → redirect to /tools/admin,
- *                                      anyone else 404 (ARCHITECTURE.md #46, #54)
+ *                                      anyone else 404 (ARCHITECTURE.md #46, #62)
  *   app/tools/admin/page.tsx        -> requireSession(), then the platform-owner
- *                                      check (404 otherwise; ARCHITECTURE.md #54)
+ *                                      check (404 otherwise; ARCHITECTURE.md #62)
  *   app/settings/page.tsx           -> requireSession()
  *   app/settings/appearance/page.tsx-> requireSession()
  *   app/settings/language/page.tsx  -> requireSession()
@@ -81,7 +81,7 @@ export interface Session {
  *                                      /login. Its join action does the same:
  *                                      a newcomer has no org yet, so
  *                                      requireSession() would send them to
- *                                      /no-organization (ARCHITECTURE.md #56).
+ *                                      /no-organization (ARCHITECTURE.md #65).
  *   app/layout.tsx                 -> not a page; renders chrome only and reads
  *                                      no identity. See its note.
  */
@@ -106,9 +106,9 @@ export async function requireSession(): Promise<Session> {
   //       NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true): past the 7 days, a self-signup
   //       that has not opened its link is held on /verify-email until it does.
   //       Same fresh getUser() read as (a.2), so confirming takes effect at once.
-  if (emailConfirmOverdue(user)) {
-    redirect("/verify-email");
-  }
+  //       The rule lives in lib/acting-user.ts (#67) — the one place every action,
+  //       page and route asks "may this user act" — so it is the same everywhere.
+  assertMayAct(user);
 
   // (b) Active organizations, through the SAME RLS-scoped client. Never the
   //     admin client: this question is "which orgs may THIS caller act in", and

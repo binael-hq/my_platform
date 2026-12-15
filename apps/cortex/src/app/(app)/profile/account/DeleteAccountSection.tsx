@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "מחיקת חשבון" in My account (ARCHITECTURE.md #56). Two states:
+ * "מחיקת חשבון" in My account (ARCHITECTURE.md #63). Two states:
  *   - No request: a destructive button opens a clear warning (what goes, the 30
  *     days to change your mind, and — for a manager of a business with other
  *     members — what happens to that business), a password field and the final

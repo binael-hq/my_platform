@@ -277,7 +277,7 @@ profile shows** (ARCHITECTURE.md #35).
   shared floating bar in blue (☰ "רענון הנתונים" · משתמשים · עסקים · 🔍), a
   chip in the tools row + the profile row for platform owners only (decoration;
   the page is the gate). `/profile/admin` → owners are redirected, everyone else
-  404. ARCHITECTURE.md #54. No migration.
+  404. ARCHITECTURE.md #62. No migration.
 - **Platform admin 2: built, not merged** (branch `feat/admin-tool-2`, on top
   of `feat/admin-tool`). ☰ "סקירה" (counts; week/month = last 7/30 days) and
   "יומן פעילות" (last 100 `platform_admin.*` ai_log rows); block / unblock per
@@ -287,12 +287,11 @@ profile shows** (ARCHITECTURE.md #35).
   `feat/account-deletion`, on top of `feat/admin-tool-2`). The request is
   `app_metadata.cortex_deletion_requested_at` (service role), password
   re-checked, audited. **Open:** the real deletion job after 30 days — planned in
-  ARCHITECTURE.md #56, not built. No migration.
-- **Email change: built, not merged** (branch `feat/email-change`, on top of
-  `feat/account-deletion`). GoTrue's confirmed email change; `/confirm`
-  type=email_change returns to My account. **Open:** the real email (Resend,
-  after 14.12) — set the "Change Email Address" template to the `/confirm`
-  token_hash link and test end to end (ARCHITECTURE.md #57). No migration.
+  ARCHITECTURE.md #63, not built. No migration.
+- **Email change: done** (#51). GoTrue's confirmed email change; `/confirm`
+  type=email_change returns to My account. Tested end to end with real
+  mailboxes, both directions; the Hebrew "Change Email Address" template is
+  saved in Supabase (ARCHITECTURE.md #69). No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
@@ -648,7 +647,7 @@ not the org's name. See ARCHITECTURE.md #38.
     Tested on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
     106/106 after the second review round (the backfill and its 13 checks
-    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #54.
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #64.
     - Second review round (#41): `organizations.kind` (`general` /
       `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
       option; `shopping.create_list` passes `shopping_list`), never changed
@@ -677,7 +676,7 @@ not the org's name. See ARCHITECTURE.md #38.
       manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
       (the trigger stays the second lock). Tests:
       `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
-      Docker Postgres (28). ARCHITECTURE.md #56.
+      Docker Postgres (28). ARCHITECTURE.md #65.
     - Review fixes (#48): "Already joined? Open the list" sends
       `mode=memberOnly` and the server calls only the read-only
       `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
@@ -709,6 +708,22 @@ not the org's name. See ARCHITECTURE.md #38.
       `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
       and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
       migration (`scripts/local-pg-with-pr40.sh`): 33 and 59. ARCHITECTURE.md #57.
+    - Follow-up (branch `fix/invites-join-stay-in-space`, no migration): the
+      join no longer sets the active-org cookie — a list is never the active
+      org (decision of the shell chat). The joiner stays in their own space;
+      the list opens in place (#40), and shopping is installed in the
+      joiner's current space (best effort) so the list can be found again.
+      Someone whose only org is the list lands in it (nothing to guess).
+      Review fixes: install only into a `general` active org; an old
+      `shopping_list` cookie is cleared (or pointed at the first `general`
+      org) so the joiner is back in their space; no `general` org → no
+      install; only "Continue" does any of it — "Already joined?" writes
+      nothing; Next redirect errors are re-thrown (`unstable_rethrow`). The
+      rule is `lib/join-space.ts` (`planJoinSpace`, smoke-tested). ☰
+      shows a dimmed loading row where "Invite" will be while the sharing
+      answer loads. ARCHITECTURE's duplicate numbers fixed: invite links
+      #54 → #64, invite page #56 → #65 (applied migrations keep their old
+      notes). ARCHITECTURE.md #65.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
@@ -723,6 +738,13 @@ not the org's name. See ARCHITECTURE.md #38.
       "You have no organization — ask an administrator to add you", has no
       way forward (no "create a list", no sign-out) and its own comment still
       calls it "unreachable today". It needs a real next step.
+    - Joining a business by link (ARCHITECTURE.md #68): a request the
+      manager approves. PR 1 — database (migration `20261216000001`:
+      `invite_links.purpose`, `org_join_requests`, eight functions; harness
+      `verify:org-join-sql`). PR 2 — the `/i/<code>` page for a business link
+      ("request sent, waiting for the manager"). PR 3 — the staff tool's
+      "Join link" section (WhatsApp / copy / QR / cancel / new) and pending
+      requests (approve / reject).
     - Open: listing an org's open links (for a "manage links" screen); `guest`
       mode; a tool other than `shopping` (needs its target check and preview
       name).

@@ -21,7 +21,8 @@
  */
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getCurrentUser, isPlatformOwner } from "@platform/auth";
+import { isPlatformOwner } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { buildCtx } from "@/cortex/build-ctx";
 import { getServerRuntime } from "@/cortex/server-runtime";
 import { ProfileView } from "./ProfileView";
@@ -38,7 +39,7 @@ export default async function ProfilePage() {
   // is no session, so `supabase` is present here in practice; the guard stays
   // defensive anyway.
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  const user = supabase ? await getActingUser(supabase) : null;
   const email = user?.email ?? "";
 
   let displayName: string | null = null;

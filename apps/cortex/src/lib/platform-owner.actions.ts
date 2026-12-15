@@ -2,7 +2,7 @@
 
 /**
  * "Am I a platform owner?" — for DECORATION only: the shell shows the
- * "ניהול מערכת" chip when this says yes (ARCHITECTURE.md #54). It is NOT a
+ * "ניהול מערכת" chip when this says yes (ARCHITECTURE.md #62). It is NOT a
  * guard: /tools/admin re-checks on the server and 404s everyone else, and every
  * admin action re-checks per call.
  *
@@ -12,11 +12,15 @@
  */
 import { isPlatformOwner } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getActingUser } from "@/lib/acting-user";
 
 export async function amIPlatformOwnerAction(): Promise<boolean> {
+  const db = await createSupabaseServerClient();
+  if (!db) return false;
+  // The one "may this user act" gate (#67), outside the try so its redirect
+  // is not swallowed.
+  if (!(await getActingUser(db))) return false;
   try {
-    const db = await createSupabaseServerClient();
-    if (!db) return false;
     return await isPlatformOwner(db);
   } catch {
     return false;

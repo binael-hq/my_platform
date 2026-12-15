@@ -5,14 +5,14 @@
  * Read through the RLS-scoped server client — the caller's own identity, never
  * the admin client:
  *   - the auth email (which account this is), a pending email change
- *     (`new_email`, #57) and a pending deletion request
- *     (app_metadata, lib/account-deletion.ts — ARCHITECTURE.md #56);
+ *     (`new_email`, #69) and a pending deletion request
+ *     (app_metadata, lib/account-deletion.ts — ARCHITECTURE.md #63);
  *   - for the deletion warning: the businesses where the caller is an ADMIN and
  *     other people are members too. A shopping list / training plan is its own
  *     small org (one list = one org) — those are counted apart as "shared", not
  *     shown as a business with employees.
  */
-import { getCurrentUser } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { requireSession } from "@/lib/session";
 import { syncProfileEmail } from "@/lib/profile-email-sync";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -77,7 +77,7 @@ export default async function AccountPage({
   searchParams: Promise<{ email?: string | string[] }>;
 }) {
   const session = await requireSession();
-  // Back from an email-change confirmation link (/confirm, #57).
+  // Back from an email-change confirmation link (/confirm, #69).
   const emailConfirmed = (await searchParams).email === "confirmed";
   // Safety net for the same copy /confirm does: a confirmation that reached us
   // some other way still ends with public.users.email = the confirmed address.
@@ -85,7 +85,7 @@ export default async function AccountPage({
   if (emailConfirmed) await syncProfileEmail(session.userId);
 
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  const user = supabase ? await getActingUser(supabase) : null;
   const requestedAt = deletionRequestedAt(user);
   const ctx = supabase ? await deletionContext(supabase, session.userId) : { businesses: [], sharedCount: 0 };
 
