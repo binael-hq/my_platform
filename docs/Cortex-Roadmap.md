@@ -683,7 +683,27 @@ not the org's name. See ARCHITECTURE.md #38.
       every dead link on "Continue" as well; `open_invite_as_member` checks
       exactly what join's member path checks (standalone, kind, tool
       installed). Tests: smoke 45, Docker 42.
-    - Next (PR 5/5): the "invite" button, the member list, remove and leave.
+    - PR 5/5 (sharing screens): MERGED (#52). In the
+      list's ☰ menu, for holders of `members.manage` in the list's org:
+      "Invite" (only when the org is a `shopping_list`; `create_invite_link`;
+      WhatsApp or copy), "Open links" (expiry + cancel, by link id; the code
+      never leaves the database), "List members" (display names, "Remove"
+      for non-managers), rename and delete. Plain members: "Leave list"
+      (`leave_list_org`: not a manager, someone else stays; allowed even when
+      it is their only org). No "leave" for a manager or the last member; a
+      manager is told to remove the others, then delete the list. Rename /
+      delete also check `members.manage` on the server (`requireListManager`)
+      before writing; #40's policies refuse them in the database. **#40's
+      migration must be applied BEFORE `20261215000004` and every later join
+      migration.** If the sharing function is MISSING in the database, the
+      menu is today's (rename, clear, delete), with no error; any other
+      failure gives the short menu (no rename / delete). A list that is no longer readable shows
+      "You no longer have access". Every intent takes a LIST id (or a link
+      id); the server reads the org under RLS. Migration `20261215000007`
+      (renamed from `20261212000000`): `list_open_invite_links`, `revoke_invite_link_by_id`,
+      `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
+      and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
+      migration (`scripts/local-pg-with-pr40.sh`): 33 and 59. ARCHITECTURE.md #57.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
@@ -693,6 +713,11 @@ not the org's name. See ARCHITECTURE.md #38.
       until then.
     - Open: hiding `shopping_list` orgs in the org switcher (reads `kind`;
       a `packages/auth` change).
+    - Open (found in PR 5 review, not built): someone who leaves their ONLY
+      org (they came by a link) lands on `/no-organization`. That screen says
+      "You have no organization — ask an administrator to add you", has no
+      way forward (no "create a list", no sign-out) and its own comment still
+      calls it "unreachable today". It needs a real next step.
     - Open: listing an org's open links (for a "manage links" screen); `guest`
       mode; a tool other than `shopping` (needs its target check and preview
       name).

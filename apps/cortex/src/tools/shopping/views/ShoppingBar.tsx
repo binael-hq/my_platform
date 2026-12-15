@@ -88,6 +88,10 @@ export function ShoppingBar({
   onDelete,
   onClearBought,
   onSetType,
+  onInvite,
+  onOpenLinks,
+  onMembers,
+  onLeave,
   toBuyNames,
   disabled,
 }: {
@@ -100,12 +104,20 @@ export function ShoppingBar({
   boughtCount: number | null;
   showBought: boolean;
   onToggleBought: () => void;
-  onRename: () => void;
-  onDelete: () => void;
+  /** Managers only (ARCHITECTURE.md #57) — omitted → not in the menu. */
+  onRename?: () => void;
+  /** Managers only — omitted → not in the menu. */
+  onDelete?: () => void;
   /** "Clear bought" in the menu (asks first); disabled while nothing is bought. */
   onClearBought: () => void;
   /** "List type" in the menu — omitted while types are unavailable. */
   onSetType?: () => void;
+  /** Sharing (managers only) — each omitted → not in the menu. */
+  onInvite?: () => void;
+  onOpenLinks?: () => void;
+  onMembers?: () => void;
+  /** "Leave list" — every member; omitted → not in the menu. */
+  onLeave?: () => void;
   /** The list's items still to buy — never suggested again while adding. */
   toBuyNames: readonly string[];
   /** The same bar, not yet usable — while the list itself loads (BarPlaceholder). */
@@ -129,12 +141,20 @@ export function ShoppingBar({
         accent={ACCENT}
         size={SIZE}
         disabled={disabled}
+        // The order of share.ts listMenuKeys; an item whose handler is
+        // omitted is not offered (rename / delete / sharing: managers only).
         items={[
-          { key: "rename", label: t("shopping.renameList"), onSelect: onRename },
+          ...(onRename ? [{ key: "rename", label: t("shopping.renameList"), onSelect: onRename }] : []),
           ...(onSetType ? [{ key: "type", label: t("shopping.listType"), onSelect: onSetType }] : []),
           // Nothing bought = nothing to clear.
           { key: "clear", label: t("shopping.clearBought"), onSelect: onClearBought, disabled: noBought },
-          { key: "delete", label: t("shopping.deleteList"), onSelect: onDelete, danger: true },
+          ...(onInvite ? [{ key: "invite", label: t("shopping.invite"), onSelect: onInvite }] : []),
+          ...(onOpenLinks ? [{ key: "openLinks", label: t("shopping.openLinks"), onSelect: onOpenLinks }] : []),
+          ...(onMembers ? [{ key: "members", label: t("shopping.members"), onSelect: onMembers }] : []),
+          ...(onLeave ? [{ key: "leave", label: t("shopping.leaveList"), onSelect: onLeave }] : []),
+          ...(onDelete
+            ? [{ key: "delete", label: t("shopping.deleteList"), onSelect: onDelete, danger: true }]
+            : []),
         ]}
       />
       <BarDivider />
