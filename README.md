@@ -151,8 +151,9 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   Invite links, PR 4/5: the page `/i/<code>` (public; opening it never joins)
   and the join on "Continue" (identity only, so a newcomer with no org can
   join; the list opens in place — since the follow-up fix the active org is
-  NOT changed, the joiner stays in their own space and shopping is added
-  there). "Already joined?"
+  NOT made the list, the joiner stays in (or, from an old list cookie, goes
+  back to) their own general space and shopping is added there; no general
+  space → nothing is installed). "Already joined?" (writes nothing)
   opens the list for members only and never joins (read-only function,
   migration `20261215000006`). ARCHITECTURE #63.
   Invite links, PR 5/5: sharing in the shopping list's ☰ menu — invite

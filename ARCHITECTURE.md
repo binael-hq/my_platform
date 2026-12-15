@@ -1682,16 +1682,29 @@ who just signed up has no org, and `requireSession()` would send them to
 own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
 code cannot reach the log (#62's trigger stays the second lock). On success the
-action does NOT touch the active org (`ORG_COOKIE`): a list is never the active
-org. The joiner stays in their own space and the list opens in place, in the
-shopping tool, which reads lists from every org (#40). With no cookie yet,
-`requireSession()` keeps its default, the earliest membership — the joiner's own
-space, older than the list. A person whose ONLY org is the list (no `general`
-org) lands in it, because there is nothing else; nothing is guessed or created
-for them. So the list can be found again, the action also adds the tool to the
-joiner's CURRENT space (`installApp`, per person, idempotent; best effort — a
-failure never hides a join that worked). (Until this change the action set the
-cookie to the list's org; a cookie already set that way is left as it is.) A
+list opens in place, in the shopping tool, which reads lists from every org
+(#40), and a list is never made the active org. After a real join ("Continue";
+never after "Already joined?", which writes nothing at all) the action reads the
+joiner's own memberships under RLS, earliest first, and resolves the active org
+exactly as `requireSession()` does (`ORG_COOKIE` if it names one of them, else
+the earliest). The rule (`lib/join-space.ts`, `planJoinSpace`):
+- active org is `general` → the cookie is left as it is; the tool is added there;
+- active org is not `general` (a `shopping_list` cookie left by the first
+  version of the join, which made the list active) and the joiner HAS a
+  `general` org → back to their first `general` org: the cookie is cleared when
+  that org is already the default (the earliest membership), else pointed at
+  it; the tool is added there, never in a list;
+- no `general` org at all → nothing is changed and nothing is installed; the
+  list just opens (it is then the active org only because it is all they have).
+
+"Added" is `installAppFor` (`lib/installed-apps-core.ts`, server-only — it
+takes user and org as parameters, so it is never a server action): per person,
+idempotent, so the list can be found again from the joiner's own space. The
+whole step is best effort — the join already succeeded — but Next's own
+redirect / notFound errors are re-thrown (`unstable_rethrow`) before anything
+is logged.
+
+A
 dead link — unknown, cancelled, expired, used, or its inviter no longer
 allowed to invite — gets ONE line, "no longer valid", on the page and on
 "Continue" alike, so a non-member learns nothing about why (a member never sees

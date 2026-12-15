@@ -17,11 +17,14 @@
  * The code is a secret: never logged, never put in a message. The only thing the
  * form sends is the code; the user's id never comes from the form.
  */
-import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { getCurrentUser, signOut } from "@platform/auth";
 import type { MessageKey } from "@/i18n";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { installApp } from "@/lib/installed-apps.actions";
+import { ORG_COOKIE } from "@/lib/cookies";
+import { installAppFor } from "@/lib/installed-apps-core";
+import { planJoinSpace } from "@/lib/join-space";
 import { mustSetPassword } from "@/lib/pending-password";
 import { landingAfterSignIn } from "@/lib/post-auth-next";
 import {
@@ -38,9 +41,12 @@ export interface JoinInviteState {
   error: MessageKey | null;
 }
 
+/** Same lifetime and attributes as the client-side org switch (lib/cookies.ts). */
+const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
+
 /**
  * "Continue": join through the link as the signed-in user and open the list in
- * place — the active org stays what it was (#63). Not signed in → the
+ * place. A list never becomes the active org (#63, settleJoinerSpace). Not signed in → the
  * login screen, coming back here after. Already a member → straight to the list
  * (the database answers success and does not use the link up).
  * With mode=memberOnly (the "already joined" button) nothing is ever joined or
@@ -66,7 +72,8 @@ export async function joinInviteAction(
   // "Already joined? Open the list" sends mode=memberOnly: then the server only
   // ever calls the READ-ONLY open_invite_as_member — no join, no used link —
   // and a non-member gets the one "no longer valid" line.
-  const result = await joinInviteCore(supabase, code, joinModeFromForm(formData.get("mode")));
+  const mode = joinModeFromForm(formData.get("mode"));
+  const result = await joinInviteCore(supabase, code, mode);
   if (!result.ok) {
     if (result.notAuthenticated) redirect(inviteAuthHref(code, "login"));
     // The kind only — never the code.
@@ -74,25 +81,63 @@ export async function joinInviteAction(
     return { error: joinErrorKey(result.code) };
   }
 
-  // The active org is NOT changed (ARCHITECTURE.md #63): a list is never the
-  // active org. The joiner stays in their own space, and the list opens in place
-  // in the shopping tool, which reads lists from every org (#40). With no
-  // ORG_COOKIE yet, requireSession() keeps its usual default (the earliest
-  // membership — the joiner's own space, which is older than the list). Only a
-  // person whose ONLY org is this list ends up in it — there is nowhere else.
-  //
-  // So the list can be found again later, the tool is also added to the
-  // joiner's CURRENT space (per person, idempotent; the join already installed
-  // it in the list's org). Best effort: a failure here must not undo or hide a
-  // join that succeeded — the list opens either way.
-  if (result.toolKey) {
-    try {
-      await installApp(result.toolKey);
-    } catch {
-      console.error("joinInviteAction: tool install in the current space failed");
-    }
-  }
+  // "Already joined? Open the list" WRITES NOTHING: no cookie, no install.
+  // Only a real join ("Continue") settles the space (ARCHITECTURE.md #63).
+  if (mode === "join") await settleJoinerSpace(supabase, user.id, result.toolKey);
   redirect(result.destination);
+}
+
+/**
+ * After a join: a list is never the active org (ARCHITECTURE.md #63). The rule
+ * is lib/join-space.ts `planJoinSpace`:
+ *  - active org (cookie, else earliest membership) is `general` → it stays; the
+ *    tool is added there.
+ *  - active org is a `shopping_list` (a cookie left by the old join) and the
+ *    user has a `general` org → back to it (the cookie is cleared, or pointed at
+ *    the first `general` org when that is not the default); the tool is added
+ *    there, never in the list.
+ *  - no `general` org at all → nothing is changed or installed; the list opens.
+ * The list itself opens in place either way (shopping reads every org, #40).
+ *
+ * Best effort: the join has already succeeded, so a failure here is logged (no
+ * code, no ids) and the list still opens. Next's own control flow (a redirect /
+ * notFound thrown from inside) is re-thrown first, never swallowed.
+ */
+async function settleJoinerSpace(
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
+  userId: string,
+  toolKey: string | null,
+): Promise<void> {
+  try {
+    // The caller's OWN active memberships, through RLS, earliest first — the
+    // same read and order requireSession() uses to pick the active org.
+    const res = await supabase
+      .from("memberships")
+      .select("organization_id, created_at, organizations(kind)")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true });
+    if (res.error) throw new Error(res.error.message);
+    const rows = (res.data ?? []) as Array<{
+      organization_id: string;
+      organizations: { kind: string | null } | Array<{ kind: string | null }> | null;
+    }>;
+    const memberships = rows.map((r) => {
+      const org = Array.isArray(r.organizations) ? r.organizations[0] : r.organizations;
+      return { orgId: String(r.organization_id), kind: org?.kind ?? null };
+    });
+
+    const jar = await cookies();
+    const plan = planJoinSpace({ memberships, cookie: jar.get(ORG_COOKIE)?.value });
+    if (plan.cookie.action === "clear") jar.delete(ORG_COOKIE);
+    if (plan.cookie.action === "set") {
+      // Same attributes as the org switcher's cookie (lib/cookies.ts).
+      jar.set(ORG_COOKIE, plan.cookie.orgId, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
+    }
+    if (toolKey && plan.installOrgId) await installAppFor(userId, plan.installOrgId, toolKey);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("joinInviteAction: settling the joiner's space failed");
+  }
 }
 
 /**

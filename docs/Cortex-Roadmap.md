@@ -709,7 +709,13 @@ not the org's name. See ARCHITECTURE.md #38.
       org (decision of the shell chat). The joiner stays in their own space;
       the list opens in place (#40), and shopping is installed in the
       joiner's current space (best effort) so the list can be found again.
-      Someone whose only org is the list lands in it (nothing to guess). ☰
+      Someone whose only org is the list lands in it (nothing to guess).
+      Review fixes: install only into a `general` active org; an old
+      `shopping_list` cookie is cleared (or pointed at the first `general`
+      org) so the joiner is back in their space; no `general` org → no
+      install; only "Continue" does any of it — "Already joined?" writes
+      nothing; Next redirect errors are re-thrown (`unstable_rethrow`). The
+      rule is `lib/join-space.ts` (`planJoinSpace`, smoke-tested). ☰
       shows a dimmed loading row where "Invite" will be while the sharing
       answer loads. ARCHITECTURE's duplicate numbers fixed: invite links
       #54 → #62, invite page #56 → #63 (applied migrations keep their old
