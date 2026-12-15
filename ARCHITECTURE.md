@@ -1591,7 +1591,7 @@ The raw message is never shown, and the code is never logged. The page lives in 
 
 "Already joined? Open the list" (offered only to a signed-in visitor of a link
 that reads as dead) sends `mode=memberOnly`. The server then calls only
-`open_invite_as_member` (migration `20261211000003`): READ-ONLY, it answers
+`open_invite_as_member` (migration `20261215000006`): READ-ONLY, it answers
 where the link leads for an active member of its org and nothing else, so that
 button can never join anyone or use a link up, even if the link is valid. It
 checks exactly what `join_invite_link` checks before its "already a member"

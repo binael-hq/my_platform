@@ -640,7 +640,7 @@ not the org's name. See ARCHITECTURE.md #38.
       (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
       existing `auth_user_has_permission` (a small copy remains only to ask
       about another person, by decision).
-    - PR 4/5 (the page and the join): IN REVIEW (draft, on top of #41).
+    - PR 4/5 (the page and the join): MERGED (#48).
       `/i/<code>` shows "<inviter> invited you to the list '<list>'" through
       `get_public_invite` only; one line for every dead link; signed out →
       sign in / sign up with `next=/i/<code>`; signed in → "Continue",
@@ -656,7 +656,7 @@ not the org's name. See ARCHITECTURE.md #38.
       Docker Postgres (28). ARCHITECTURE.md #56.
     - Review fixes (#48): "Already joined? Open the list" sends
       `mode=memberOnly` and the server calls only the read-only
-      `open_invite_as_member` (migration `20261211000003`, NOT applied): a
+      `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
       member gets the list, anyone else the one "no longer valid" line; it
       can never join or use a link. The service worker never caches `/i/…`
       or any address with `next`. The code does reach Vercel's request logs

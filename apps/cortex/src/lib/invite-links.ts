@@ -10,7 +10,7 @@
 import type { MessageKey } from "@/i18n";
 import { loginPathWithNext } from "./post-auth-next";
 
-/** The code's shape, the same as the table's CHECK (20261211000001). */
+/** The code's shape, the same as the table's CHECK (20261215000004). */
 const INVITE_CODE_SHAPE = /^[A-Za-z0-9_-]{32}$/;
 
 /** True only for a string that could be a code. Anything else never reaches the DB. */
@@ -98,7 +98,7 @@ export function joinModeFromForm(raw: unknown): JoinMode {
   return raw === MEMBER_ONLY ? "memberOnly" : "join";
 }
 
-/** Every refusal `join_invite_link` raises, as its exact message (20261211000001). */
+/** Every refusal `join_invite_link` raises, as its exact message (20261215000004). */
 const JOIN_ERRORS = [
   "invite_invalid",
   "invite_revoked",

@@ -134,7 +134,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   and the join on "Continue" (identity only, so a newcomer with no org can
   join; the list's org becomes active, then the list opens). "Already joined?"
   opens the list for members only and never joins (read-only function,
-  migration `20261211000003`, not applied yet). ARCHITECTURE #56.
+  migration `20261215000006`). ARCHITECTURE #56.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

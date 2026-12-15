@@ -36,7 +36,7 @@ begin
   end if;
 
   -- EXACTLY the checks join_invite_link runs before its "already an active
-  -- member" answer (20261211000001, section 5): the link exists; its org is
+  -- member" answer (20261215000004, section 5): the link exists; its org is
   -- alive, still standalone, of the tool's kind (shopping_list); the tool is
   -- still installed there; the target is still there. Then: the caller is an
   -- ACTIVE member of that org. Anything else: the one answer.
