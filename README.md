@@ -23,6 +23,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   progress):** migration `20261215000008` (written, NOT applied yet) makes the
   function return nothing in a shopping list's or training plan's org, so their
   owner never gets the emails of people who joined by link.
+- **Personal space for everyone (in progress):** every account always has one
+  personal space (kind `personal`, one per user) that cannot be hidden or left —
+  only account deletion removes it. Made at signup, when a manager adds an
+  employee, on a first Google sign-in, and as a safety net on every app entry; a
+  new employee lands in the business first. Migration `20261215000009`
+  (written, NOT applied yet). ARCHITECTURE.md #64.
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by

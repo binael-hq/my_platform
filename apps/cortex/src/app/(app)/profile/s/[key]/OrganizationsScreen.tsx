@@ -23,6 +23,8 @@ interface OrgRow {
   id: string;
   name: string;
   isAdmin: boolean;
+  /** The user's own space (#64): labelled, and never offered for removal. */
+  personal: boolean;
 }
 
 export function OrganizationsScreen({
@@ -49,7 +51,11 @@ export function OrganizationsScreen({
       <div className="flex flex-col gap-md">
       <div className="flex flex-col gap-xs rounded-lg bg-card p-xs">
         {orgs.map((org) => {
-          const role = org.isAdmin ? t("profile.roleAdmin") : t("profile.roleMember");
+          const role = org.personal
+            ? t("profile.personalSpace")
+            : org.isAdmin
+              ? t("profile.roleAdmin")
+              : t("profile.roleMember");
           const active = org.id === activeOrgId;
           const content = (
             <>
@@ -63,6 +69,20 @@ export function OrganizationsScreen({
           // The ACTIVE row carries no remove control on purpose: hiding the
           // org you're currently in would strand the active-org cookie, which
           // is out of scope here — switch away first, then remove it.
+          // The PERSONAL SPACE never has one either (#64): it goes only with the
+          // account; the server and the database refuse it anyway.
+          if (org.personal && !active) {
+            return (
+              <button
+                key={org.id}
+                type="button"
+                onClick={() => switchTo(org.id)}
+                className="flex min-w-0 items-center justify-between rounded-lg px-md py-sm type-heading text-muted interactive"
+              >
+                {content}
+              </button>
+            );
+          }
           return active ? (
             <div
               key={org.id}

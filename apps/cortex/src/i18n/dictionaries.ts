@@ -387,6 +387,8 @@ const he = {
     contactPlaceholder: "הוספת אימייל או טלפון",
     roleAdmin: "מנהל",
     roleMember: "חבר",
+    // The user's own space (#64): always there, never removed.
+    personalSpace: "המרחב האישי",
     // Status tags under the name (stage 1a). Shift positions are the manager's own
     // names, shown as typed — only "owner" is a translated key.
     statusOwner: "בעל מסעדה",
@@ -443,6 +445,7 @@ const he = {
     hideOrgConfirm: "להסיר את הארגון הזה מהרשימה? אפשר לשחזר אותו בהמשך.",
     hideOrgNotAllowed: "אינך מורשה להסיר את הארגון הזה",
     hideOrgLastOrg: "אי אפשר להסיר את הארגון האחרון שלך",
+    hideOrgPersonal: "המרחב האישי נשאר תמיד. הוא נמחק רק עם מחיקת החשבון",
     hideOrgHasMembers: "אי אפשר להסיר ארגון שיש בו חברים נוספים",
     hideOrgFailed: "הסרת הארגון נכשלה, נסה שוב",
     hideOrgNotConfigured: "המערכת אינה מחוברת לשרת",
@@ -912,6 +915,7 @@ const en: Messages = {
     contactPlaceholder: "Add email or phone",
     roleAdmin: "Admin",
     roleMember: "Member",
+    personalSpace: "Personal space",
     statusOwner: "Restaurant owner",
     editProfile: "Edit profile",
     nameLabel: "Name",
@@ -963,6 +967,7 @@ const en: Messages = {
     hideOrgConfirm: "Remove this organization from your list? You can restore it later.",
     hideOrgNotAllowed: "You're not allowed to remove this organization",
     hideOrgLastOrg: "You can't remove your last organization",
+    hideOrgPersonal: "Your personal space always stays. It goes only when you delete your account",
     hideOrgHasMembers: "You can't remove an organization that has other members",
     hideOrgFailed: "Removing the organization failed, please try again",
     hideOrgNotConfigured: "The app is not connected to a server",

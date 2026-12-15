@@ -78,13 +78,12 @@ export async function GET(request: Request) {
   }
   if (result.outcome !== "ok") redirect(await failTo("failed"));
 
-  // A brand-new account (first Google sign-in, never in any org) gets the same
-  // personal space as a regular signup (#58). On failure: sign out and say so —
-  // the next Google sign-in retries (the account still has no membership).
+  // An account without a personal space (a first Google sign-in, a removed
+  // employee, an older account) gets one, as a regular signup does (#58, #64).
+  // On failure with nowhere to go: sign out and say so — the next sign-in retries.
   let provisioned: Awaited<ReturnType<typeof provisionNewAccountIfNeeded>>;
   try {
     provisioned = await provisionNewAccountIfNeeded({
-      rlsDb: supabase,
       serviceDb: createCortexAdminClient(),
       userId: user.id,
     });

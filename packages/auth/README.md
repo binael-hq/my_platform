@@ -87,6 +87,15 @@ split as above (`actingClient` = the actor's JWT for the RLS-scoped checks;
   its first admin. Optional `input.kind` (`OrganizationKind`: `general` default,
   `shopping_list` for a list's own org) is set at creation only; the database
   refuses any later change (migration `20261215000003`, ARCHITECTURE.md #54).
+  Never `personal` (see below).
+- `ensurePersonalOrganization(serviceClient, userId)` →
+  `{ error, organizationId, created }` — makes sure the user HAS their personal
+  space (kind `personal`, `personal_owner_id` = the user, named after them),
+  idempotent; the only way such an org is made. `signUpWithNewOrganization`
+  takes `personal: true` for the signup org, and `addMemberToOrg` calls this
+  for the employee. Hide / leave refuse it with `personalOrg`.
+  `getUserOrganizations` now returns each org's `kind`. Migration
+  `20261215000009`, ARCHITECTURE.md #64.
 - `hideOrganizationForCurrentUser(actingClient, serviceClient, input)` →
   `{ error }` — **soft-deletes the ORG** (`organizations.deleted_at`). Solo orgs
   only; refuses on `cannotHideLastOrg` / `orgHasOtherMembers`.

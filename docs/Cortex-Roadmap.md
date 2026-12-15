@@ -62,7 +62,7 @@ a member of a child reads nothing of the parent's.
 | 4e | tighten client grants: Cortex tables + future public tables | — | DONE, pushed |
 | 3b | `events.org_id` NOT NULL + add `ai_log.org_id` | YES | DONE, pushed |
 | 5 | forbid role-assignment escalation (trigger, NOT the split — see (3)); delete `users.view` | YES (2) | DONE, pushed |
-| 6 | personal organization on signup (trigger + role bundle) | no (4) | not a blocker — see below |
+| 6 | personal organization on signup (trigger + role bundle) | in progress — ARCHITECTURE.md #64 (one function + DB guards, not a trigger) | migration `20261215000009` written, not applied |
 | 7 | Cortex -> real DB -> auth -> inventory end-to-end | — | IN PROGRESS (7a-7d pushed) |
 | 7a | `Ctx` scoped by `org_id`; `instance_id` demoted to audit metadata | — | DONE, pushed |
 | 7b | auth + active-org resolution; per-page `requireSession()` guards | — | DONE, pushed |

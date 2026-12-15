@@ -3,10 +3,11 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@platform/auth";
+import { ensurePersonalOrganization, getCurrentUser } from "@platform/auth";
 import { mustSetPassword } from "@/lib/pending-password";
 import { emailConfirmOverdue } from "@/lib/email-confirm";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { ORG_COOKIE } from "@/lib/cookies";
 
 /**
@@ -130,27 +131,40 @@ export async function requireSession(): Promise<Session> {
   //     here. Without the filter, "first by created_at" could return a colleague's
   //     membership and hand this session the wrong org. RLS does not restrict to
   //     the caller's own rows; this line does.
-  const res = await supabase
-    .from("memberships")
-    .select("id, organization_id, created_at")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true });
+  //     The org's kind rides along (the organizations SELECT policy is "member
+  //     of", so the caller reads their own orgs' kind): `personal` marks the
+  //     user's own space (#64).
+  const readMemberships = async () => {
+    const res = await supabase
+      .from("memberships")
+      .select("id, organization_id, created_at, organizations(kind)")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true });
+    if (res.error) {
+      throw new Error(`requireSession (memberships): ${res.error.message}`);
+    }
+    return (res.data ?? []) as unknown as Array<{
+      id: string;
+      organization_id: string;
+      created_at: string;
+      organizations: { kind: string } | null;
+    }>;
+  };
+  let memberships = await readMemberships();
 
-  if (res.error) {
-    throw new Error(`requireSession (memberships): ${res.error.message}`);
+  // (b.2) THE SAFETY NET (#64): every account always has a personal space. One
+  //       that has none (an older account, an employee whose space was not made
+  //       at creation) gets it here, on its next entry — the same
+  //       ensurePersonalOrganization every path uses, so never a second one.
+  //       Best-effort: a failure (e.g. before migration 20261215000009) never
+  //       blocks the app, and is not retried by this server for a few minutes.
+  if (!memberships.some((m) => m.organizations?.kind === "personal")) {
+    const created = await ensurePersonalSpace(user.id);
+    if (created) memberships = await readMemberships();
   }
-  const memberships = (res.data ?? []) as Array<{
-    id: string;
-    organization_id: string;
-    created_at: string;
-  }>;
 
   // (c) Zero memberships -> an explicit, translated state. NOT an empty dashboard.
-  //     Unreachable today: there is no self-service signup, so every account is
-  //     provisioned WITH a membership (by add-member or createOrganization). It
-  //     becomes reachable the day signup exists, and a blank screen then would
-  //     read as a bug rather than as the accurate statement "you are in no org".
-  //     Handled by redirecting to a page that says so.
+  //     Only if the safety net above could not make the personal space.
   if (memberships.length === 0) {
     redirect("/no-organization");
   }
@@ -179,11 +193,17 @@ export async function requireSession(): Promise<Session> {
   //         the caller's own active memberships falls through to memberships[0].
   //         RLS already excluded soft-deleted memberships and inactive orgs, so a
   //         match is inherently a valid, active org owned by this user.
+  //
+  //         NO VALID COOKIE (#64): the earliest org that is NOT the personal
+  //         space — a new employee or an invited user lands in the business they
+  //         were invited to, not their own space. Only the personal space -> it.
   const activeOrgCookie = (await cookies()).get(ORG_COOKIE)?.value;
   const active =
     (activeOrgCookie
       ? memberships.find((m) => m.organization_id === activeOrgCookie)
-      : undefined) ?? memberships[0]!;
+      : undefined) ??
+    memberships.find((m) => m.organizations?.kind !== "personal") ??
+    memberships[0]!;
 
   // (f) Admin status in the ACTIVE org. This is the "a page that wants more asks
   //     for more, explicitly" the Session header promises — a deliberate second
@@ -212,4 +232,27 @@ export async function requireSession(): Promise<Session> {
   const isAdmin = (adminRes.data ?? []).length > 0;
 
   return { userId: user.id, orgId: active.organization_id, isAdmin };
+}
+
+/** After a failure, this server skips the safety net for a while (ms). */
+const ENSURE_BACKOFF_MS = 5 * 60 * 1000;
+let ensureSkipUntil = 0;
+
+/**
+ * (b.2)'s call: make the user's personal space if it is missing. True when it
+ * was just created (read the memberships again). Never throws.
+ */
+async function ensurePersonalSpace(userId: string): Promise<boolean> {
+  if (Date.now() < ensureSkipUntil) return false;
+  try {
+    const res = await ensurePersonalOrganization(createCortexAdminClient(), userId);
+    if (res.error) {
+      ensureSkipUntil = Date.now() + ENSURE_BACKOFF_MS;
+      return false;
+    }
+    return res.created;
+  } catch {
+    ensureSkipUntil = Date.now() + ENSURE_BACKOFF_MS;
+    return false;
+  }
 }

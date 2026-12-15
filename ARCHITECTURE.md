@@ -1804,3 +1804,61 @@ row marks it; a future `training_plan` kind is excluded by the kind check
 anyway. Failing closed: a list or plan row inside a business would only hide that
 business's emails from its manager. No app change — staff and shifts read the
 same RPC, and a business manager's result is unchanged.
+
+## 64. Every User Always Has One Personal Space, Which They Cannot Leave
+
+**Decision:** Every account has exactly one personal space — a root org of the
+new kind `personal`, owned by the user (`organizations.personal_owner_id`,
+unique, set once, `on delete cascade` from `users`). Migration
+`20261215000009`. It is made by ONE function, `ensurePersonalOrganization`
+(@platform/auth, service client, idempotent; a concurrent second call hits the
+unique index and returns the existing space), called from every path:
+- **signup** (incl. signup through an invite link `/i/<code>`):
+  `signUpWithNewOrganization(..., { personal: true })` — the signup org IS the
+  space (owner filled in right after the user exists, before the membership);
+- **an employee added by a manager** (staff tool, incl. a phone worker):
+  `addMemberToOrg` calls it AFTER the business membership, for a new account and
+  for an existing one that lacks a space;
+- **Google**: `provisionNewAccountIfNeeded` now asks "has no personal space"
+  (not "never in any org"), so a removed employee or an older account gets one;
+- **every app entry**: `requireSession` calls it when none of the user's
+  memberships is `personal` (a safety net; on failure it backs off for 5 minutes
+  per server and never blocks the app).
+
+The space cannot be hidden or left: `hideOrganizationForCurrentUser` /
+`leaveOrganizationForCurrentUser` return `personalOrg`, the organizations
+screen shows it as "המרחב האישי" with no remove control, and the database refuses
+it for every caller (triggers `organizations_personal_guard`,
+`memberships_personal_guard`): no `deleted_at` on the org or on the owner's
+membership, and nobody but the owner may join it. Only deleting the account
+removes it (cascade).
+
+Landing: with no valid org cookie, `requireSession` now picks the earliest org
+that is NOT the personal space, so a new employee or an invited user lands in the
+business they were invited to. After that, which space opens is the shell's
+"last space" (not this decision).
+
+A personal space is not a business: `get_org_member_contacts` already answers
+only for `kind = 'general'` (#60), so it never returns member emails, and the
+admin tool's businesses list / counts leave it out.
+
+Backfill: an existing org is marked `personal` only when it is unambiguous —
+root, `general`, not hidden, named exactly like the user, created within 10
+minutes of the account, the user its admin and only member ever, no child org,
+no plan, no list — and only if exactly one org qualifies. Everyone else gets a NEW
+space at their next sign-in; nothing is guessed.
+
+Before the migration is applied the code degrades to today's behaviour: signup
+falls back to an ordinary org, `ensurePersonalOrganization` fails softly, and
+the org's `kind` (which exists since #54) is read as before.
+
+**Reasoning:** One marked space per user gives the shell a stable "home" that
+cannot disappear, and keeps businesses and personal data apart. Doing it in one
+function plus a safety net means every path — including ones added later — ends
+in the same state, and the database guards make "cannot leave" true even for a
+server bug or the service key.
+
+**Open point:** a personal space cannot take other members (the DB refuses), so
+the staff tool there cannot add employees: a new owner creates a business from
+the organizations screen. Existing personal spaces were marked only where the
+user is the sole member, so no current business is affected.
