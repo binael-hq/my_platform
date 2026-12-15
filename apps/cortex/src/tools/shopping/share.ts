@@ -93,6 +93,8 @@ export type ListMenuKey =
   | "type"
   | "clear"
   | "invite"
+  /** A dimmed "loading…" row where the sharing items will appear. */
+  | "sharingLoading"
   | "openLinks"
   | "members"
   | "leave"
@@ -106,8 +108,11 @@ export type MenuAccess = "loading" | "failed" | ListSharing;
 
 /**
  * Which items the ☰ menu shows.
- *  - loading / failed: only what every member may do (type, clear) — never
- *                 rename / delete on a guess.
+ *  - loading:     what every member may do (type, clear), then a dimmed
+ *                 "loading…" row where "invite" would be — never rename /
+ *                 delete / invite on a guess, and the menu does not look
+ *                 finished while it is still asking.
+ *  - failed:      only what every member may do (type, clear).
  *  - not available (the sharing functions are missing in the database):
  *                 exactly the menu from before sharing existed (rename, type,
  *                 clear, delete), no error. The server still checks
@@ -120,7 +125,8 @@ export type MenuAccess = "loading" | "failed" | ListSharing;
 export function listMenuKeys(opts: { access: MenuAccess; typesAvailable: boolean }): ListMenuKey[] {
   const { access, typesAvailable } = opts;
   const type: ListMenuKey[] = typesAvailable ? ["type"] : [];
-  if (access === "loading" || access === "failed") return [...type, "clear"];
+  if (access === "loading") return [...type, "clear", "sharingLoading"];
+  if (access === "failed") return [...type, "clear"];
   if (!access.available) return ["rename", ...type, "clear", "delete"];
   if (!access.hasAccess) return [...type, "clear"];
   if (access.canManage) {

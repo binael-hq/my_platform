@@ -1,5 +1,5 @@
 /**
- * /i/<code> — where an invite link lands (ARCHITECTURE.md #54, #56). PUBLIC: the
+ * /i/<code> — where an invite link lands (ARCHITECTURE.md #64, #65). PUBLIC: the
  * visitor may have no session. It deliberately does NOT call requireSession().
  *
  * It lives in the `(auth)` group (the bare layout with the wordmark, like /join),
