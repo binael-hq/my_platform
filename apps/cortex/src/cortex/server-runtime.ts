@@ -157,7 +157,7 @@ function build(): DataLayer {
     registerApp(tasksManifest, createTasksIntents(tasksLogic), createTasksListeners(tasksLogic));
   }
   // Staff reads through the RLS client directly (not the CortexDb), because it uses
-  // @platform/auth's multi-table getOrganizationMembers — see staff/logic.ts. It also
+  // the multi-table listOrgMembersWithContacts (lib/org-members.ts) — see staff/logic.ts. It also
   // takes the `service` client for the privileged add_member writes (user/profile/
   // membership), while the role assignment inside addMemberToOrg runs on the RLS client.
   // loginLinks: the first-login link (service client mints the recovery token;
