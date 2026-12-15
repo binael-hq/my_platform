@@ -399,10 +399,15 @@ export function createStaffLogic({
       return { requests: await listJoinRequests((await getRls()) as unknown as JoinDb, ctx.orgId) };
     },
 
-    async decideJoinRequest(input, _ctx) {
-      // The request id says which org; the database refuses one that is not of
-      // an org the caller manages ("not found"), whatever the active org.
-      const r = await decideJoinRequest((await getRls()) as unknown as JoinDb, input.requestId, input.decision);
+    async decideJoinRequest(input, ctx) {
+      // Only a request of the ACTIVE org (ctx.orgId): the screen lists those,
+      // and the ai_log row is written under ctx.orgId, so a manager of two
+      // businesses cannot decide A's request while B is active (review of
+      // #68). The database then checks members.manage in the request's org.
+      const db = (await getRls()) as unknown as JoinDb;
+      const waiting = await listJoinRequests(db, ctx.orgId);
+      if (!waiting.some((r) => r.id === input.requestId)) return { error: "notFound" };
+      const r = await decideJoinRequest(db, input.requestId, input.decision);
       return { error: "error" in r ? r.error : null };
     },
   };

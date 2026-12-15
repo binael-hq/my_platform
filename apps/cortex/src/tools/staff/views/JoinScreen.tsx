@@ -10,11 +10,14 @@
  *              admin of a business, #60) and Approve / Reject. Approving adds
  *              the person exactly as "Add employee" does (the Member role).
  *
+ * Mounted only while this section is open (FullScreen), so the link is read
+ * only when the manager looks at it.
+ *
  * Every call goes through `runIntentAction` (ctx from the session; the org is
- * ALWAYS the active one) to one database function that checks members.manage
+ * ALWAYS the active one; a decision only for a request of the active org) to one database function that checks members.manage
  * in that org. This screen decides nothing; it shows the answers.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { runIntentAction } from "@/cortex/actions";
 import { useI18n } from "@/i18n";
@@ -47,7 +50,7 @@ const DECISION_REFUSAL: Record<JoinDecisionRefusal, MessageKey> = {
   notBusiness: "staff.joinNotBusiness",
   returningLastAdmin: "staff.joinReturningLastAdmin",
   noMemberRole: "staff.joinNoMemberRole",
-  staffAccount: "staff.joinRequestGone",
+  staffAccount: "staff.joinStaffAccount",
 };
 
 type LinkAnswer = { code: string | null; error: JoinLinkRefusal | null };
@@ -83,6 +86,8 @@ function LinkCard() {
   const mounted = useMounted();
   const { data, isLoading, isError } = useJoinLink();
   const [busy, setBusy] = useState(false);
+  // In-flight guard that two fast taps cannot both pass (state updates later).
+  const busyRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const [refusal, setRefusal] = useState<MessageKey | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
@@ -94,12 +99,14 @@ function LinkCard() {
   const notBusiness = data?.error === "notBusiness";
 
   async function write(intent: "staff.create_join_link" | "staff.revoke_join_link") {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setFailed(false);
     setRefusal(null);
     setCopied(null);
     const res = await runIntentAction(intent, {});
+    busyRef.current = false;
     if (!mounted.current) return;
     setBusy(false);
     setConfirm(null);
@@ -215,15 +222,18 @@ function RequestsList() {
   const mounted = useMounted();
   const { requests, isLoading, isError } = useJoinRequests();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const [refusal, setRefusal] = useState<MessageKey | null>(null);
 
   async function decide(id: string, decision: "approve" | "reject") {
-    if (busyId) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusyId(id);
     setFailed(false);
     setRefusal(null);
     const res = await runIntentAction("staff.decide_join_request", { requestId: id, decision });
+    busyRef.current = false;
     if (!mounted.current) return;
     setBusyId(null);
     if (!res.ok) {

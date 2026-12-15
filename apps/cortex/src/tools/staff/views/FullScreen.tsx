@@ -49,9 +49,9 @@ export function FullScreen(_props: ToolViewProps) {
       <div className={show("roles")}>
         <RolesScreen />
       </div>
-      <div className={show("join")}>
-        <JoinScreen />
-      </div>
+      {/* Mounted only while open: the link (a secret) is read, and logged as a
+          redacted ai_log row, only when the manager actually looks at it. */}
+      {section === "join" ? <JoinScreen /> : null}
       <StaffBar section={section} onChange={go} />
     </>
   );

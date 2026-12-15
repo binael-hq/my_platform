@@ -114,5 +114,6 @@
   "joinRequestGone": "This request was already handled.",
   "joinReturningLastAdmin": "This person was the business's last manager, so they can't come back this way.",
   "joinNoMemberRole": "The business has no \"Member\" role, so the request can't be approved.",
-  "joinFailed": "Something went wrong. Try again."
+  "joinFailed": "Something went wrong. Try again.",
+  "joinStaffAccount": "This account was added by phone and can't join by link. Add them by hand under \"Add\"."
 }

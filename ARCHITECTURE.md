@@ -1948,7 +1948,7 @@ the link with WhatsApp / copy / QR (`components/QrCode`), "new link" and
 "cancel link" (each after a confirmation), and the waiting requests with name,
 phone, email and Approve / Reject. Five intents (`staff.get_join_link`,
 `create_join_link`, `revoke_join_link`, `list_join_requests`,
-`decide_join_request`), always on `ctx.orgId` and the RLS client, each one
+`decide_join_request`), always on `ctx.orgId` (a decision only for a request of the active org) and the RLS client, each one
 database function (`tools/staff/join-requests-core.ts`, `smoke:staff-join`);
 expected refusals come back as results the screen explains. The code and the
 requests (names, emails, phones) are redacted from `ai_log` (`redactInLog`).
