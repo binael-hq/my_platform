@@ -136,6 +136,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   full-height tick target, named row actions; open findings in the roadmap.
   Invite links started (PR 1/5): only the list's manager may rename or delete
   a list, enforced in the database (migration `20261215000002`).
+  Invite links, PR 3/5: the database core (links table, create / preview /
+  join / revoke / remove-member functions, one ticketed role-guard exception);
+  `organizations.kind` set at creation only (lists are `shopping_list`);
+  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #54.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).
