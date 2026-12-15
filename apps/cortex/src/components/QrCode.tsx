@@ -1,5 +1,7 @@
 /**
- * A QR code as an inline SVG — a SERVER component (no client JS). The matrix
+ * A QR code as an inline SVG. No hooks and no browser APIs, so it renders on
+ * the server (profile card) and in client components too (staff join link,
+ * #68 — there the `qrcode` library ships in that screen's bundle). The matrix
  * comes from the `qrcode` library; the modules are drawn in `currentColor` on the
  * theme-independent code tokens (`text-code-ink` on `bg-code-paper`), so the code
  * stays dark-on-light — scannable — in every theme, with no hard-coded colour.

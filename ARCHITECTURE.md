@@ -1942,6 +1942,19 @@ line. The joiner's active space is never touched: after approval the business
 just appears in their org switcher. Pure logic in `lib/org-join.ts`
 (`smoke:org-join`).
 
+**The manager's screen** is the staff tool's "Join by link" section
+(`?view=join`, from ☰; a banner on the employees screen when requests wait):
+the link with WhatsApp / copy / QR (`components/QrCode`), "new link" and
+"cancel link" (each after a confirmation), and the waiting requests with name,
+phone, email and Approve / Reject. Five intents (`staff.get_join_link`,
+`create_join_link`, `revoke_join_link`, `list_join_requests`,
+`decide_join_request`), always on `ctx.orgId` (a decision only for a request of the active org) and the RLS client, each one
+database function (`tools/staff/join-requests-core.ts`, `smoke:staff-join`);
+expected refusals come back as results the screen explains. The code and the
+requests (names, emails, phones) are redacted from `ai_log` (`redactInLog`).
+The staff tool stays admin-only, so a plain member never sees this screen; the
+database rule (`members.manage` in that org) is the boundary underneath.
+
 **Reasoning:** A business link is passed around (WhatsApp groups, a QR on the
 wall), so whoever holds it must not get in: the manager is the gate, every
 time. Reusing the table, the code generator, the page and the "only on a tap"
