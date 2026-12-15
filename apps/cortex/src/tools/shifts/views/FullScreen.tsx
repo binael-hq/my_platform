@@ -15,6 +15,8 @@
  *                              (EmployeeWeekScreen, the default) and "Shifts"
  *                              (the regular shifts, read-only).
  *   neither                  → "you're not in the shifts tool".
+ *   personal space (any)     → "the tool works inside a business" + create
+ *                              one (stage 3) — checked first.
  *
  * `isAdmin` / `isEmployee` only decide what to OFFER (like time_entries'
  * isAdmin): RLS still gates every row — reads are open to the org, writes need
@@ -31,15 +33,18 @@ import { EmployeeWeekScreen } from "./EmployeeWeekScreen";
 import { EmployeeShiftsScreen } from "./EmployeeShiftsScreen";
 import { QuestionsScreen } from "./QuestionsScreen";
 import { NotInToolScreen } from "./NotInToolScreen";
+import { PersonalSpaceScreen } from "./PersonalSpaceScreen";
 import { AvailabilityScreen } from "./AvailabilityScreen";
 
 // userId/orgId arrive as props but are NOT sent to the action — the server
 // derives identity from the session cookie. The two flags are widened LOCALLY
 // (the shared ToolViewProps type stays untouched), exactly as time_entries does.
 export function FullScreen({
+  orgId,
   isAdmin,
   isEmployee,
-}: ToolViewProps & { isAdmin: boolean; isEmployee: boolean }) {
+  isPersonal = false,
+}: ToolViewProps & { isAdmin: boolean; isEmployee: boolean; isPersonal?: boolean }) {
   const {
     section,
     employeeSection,
@@ -54,6 +59,8 @@ export function FullScreen({
     openShift,
     clearAdd,
   } = useShiftsNav();
+
+  if (isPersonal) return <PersonalSpaceScreen />;
 
   if (!isAdmin) {
     if (!isEmployee) return <NotInToolScreen />;
@@ -86,7 +93,7 @@ export function FullScreen({
       screen = <PositionsScreen />;
       break;
     case "employees":
-      screen = <EmployeesScreen />;
+      screen = <EmployeesScreen orgId={orgId} />;
       break;
     case "availability":
       screen = <AvailabilityScreen week={week} onWeekChange={setWeek} />;
@@ -96,6 +103,7 @@ export function FullScreen({
         <ShiftEditScreen shiftId={shiftId} onGoToPositions={() => go("positions")} />
       ) : (
         <ShiftsScreen
+          orgId={orgId}
           day={day}
           onDayChange={setDay}
           onOpenShift={openShift}

@@ -44,16 +44,20 @@ import {
   useMounted,
   type WriteErrorCode,
 } from "./shared";
+import { JoinBanner } from "./JoinBanner";
 
 const WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export function ShiftsScreen({
+  orgId,
   day,
   onDayChange,
   onOpenShift,
   openAdd,
   onAddOpened,
 }: {
+  /** The active business — scopes the join banner's "not now". */
+  orgId: string;
   /** The selected weekday from the URL, or null = today. */
   day: number | null;
   onDayChange: (weekday: number) => void;
@@ -119,6 +123,7 @@ export function ShiftsScreen({
         title={t("shifts.name")}
         action={<AddButton label={t("shifts.addShift")} onClick={() => setAdding(true)} />}
       />
+      <JoinBanner orgId={orgId} />
 
       {/* Day strip — Sunday first; grid columns follow the page direction. */}
       <div role="tablist" aria-label={t("shifts.daysLabel")} className="grid grid-cols-7 gap-2xs">

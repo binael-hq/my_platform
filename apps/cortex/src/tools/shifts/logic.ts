@@ -59,6 +59,9 @@ export interface OrgMember {
   userId: string;
   email: string;
   displayName: string | null;
+  /** Holds an admin role in this org (a manager) — the "joined but not in the
+   * tool" banner counts only non-managers. */
+  isAdmin: boolean;
 }
 
 /** A member taking part in shifts (a shift_employees row). */
@@ -66,6 +69,15 @@ export interface Employee {
   id: string;
   userId: string;
   accessLevel: AccessLevel;
+  /** Stage 3: when the manager marked them "left" (ISO); null = active. A left
+   * employee keeps the row (past schedules), but is not offered anywhere new. */
+  leftAt: string | null;
+}
+
+/** "Left" / "Return" (stage 3) — replaces deleting an employee. */
+export interface SetEmployeeLeftInput {
+  id: string;
+  left: boolean;
 }
 
 /** One "employee can fill position" link (a shift_employee_positions row). */
@@ -349,7 +361,7 @@ export interface ShiftsLogic {
   listEmployees(input: ListInput, ctx: Ctx): Promise<Employee[]>;
   addEmployees(input: AddEmployeesInput, ctx: Ctx): Promise<AddEmployeesResult>;
   setAccessLevel(input: SetAccessLevelInput, ctx: Ctx): Promise<{ id: string }>;
-  removeEmployee(input: IdInput, ctx: Ctx): Promise<{ id: string }>;
+  setEmployeeLeft(input: SetEmployeeLeftInput, ctx: Ctx): Promise<Employee>;
 
   listEmployeePositions(input: ListInput, ctx: Ctx): Promise<EmployeePosition[]>;
   listMyPositions(input: ListInput, ctx: Ctx): Promise<Position[]>;
@@ -378,6 +390,7 @@ function toEmployee(row: DbRow): Employee {
     id: String(row.id),
     userId: String(row.user_id),
     accessLevel: row.access_level === "shift_lead" ? "shift_lead" : "employee",
+    leftAt: row.left_at == null ? null : String(row.left_at),
   };
 }
 
@@ -482,15 +495,17 @@ export function createShiftsLogic({
   emit: Emit;
   /** The per-user RLS client factory — server-side only (throws on the client). */
   getRls: () => Promise<SupabaseClient>;
-  /** Puts the tool on the added employees' home screen (service client —
-   *  install-logic.ts). Server-side only; a throwing stub on the client. */
-  installShiftsFor: (userIds: string[], ctx: Ctx) => Promise<void>;
+  /** Puts the tool on the added employees' home screen, or takes it off on
+   *  "left" (service client — install-logic.ts). Server-side only; a throwing
+   *  stub on the client. */
+  installShiftsFor: (userIds: string[], ctx: Ctx, action?: "install" | "uninstall") => Promise<void>;
 }): ShiftsLogic {
   // --- stage-2 helpers (the acting EMPLOYEE's own rows) -------------------
-  /** The acting user's shift_employees row, or a thrown "notInTool". */
+  /** The acting user's ACTIVE shift_employees row, or a thrown "notInTool" — an
+   * employee marked "left" (stage 3) is no longer in the tool. */
   async function myEmployeeRow(ctx: Ctx): Promise<{ id: string }> {
     const [me] = await db.select(EMPLOYEES_TABLE, { org_id: ctx.orgId, user_id: ctx.userId });
-    if (!me) throw new Error("shifts: notInTool");
+    if (!me || me.left_at != null) throw new Error("shifts: notInTool");
     return { id: String(me.id) };
   }
 
@@ -562,8 +577,9 @@ export function createShiftsLogic({
       // What the screens OFFER, never what the DB allows (RLS decides that).
       // shift_employees is readable by every org member, so this read works for
       // a plain employee too.
+      // An employee marked "left" (stage 3) is not in the tool any more.
       const rows = await db.select(EMPLOYEES_TABLE, { org_id: ctx.orgId, user_id: ctx.userId });
-      return { isAdmin: ctx.isAdmin, isEmployee: rows.length > 0 };
+      return { isAdmin: ctx.isAdmin, isEmployee: rows.some((r) => r.left_at == null) };
     },
 
     // --- the employee's week (stage 2) --------------------------------------
@@ -848,6 +864,7 @@ export function createShiftsLogic({
         userId: m.userId,
         email: m.email,
         displayName: m.displayName,
+        isAdmin: m.roles.some((r) => r.isAdmin),
       }));
     },
 
@@ -869,7 +886,7 @@ export function createShiftsLogic({
             ...ownership(ctx, new Date().toISOString()),
             user_id: userId,
           });
-          result.created.push({ id, userId, accessLevel: "employee" });
+          result.created.push({ id, userId, accessLevel: "employee", leftAt: null });
         } catch {
           result.failed.push(userId);
         }
@@ -892,10 +909,50 @@ export function createShiftsLogic({
       return { id: input.id };
     },
 
-    async removeEmployee(input, _ctx) {
-      // "Remove from the tool": deletes the row; its position links cascade.
-      await db.delete(EMPLOYEES_TABLE, { id: input.id });
-      return { id: input.id };
+    async setEmployeeLeft(input, ctx) {
+      // Stage 3: "left" REPLACES deleting an employee (deleting would erase their
+      // past schedules and submissions). The row stays; left_at marks it.
+      //
+      // The RLS update is the gate: `update` returns only the rows the DB really
+      // changed, so a caller without shifts.manage changes nothing and gets
+      // "denied" — and ONLY after a real change does the service client touch the
+      // employee's home screen (the #51 rule, now both ways).
+      // Already in the asked state → nothing to change (keeps the ORIGINAL
+      // leave date; no side effects). Readable by every member, so this read
+      // reveals nothing new.
+      const [current] = await db.select(EMPLOYEES_TABLE, { id: input.id, org_id: ctx.orgId });
+      if (!current) throw new Error("shifts: denied");
+      if ((current.left_at != null) === input.left) return toEmployee(current);
+
+      const now = new Date().toISOString();
+      const [row] = await db.update(
+        EMPLOYEES_TABLE,
+        { id: input.id, org_id: ctx.orgId },
+        { left_at: input.left ? now : null, updated_at: now },
+      );
+      if (!row) throw new Error("shifts: denied");
+      const employee = toEmployee(row);
+
+      if (input.left) {
+        // A MANAGER who also works shifts and leaves the rota keeps the tool:
+        // they still run it. Their admin role decides (manager-only read, the
+        // same per-user client as the member list).
+        // The "left" itself is already saved: a failing lookup must not turn
+        // it into a reported failure. On doubt the tool STAYS (safe side).
+        let isManager = true;
+        try {
+          const members = await listOrgMembersWithContacts(await getRls(), ctx.orgId);
+          isManager = members.some(
+            (m) => m.userId === employee.userId && m.roles.some((r) => r.isAdmin),
+          );
+        } catch (err) {
+          console.error("[shifts] left: manager lookup failed; tool kept", err);
+        }
+        if (!isManager) await installShiftsFor([employee.userId], ctx, "uninstall");
+      } else {
+        await installShiftsFor([employee.userId], ctx, "install");
+      }
+      return employee;
     },
 
     // --- employee ↔ position links ------------------------------------------
@@ -909,7 +966,7 @@ export function createShiftsLogic({
       // shows ("the tool manages, the profile shows"). Not in the tool, or in it
       // with no positions → []. In display order, ties by name.
       const [me] = await db.select(EMPLOYEES_TABLE, { org_id: ctx.orgId, user_id: ctx.userId });
-      if (!me) return [];
+      if (!me || me.left_at != null) return [];
       const links = await db.select(EMPLOYEE_POSITIONS_TABLE, {
         org_id: ctx.orgId,
         employee_id: String(me.id),

@@ -15,11 +15,17 @@ const BATCH_MAX = 500;
 
 const position = z.object({ id: z.string(), name: z.string(), position: z.number() });
 const accessLevel = z.enum(["employee", "shift_lead"]);
-const employee = z.object({ id: z.string(), userId: z.string(), accessLevel });
+const employee = z.object({
+  id: z.string(),
+  userId: z.string(),
+  accessLevel,
+  leftAt: z.string().nullable(),
+});
 const orgMember = z.object({
   userId: z.string(),
   email: z.string(),
   displayName: z.string().nullable(),
+  isAdmin: z.boolean(),
 });
 const employeePosition = z.object({
   id: z.string(),
@@ -309,11 +315,12 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       handler: (input, ctx) => logic.setAccessLevel(input, ctx),
     }),
     defineIntent({
-      name: "shifts.remove_employee",
-      description: "Remove a member from the shifts tool (their positions go with them)",
-      input: id,
-      output: id,
-      handler: (input, ctx) => logic.removeEmployee(input, ctx),
+      name: "shifts.set_employee_left",
+      description:
+        "Manager: mark an employee as having left the shifts tool (left = true) or bring them back (left = false). Nothing is deleted: past schedules keep their name. A left employee is not offered for new shifts and the tool leaves their home screen",
+      input: z.object({ id: z.string().min(1), left: z.boolean() }),
+      output: employee,
+      handler: (input, ctx) => logic.setEmployeeLeft(input, ctx),
     }),
 
     // --- employee ↔ position links ------------------------------------------
