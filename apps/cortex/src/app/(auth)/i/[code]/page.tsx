@@ -58,13 +58,15 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
   const state = invitePageState({ codeOk, failed, row, signedIn: user !== null });
 
   // Not a valid list invite: is it a business's join link? (#68)
-  let business: BusinessInviteState | null = null;
+  let business: BusinessInviteState | { kind: "unavailable" } | null = null;
   if (supabase && state.kind === "invalid" && codeOk) {
     const res = await supabase.rpc("get_public_org_invite", { p_code: code });
     if (res.error) {
-      // Never the code. A missing function (migration not applied yet) lands
-      // here too: the page then shows the one "no longer valid" line.
+      // Never the code. A failed lookup is "try again later", like the list
+      // path — never "no longer valid", which would send people to ask the
+      // manager for a new link (review of #68).
       console.error("InvitePage (get_public_org_invite) failed", res.error.message);
+      business = { kind: "unavailable" };
     } else {
       const orgRow = ((res.data ?? []) as PublicOrgInviteRow[])[0] ?? null;
       business = businessInviteState(orgRow, user !== null);

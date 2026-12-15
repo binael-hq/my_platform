@@ -79,8 +79,8 @@ function Headline({ listName, inviterName }: { listName: string; inviterName: st
 function BusinessHeadline({ orgName, inviterName }: { orgName: string; inviterName: string | null }) {
   const { t } = useI18n();
   const text = inviterName
-    ? t("invite.businessTitle").replace("{inviter}", inviterName).replace("{org}", orgName)
-    : t("invite.businessTitleNoInviter").replace("{org}", orgName);
+    ? t("invite.businessTitle").replace(/\{inviter\}|\{org\}/g, (m) => (m === "{org}" ? orgName : inviterName))
+    : t("invite.businessTitleNoInviter").replace("{org}", () => orgName);
   return <h1 className="text-center type-title text-ink">{text}</h1>;
 }
 
