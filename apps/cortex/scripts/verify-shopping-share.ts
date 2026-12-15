@@ -79,7 +79,8 @@ async function as(pg: PgClient, role: DbRole, userId: string | null, sql: string
     return { data: res.rows as unknown, error: null };
   } catch (err) {
     await pg.query("rollback");
-    return { data: null, error: { message: (err as Error).message } };
+    const e = err as Error & { code?: string };
+    return { data: null, error: { message: e.message, code: e.code ?? null } };
   }
 }
 
@@ -168,11 +169,12 @@ const CALLS: Record<string, { sql: string; scalar: boolean }> = {
   leave_list_org: { sql: "select public.leave_list_org($1) as v", scalar: true },
 };
 
-/** The core's client, backed by Postgres as `userId` — like share-logic.ts. */
-function dbAs(pg: PgClient, userId: string): ShareDb {
+/** The core's client, backed by Postgres as `userId` — like share-logic.ts.
+ *  `calls` swaps the SQL (e.g. to call a function that does not exist). */
+function dbAs(pg: PgClient, userId: string, calls = CALLS): ShareDb {
   return {
     async rpc(fn, args) {
-      const call = CALLS[fn];
+      const call = calls[fn];
       if (!call) throw new Error(`unknown function ${fn}`);
       const r = await as(pg, "authenticated", userId, call.sql, Object.values(args));
       if (r.error) return r;
@@ -280,7 +282,12 @@ async function main(): Promise<void> {
     const ownerDb = dbAs(pg, owner);
     const sOwner = await getListSharing(ownerDb, L.list);
     check("the owner is a manager of the list", sOwner.hasAccess && sOwner.canManage, JSON.stringify(sOwner));
-    check("the list can be shared (its org is a shopping_list)", sOwner.canShare && sOwner.memberCount === 4, JSON.stringify(sOwner));
+    check("the list can be shared (its org is a shopping_list)", sOwner.canShare && sOwner.memberCount === 4 && sOwner.available, JSON.stringify(sOwner));
+    const noFn = { ...CALLS, get_org_member_names: { sql: "select * from public.get_org_member_names_not_here($1)", scalar: false } };
+    const sMissing = await getListSharing(dbAs(pg, owner, noFn), L.list);
+    check("a sharing function missing in the database → 'not available' (today's menu)", !sMissing.available && sMissing.hasAccess, JSON.stringify(sMissing));
+    const broken = { ...CALLS, get_org_member_names: { sql: "select 1/0", scalar: false } };
+    check("any other database failure → an error (the short menu)", await threw(() => getListSharing(dbAs(pg, owner, broken), L.list)));
     check(
       "the member list: 4 people, names only, managers marked",
       sOwner.members.length === 4 &&
@@ -407,6 +414,8 @@ async function main(): Promise<void> {
     check("a plain member with others on the list leaves", "left" in lPlain, JSON.stringify(lPlain));
     check("after: the list is gone for them", !(await canSeeList(pg, plain, L.list)));
     check("…and the screen gets 'no access'", !(await getListSharing(plainDb, L.list)).hasAccess);
+    const lStranger = await as(pg, "authenticated", stranger, "select public.leave_list_org($1)", [L.org]);
+    check("a stranger calling leave directly → 'not a member' (checked before any lock)", lStranger.error?.message === "leave_not_member", JSON.stringify(lStranger));
     const lAgain = await leaveList(plainDb, L.list);
     check("leaving again → 'not a member'", "error" in lAgain && lAgain.error === "notMember", JSON.stringify(lAgain));
     const sAfter = await getListSharing(ownerDb, L.list);

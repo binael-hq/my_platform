@@ -11,7 +11,9 @@
 import assert from "node:assert/strict";
 import {
   NO_ACCESS,
+  SHARING_MISSING,
   canRemove,
+  isMissingFunction,
   createInviteRefusal,
   inviteUrl,
   leaveRefusal,
@@ -41,7 +43,7 @@ async function check(name: string, fn: () => void | Promise<void>): Promise<void
   console.log(`ok  ${name}`);
 }
 
-type Answer = { data: unknown; error: { message: string } | null };
+type Answer = { data: unknown; error: { message: string; code?: string } | null };
 function fakeDb(
   orgId: string | null,
   answers: Record<string, Answer>,
@@ -66,6 +68,7 @@ const sharing = (over: Partial<ListSharing>): ListSharing => ({
   canShare: true,
   memberCount: 2,
   members: [],
+  available: true,
   ...over,
 });
 
@@ -93,8 +96,20 @@ async function main(): Promise<void> {
   await check("still loading: only what every member may do", () => {
     assert.deepEqual(listMenuKeys({ access: "loading", typesAvailable: true }), ["type", "clear"]);
   });
-  await check("sharing read failed (function missing): the menu from before sharing", () => {
-    assert.deepEqual(listMenuKeys({ access: "unavailable", typesAvailable: true }), ["rename", "type", "clear", "delete"]);
+  await check("the sharing functions missing in the database: the menu from before sharing", () => {
+    assert.deepEqual(listMenuKeys({ access: SHARING_MISSING, typesAvailable: true }), ["rename", "type", "clear", "delete"]);
+  });
+  await check("any other failure (network, server): the short menu, no rename / delete", () => {
+    assert.deepEqual(listMenuKeys({ access: "failed", typesAvailable: true }), ["type", "clear"]);
+  });
+  await check("'missing function' is only PGRST202 / 42883 / their words", () => {
+    assert.equal(isMissingFunction({ message: "x", code: "PGRST202" }), true);
+    assert.equal(isMissingFunction({ message: "x", code: "42883" }), true);
+    assert.equal(isMissingFunction({ message: "Could not find the function public.get_org_member_names(p_org_id) in the schema cache" }), true);
+    assert.equal(isMissingFunction({ message: "function public.get_org_member_names(uuid) does not exist" }), true);
+    assert.equal(isMissingFunction({ message: "fetch failed" }), false);
+    assert.equal(isMissingFunction({ message: "canceling statement due to statement timeout", code: "57014" }), false);
+    assert.equal(isMissingFunction(null), false);
   });
   await check("no access: nothing that writes the list", () => {
     assert.deepEqual(listMenuKeys({ access: NO_ACCESS, typesAvailable: false }), ["clear"]);
@@ -165,10 +180,14 @@ async function main(): Promise<void> {
     const { db } = fakeDb("org", { get_org_member_names: { data: null, error: { message: "member_not_allowed" } } });
     assert.equal((await getListSharing(db, "L")).hasAccess, false);
   });
-  await check("sharing: the function missing → throws (the screen falls back)", async () => {
+  await check("sharing: the function missing → 'not available' (today's menu)", async () => {
     const { db } = fakeDb("org", {
-      get_org_member_names: { data: null, error: { message: "Could not find the function public.get_org_member_names" } },
+      get_org_member_names: { data: null, error: { message: "Could not find the function", code: "PGRST202" } },
     });
+    assert.deepEqual(await getListSharing(db, "L"), SHARING_MISSING);
+  });
+  await check("sharing: any other failure → throws (the short menu)", async () => {
+    const { db } = fakeDb("org", { get_org_member_names: { data: null, error: { message: "fetch failed" } } });
     await assert.rejects(() => getListSharing(db, "L"));
   });
   const rows = [
@@ -183,6 +202,7 @@ async function main(): Promise<void> {
       canShare: true,
       memberCount: 2,
       members: [],
+      available: true,
     });
     assert.deepEqual(calls[0], ["get_org_member_names", { p_org_id: "org-1" }]);
   });

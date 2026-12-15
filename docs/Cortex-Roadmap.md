@@ -660,15 +660,17 @@ not the org's name. See ARCHITECTURE.md #38.
       it is their only org). No "leave" for a manager or the last member; a
       manager is told to remove the others, then delete the list. Rename /
       delete also check `members.manage` on the server (`requireListManager`)
-      before writing; #40's policies refuse them in the database. If the
-      sharing functions are missing or fail, the menu is today's (rename,
-      clear, delete), with no error. A list that is no longer readable shows
+      before writing; #40's policies refuse them in the database. **#40's
+      migration must be applied BEFORE `20261211000001` and every later join
+      migration.** If the sharing function is MISSING in the database, the
+      menu is today's (rename, clear, delete), with no error; any other
+      failure gives the short menu (no rename / delete). A list that is no longer readable shows
       "You no longer have access". Every intent takes a LIST id (or a link
       id); the server reads the org under RLS. Migration `20261212000000`
       (NOT applied): `list_open_invite_links`, `revoke_invite_link_by_id`,
       `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
       and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
-      migration (`scripts/local-pg-with-pr40.sh`): 30 and 56. ARCHITECTURE.md #57.
+      migration (`scripts/local-pg-with-pr40.sh`): 33 and 59. ARCHITECTURE.md #57.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
@@ -678,6 +680,11 @@ not the org's name. See ARCHITECTURE.md #38.
       until then.
     - Open: hiding `shopping_list` orgs in the org switcher (reads `kind`;
       a `packages/auth` change).
+    - Open (found in PR 5 review, not built): someone who leaves their ONLY
+      org (they came by a link) lands on `/no-organization`. That screen says
+      "You have no organization — ask an administrator to add you", has no
+      way forward (no "create a list", no sign-out) and its own comment still
+      calls it "unreachable today". It needs a real next step.
     - Open: listing an org's open links (for a "manage links" screen); `guest`
       mode; a tool other than `shopping` (needs its target check and preview
       name).

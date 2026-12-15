@@ -20,7 +20,9 @@
  */
 import {
   NO_ACCESS,
+  SHARING_MISSING,
   createInviteRefusal,
+  isMissingFunction,
   leaveRefusal,
   removeMemberRefusal,
   type CreateInviteResult,
@@ -35,7 +37,7 @@ export interface ShareDb {
   rpc(
     fn: string,
     args: Record<string, unknown>,
-  ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+  ): PromiseLike<{ data: unknown; error: { message: string; code?: string | null } | null }>;
   /** The list's org as the user sees it under RLS; null = not readable. */
   listOrgId(listId: string): Promise<string | null>;
   /** The org's kind as the user sees it under RLS (#41: fixed at creation). */
@@ -79,8 +81,8 @@ interface MemberRow {
 
 /**
  * May I see / manage / share this list? Managers also get the member list.
- * Throws when a sharing function is missing or fails — the screen then shows
- * the menu from before sharing existed (share.ts, "unavailable").
+ * The function MISSING in the database → SHARING_MISSING (the menu from before
+ * sharing). Any other failure throws (the screen shows the short menu).
  */
 export async function getListSharing(db: ShareDb, listId: string): Promise<ListSharing> {
   const orgId = await db.listOrgId(listId);
@@ -88,6 +90,7 @@ export async function getListSharing(db: ShareDb, listId: string): Promise<ListS
   const res = await db.rpc("get_org_member_names", { p_org_id: orgId });
   if (res.error) {
     if (res.error.message.trim() === "member_not_allowed") return NO_ACCESS;
+    if (isMissingFunction(res.error)) return SHARING_MISSING;
     throw failed("get_org_member_names", res.error.message);
   }
   const rows = (Array.isArray(res.data) ? res.data : []) as MemberRow[];
@@ -103,7 +106,7 @@ export async function getListSharing(db: ShareDb, listId: string): Promise<ListS
       }))
     : [];
   const canShare = (await db.orgKind(orgId)) === "shopping_list";
-  return { hasAccess: true, canManage, canShare, memberCount: rows.length, members };
+  return { hasAccess: true, canManage, canShare, memberCount: rows.length, members, available: true };
 }
 
 /** A new invite link to this list. */

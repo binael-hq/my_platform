@@ -33,6 +33,12 @@ export interface ListSharing {
   memberCount: number;
   /** Filled for managers only (the only ones the screen shows it to). */
   members: ListMember[];
+  /**
+   * false = the sharing functions are NOT in the database (20261212000000 not
+   * applied yet): the menu from before sharing. Only a missing function says
+   * so; any other failure is an error (the short menu).
+   */
+  available: boolean;
 }
 
 export const NO_ACCESS: ListSharing = {
@@ -41,7 +47,29 @@ export const NO_ACCESS: ListSharing = {
   canShare: false,
   memberCount: 0,
   members: [],
+  available: true,
 };
+
+/** The list is readable, but the database has no sharing functions yet. */
+export const SHARING_MISSING: ListSharing = {
+  hasAccess: true,
+  canManage: false,
+  canShare: false,
+  memberCount: 0,
+  members: [],
+  available: false,
+};
+
+/**
+ * Is this database error "the function does not exist"? PostgREST says
+ * PGRST202 ("Could not find the function … in the schema cache"); Postgres
+ * itself says 42883 ("function … does not exist"). Nothing else counts.
+ */
+export function isMissingFunction(error: { message: string; code?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  return /could not find the function|function [^ ]+ does not exist/i.test(error.message);
+}
 
 /** One link that can still be used. Never its code: cancel goes by `id`. */
 export interface OpenInvite {
@@ -72,16 +100,18 @@ export type ListMenuKey =
 
 /**
  * What the menu knows about the person: still asking, the sharing read failed
- * (e.g. 20261212000000 not applied yet), or the answer.
+ * (network, server), or the answer (which may be "no sharing functions yet").
  */
-export type MenuAccess = "loading" | "unavailable" | ListSharing;
+export type MenuAccess = "loading" | "failed" | ListSharing;
 
 /**
  * Which items the ☰ menu shows.
- *  - loading:     only what every member may do (type, clear).
- *  - unavailable: exactly the menu from before sharing existed (rename, type,
- *                 clear, delete) — no sharing items, no error. The server still
- *                 checks members.manage on rename / delete.
+ *  - loading / failed: only what every member may do (type, clear) — never
+ *                 rename / delete on a guess.
+ *  - not available (the sharing functions are missing in the database):
+ *                 exactly the menu from before sharing existed (rename, type,
+ *                 clear, delete), no error. The server still checks
+ *                 members.manage on rename / delete.
  *  - a manager:   rename, invite (only when the list can be shared), open
  *                 links, members, delete. No "leave": a list never stays
  *                 without its manager (they remove the others, then delete).
@@ -90,8 +120,8 @@ export type MenuAccess = "loading" | "unavailable" | ListSharing;
 export function listMenuKeys(opts: { access: MenuAccess; typesAvailable: boolean }): ListMenuKey[] {
   const { access, typesAvailable } = opts;
   const type: ListMenuKey[] = typesAvailable ? ["type"] : [];
-  if (access === "loading") return [...type, "clear"];
-  if (access === "unavailable") return ["rename", ...type, "clear", "delete"];
+  if (access === "loading" || access === "failed") return [...type, "clear"];
+  if (!access.available) return ["rename", ...type, "clear", "delete"];
   if (!access.hasAccess) return [...type, "clear"];
   if (access.canManage) {
     return [

@@ -1585,7 +1585,10 @@ has no org, and nothing runs. What blocks what:
   DATABASE: #40's migration `20261210000001` (a separate PR, not in this
   branch) makes the `shopping_lists` update / delete policies require
   `members.manage`, so a direct write by a plain member changes 0 rows. Until
-  #40 is applied, (1) is the lock. `verify:shopping-share` runs this branch's
+  #40 is applied, (1) is the lock — and only for the app: **#40's migration
+  must reach the database BEFORE any migration that lets people join
+  (`20261211000001` onward)**, or a joined member could rename / delete a list
+  by calling the database directly. `verify:shopping-share` runs this branch's
   migrations together with #40's (`scripts/local-pg-with-pr40.sh`) and proves
   both. Items stay writable by every member.
 - **Invite / open links / cancel / remove** — the database functions, as the
@@ -1606,10 +1609,13 @@ has no org, and nothing runs. What blocks what:
 - **The ☰ menu** only hides what the server and database refuse anyway: a
   manager gets rename, invite / open links (only when `canShare`, i.e. kind
   `shopping_list`), members and delete, never "leave"; a plain member gets
-  "leave" only when someone else is on the list. While loading: only clear /
-  type. If the sharing read fails (say `20261212000000` is not applied yet),
-  the menu is the one from before sharing (rename, clear, delete), with no
+  "leave" only when someone else is on the list. While loading, or when the
+  read FAILS (network, server): only clear / type — never rename / delete on a
+  guess. Only when the sharing function is truly MISSING in the database
+  (PostgREST `PGRST202`, Postgres `42883`: `20261212000000` not applied yet)
+  is the menu the one from before sharing (rename, clear, delete), with no
   error. A list that is not readable shows "You no longer have access".
+  `leave_list_org` checks "a member" before it locks the org's memberships.
 
 **Reasoning:** An org id from the browser is a claim; a list id read back through
 RLS is a fact about what this person may see. The server check keeps rename /

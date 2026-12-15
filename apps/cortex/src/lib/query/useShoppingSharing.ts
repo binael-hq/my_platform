@@ -20,12 +20,12 @@ export function useListSharing(listId: string) {
       if (!res.ok) throw new Error(res.code);
       return res.data as ListSharing;
     },
-    // A failure (e.g. the sharing migration not applied yet) means "today's
-    // menu" at once — no retries that would leave the menu short for seconds.
-    retry: false,
+    // A missing sharing function is an ANSWER (`available: false`, the menu
+    // from before sharing), not an error. A real failure keeps the short menu.
+    retry: 1,
   });
-  // For the ☰ menu: still asking, the read failed (e.g. the sharing migration
-  // is not applied yet: the menu from before sharing, no error), or the answer.
-  const access: MenuAccess = query.data ?? (query.isError ? "unavailable" : "loading");
+  // For the ☰ menu: still asking, the read failed (network / server: the short
+  // menu, no rename / delete), or the answer.
+  const access: MenuAccess = query.data ?? (query.isError ? "failed" : "loading");
   return { ...query, access };
 }

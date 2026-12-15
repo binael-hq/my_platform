@@ -147,6 +147,7 @@ export function createShoppingIntents(logic: ShoppingLogic) {
             isSelf: z.boolean(),
           }),
         ),
+        available: z.boolean(),
       }),
       handler: (input, ctx) => logic.share.sharing(input, ctx),
     }),

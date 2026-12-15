@@ -163,17 +163,19 @@ begin
     raise exception 'leave_not_authenticated' using errcode = 'insufficient_privilege';
   end if;
 
-  -- Lock the org's membership rows so two leaves cannot both see "one other".
-  perform 1 from public.memberships m
-  where m.organization_id = p_org_id and m.deleted_at is null
-  for update;
-
+  -- A member first: a stranger never gets to lock anything in this org.
   if not exists (
     select 1 from public.memberships m
     where m.organization_id = p_org_id and m.user_id = v_uid and m.deleted_at is null
   ) or not private.org_is_active(p_org_id) then
     raise exception 'leave_not_member' using errcode = 'insufficient_privilege';
   end if;
+
+  -- Then lock the org's membership rows, so two leaves cannot both see "one
+  -- other"; the checks below run under that lock.
+  perform 1 from public.memberships m
+  where m.organization_id = p_org_id and m.deleted_at is null
+  for update;
   if not exists (
     select 1 from public.organizations o where o.id = p_org_id and o.kind = 'shopping_list'
   ) then
