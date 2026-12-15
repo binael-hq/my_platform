@@ -11,6 +11,7 @@
  */
 import { getUserOrganizations } from "@platform/auth";
 import { requireSession } from "@/lib/session";
+import { isSpaceKind } from "@/lib/spaces";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ProfileSectionView } from "./ProfileSectionView";
 import { OrganizationsScreen } from "./OrganizationsScreen";
@@ -29,7 +30,9 @@ export default async function ProfileSectionPage({
     // only bypass that policy to re-answer it worse.
     const supabase = await createSupabaseServerClient();
     const orgs = supabase ? await getUserOrganizations(supabase, session.userId) : [];
-    const mapped = orgs.map((org) => ({
+    // Spaces only (#70): a shopping list is its own small org, but it is not a
+    // space — it lives in the shopping tool's "My lists", never here.
+    const mapped = orgs.filter((org) => isSpaceKind(org.kind)).map((org) => ({
       id: org.organizationId,
       name: org.organizationName,
       isAdmin: org.roles.some((r) => r.isAdmin),
