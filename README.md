@@ -33,6 +33,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   employee, on a first Google sign-in, and as a safety net on every app entry; a
   new employee lands in the business first. Migration `20261215000009`
   (written, NOT applied yet). ARCHITECTURE.md #66.
+- **A list is not a space (in progress):** the org switcher shows only the
+  personal space and businesses (kind `personal` / `general`), never a shopping
+  list; a list is never the active org — a cookie naming one (or an org the
+  user left) falls back to the personal space, on the server. No migration.
+  ARCHITECTURE.md #70.
 - **Email confirmation enforced on the server (in progress):** with
   `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, an account past its 7 days without
   confirming is refused by every page and action (joining by invite link

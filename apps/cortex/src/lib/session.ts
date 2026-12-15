@@ -9,6 +9,7 @@ import { assertMayAct } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { ORG_COOKIE } from "@/lib/cookies";
+import { pickActiveOrg } from "@/lib/spaces";
 
 /**
  * The two halves of identity, and nothing else.
@@ -211,13 +212,11 @@ export async function requireSession(): Promise<Session> {
   //         NO VALID COOKIE (#66): the earliest org that is NOT the personal
   //         space — a new employee or an invited user lands in the business they
   //         were invited to, not their own space. Only the personal space -> it.
+  //         #70 SUPERSEDES the two paragraphs above where they differ: a list is
+  //         never the active org; a cookie naming a list (or an org the user left)
+  //         falls back to the personal space. The rule: lib/spaces.ts pickActiveOrg.
   const activeOrgCookie = (await cookies()).get(ORG_COOKIE)?.value;
-  const active =
-    (activeOrgCookie
-      ? memberships.find((m) => m.organization_id === activeOrgCookie)
-      : undefined) ??
-    memberships.find((m) => m.organizations?.kind !== "personal") ??
-    memberships[0]!;
+  const active = pickActiveOrg(memberships, activeOrgCookie) ?? memberships[0]!;
 
   // (f) Admin status in the ACTIVE org. This is the "a page that wants more asks
   //     for more, explicitly" the Session header promises — a deliberate second
