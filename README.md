@@ -14,6 +14,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Members' email/phone for the admin only (in progress — security fix):** a
+  co-member no longer reads other members' emails (a phone worker's address holds
+  their phone). Migration `20261215000001` (written, NOT applied yet) narrows
+  `public.users` SELECT to id/name/photo and adds `get_org_member_contacts` for
+  the org's admin; `staff.list_members` and `shifts.list_org_members` refuse a
+  non-admin on the server (ARCHITECTURE.md #60).
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by
