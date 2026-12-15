@@ -1929,6 +1929,19 @@ invalid look the same), `request_org_join`, `list_org_join_requests`,
 `20261216000001`. Docker harness: `pnpm --filter @platform/db
 verify:org-join-sql`.
 
+**The page** is #65's `/i/<code>`: when the code is not a valid list invite it
+asks `get_public_org_invite` and shows "<inviter> invited you to join
+'<business>'", sign in / sign up (coming back with `next`), or "Continue".
+Rendering never writes; "Continue" is a server action (`requestOrgJoinAction`,
+the same identity-only door as the list join: `getActingUser`, the RLS client,
+the form sends only the code; the rules are all in `request_org_join`). A
+waiting request shows "Request sent — waiting for the manager's approval". An
+active member goes straight into the business (the org switcher's cookie). A
+phone account gets "Ask the manager to add you". Any dead link gets #65's one
+line. The joiner's active space is never touched: after approval the business
+just appears in their org switcher. Pure logic in `lib/org-join.ts`
+(`smoke:org-join`).
+
 **Reasoning:** A business link is passed around (WhatsApp groups, a QR on the
 wall), so whoever holds it must not get in: the manager is the gate, every
 time. Reusing the table, the code generator, the page and the "only on a tap"

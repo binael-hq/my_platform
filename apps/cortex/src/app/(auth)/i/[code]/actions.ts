@@ -36,6 +36,7 @@ import {
   joinModeFromForm,
 } from "@/lib/invite-links";
 import { joinInviteCore } from "@/lib/invite-join-core";
+import { orgJoinRequestErrorKey, requestOrgJoinCore } from "@/lib/org-join";
 
 export interface JoinInviteState {
   /** An `invite.*` key, or null. Never a raw database message. */
@@ -141,6 +142,62 @@ async function settleJoinerSpace(
     unstable_rethrow(error);
     console.error("joinInviteAction: settling the joiner's space failed");
   }
+}
+
+export interface RequestOrgJoinState {
+  /** An `invite.*` key, or null. Never a raw database message. */
+  error: MessageKey | null;
+  /** True once a request is waiting for the manager. */
+  sent: boolean;
+}
+
+/**
+ * "Continue" on a BUSINESS's join link (ARCHITECTURE.md #68): sends a request
+ * the manager must approve — never a membership. Same door as the list join
+ * above: only on a tap (POST), identity from getActingUser alone (a newcomer
+ * may belong nowhere yet), the RLS client (their own JWT), the form sends only
+ * the code. `request_org_join` decides everything.
+ *
+ * Answers: a request is waiting → "sent" (the screen says so; the joiner's
+ * active space is NOT touched — once approved, the business simply appears in
+ * their org switcher). Already an active member → straight into the business.
+ * Rejected before through this same link → "the manager did not approve".
+ * Refused → one translated line (a dead link gets the page's one line).
+ */
+export async function requestOrgJoinAction(
+  _prev: RequestOrgJoinState,
+  formData: FormData,
+): Promise<RequestOrgJoinState> {
+  const code = formData.get("code");
+  if (!isInviteCode(code)) return { error: "invite.invalid", sent: false };
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { error: "invite.errorFailed", sent: false };
+
+  const user = await getActingUser(supabase);
+  if (!user) redirect(inviteAuthHref(code, "login"));
+  if (mustSetPassword(user)) redirect(landingAfterSignIn(user, invitePath(code)));
+
+  const result = await requestOrgJoinCore(supabase, code);
+  if (!result.ok) {
+    if (result.notAuthenticated) redirect(inviteAuthHref(code, "login"));
+    // The kind only — never the code.
+    console.error("requestOrgJoinAction failed:", result.code ?? "unexpected");
+    return { error: orgJoinRequestErrorKey(result.code), sent: false };
+  }
+
+  if (result.status === "member") {
+    // Already in: open the business, with the same cookie the org switcher
+    // writes (requireSession re-checks it against the memberships).
+    const jar = await cookies();
+    jar.set(ORG_COOKIE, result.orgId, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
+    redirect("/");
+  }
+
+  // Rejected through this link before: say so, plainly — nothing was sent.
+  if (result.status === "declined") return { error: "invite.requestDeclined", sent: false };
+
+  return { error: null, sent: true };
 }
 
 /**
