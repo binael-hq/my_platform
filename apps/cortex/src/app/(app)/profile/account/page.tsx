@@ -5,7 +5,7 @@
  * Read through the RLS-scoped server client — the caller's own identity, never
  * the admin client:
  *   - the auth email (which account this is) and a pending deletion request
- *     (app_metadata, lib/account-deletion.ts — ARCHITECTURE.md #56);
+ *     (app_metadata, lib/account-deletion.ts — ARCHITECTURE.md #63);
  *   - for the deletion warning: the businesses where the caller is an ADMIN and
  *     other people are members too. A shopping list / training plan is its own
  *     small org (one list = one org) — those are counted apart as "shared", not

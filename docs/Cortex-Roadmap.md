@@ -277,7 +277,7 @@ profile shows** (ARCHITECTURE.md #35).
   shared floating bar in blue (☰ "רענון הנתונים" · משתמשים · עסקים · 🔍), a
   chip in the tools row + the profile row for platform owners only (decoration;
   the page is the gate). `/profile/admin` → owners are redirected, everyone else
-  404. ARCHITECTURE.md #54. No migration.
+  404. ARCHITECTURE.md #62. No migration.
 - **Platform admin 2: built, not merged** (branch `feat/admin-tool-2`, on top
   of `feat/admin-tool`). ☰ "סקירה" (counts; week/month = last 7/30 days) and
   "יומן פעילות" (last 100 `platform_admin.*` ai_log rows); block / unblock per
@@ -287,7 +287,7 @@ profile shows** (ARCHITECTURE.md #35).
   `feat/account-deletion`, on top of `feat/admin-tool-2`). The request is
   `app_metadata.cortex_deletion_requested_at` (service role), password
   re-checked, audited. **Open:** the real deletion job after 30 days — planned in
-  ARCHITECTURE.md #56, not built. No migration.
+  ARCHITECTURE.md #63, not built. No migration.
 - **Platform admin screen: done** (#30).
   No migration, no `packages` change. ARCHITECTURE.md #46.
   - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then

@@ -1,6 +1,6 @@
 /**
  * The OLD address of "ניהול מערכת" (ARCHITECTURE.md #46). The screen is now the
- * /tools/admin tool (#54); this route only forwards to it — and only for a
+ * /tools/admin tool (#62); this route only forwards to it — and only for a
  * platform owner. Everyone else gets the app's ordinary 404, exactly as before,
  * so the old address still confirms nothing.
  *

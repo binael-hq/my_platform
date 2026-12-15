@@ -108,7 +108,7 @@ async function auditDeletion(
 }
 
 /**
- * Ask for the account to be deleted in DELETION_GRACE_DAYS (ARCHITECTURE.md #56)
+ * Ask for the account to be deleted in DELETION_GRACE_DAYS (ARCHITECTURE.md #63)
  * — only after proving the password, exactly like changePasswordAction (a live
  * session on an unlocked phone is not enough). Nothing is deleted: the request
  * is stamped in app_metadata (service role only), audited first, and the user

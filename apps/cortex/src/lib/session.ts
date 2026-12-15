@@ -49,9 +49,9 @@ export interface Session {
  *   app/profile/s/[key]/page.tsx    -> requireSession()
  *   app/profile/admin/page.tsx      -> requireSession(), then the platform-owner
  *                                      check; owner → redirect to /tools/admin,
- *                                      anyone else 404 (ARCHITECTURE.md #46, #54)
+ *                                      anyone else 404 (ARCHITECTURE.md #46, #62)
  *   app/tools/admin/page.tsx        -> requireSession(), then the platform-owner
- *                                      check (404 otherwise; ARCHITECTURE.md #54)
+ *                                      check (404 otherwise; ARCHITECTURE.md #62)
  *   app/settings/page.tsx           -> requireSession()
  *   app/settings/appearance/page.tsx-> requireSession()
  *   app/settings/language/page.tsx  -> requireSession()

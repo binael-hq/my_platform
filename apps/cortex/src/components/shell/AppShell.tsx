@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!manifest) return [];
     return [{ id, label: t(manifest.name.key as MessageKey), route: appRoute(id) }];
   });
-  // Platform owners only: the "ניהול מערכת" SYSTEM tool (ARCHITECTURE.md #54),
+  // Platform owners only: the "ניהול מערכת" SYSTEM tool (ARCHITECTURE.md #62),
   // last before "+". Not installable and not removable (`system`). Decoration
   // only — /tools/admin itself 404s everyone else.
   if (platformOwner) {

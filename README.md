@@ -14,12 +14,15 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
-- **Members' email/phone for the admin only (in progress — security fix):** a
+- **Members' email/phone for the admin only (done — #55):** a
   co-member no longer reads other members' emails (a phone worker's address holds
-  their phone). Migration `20261215000001` (written, NOT applied yet) narrows
+  their phone). Migration `20261215000001` (applied) narrows
   `public.users` SELECT to id/name/photo and adds `get_org_member_contacts` for
   the org's admin; `staff.list_members` and `shifts.list_org_members` refuse a
-  non-admin on the server (ARCHITECTURE.md #60).
+  non-admin on the server (ARCHITECTURE.md #60). **Businesses only (in
+  progress):** migration `20261215000008` (written, NOT applied yet) makes the
+  function return nothing in a shopping list's or training plan's org, so their
+  owner never gets the emails of people who joined by link.
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by
@@ -66,7 +69,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   `/tools/admin` — a system tool with the shared floating bar (blue: ☰ "רענון
   הנתונים" · משתמשים · עסקים · 🔍), a chip in the tools row and the profile row,
   both for platform owners only. Never in "+"; `/profile/admin` forwards owners
-  and 404s everyone else (ARCHITECTURE.md #54). No migration.
+  and 404s everyone else (ARCHITECTURE.md #62). No migration.
 - **Platform admin 2 (in progress):** ☰ adds "סקירה" (user / business counts,
   new this week / month, signed in this week, blocked) and "יומן פעילות" (what
   platform admins did); a user can be blocked / unblocked (a Supabase ban — no
@@ -76,7 +79,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   and the password, then a request with 30 days to cancel (sign in and press
   "ביטול המחיקה"). A manager of a business with other members is told the
   business stays. The admin tool shows who is waiting. The real deletion after
-  30 days is only a plan (ARCHITECTURE.md #56). No migration.
+  30 days is only a plan (ARCHITECTURE.md #63). No migration.
 - **Users (security 2, done — #28):** DB triggers so a password change by any
   path ends first-login links, and so a recruiter can't re-point a candidate
   record's account; old links redacted in `ai_log` (migrations applied —

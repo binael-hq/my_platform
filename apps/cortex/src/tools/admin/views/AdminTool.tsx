@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "ניהול מערכת" — the platform admin TOOL (ARCHITECTURE.md #46, #54). A SYSTEM
+ * "ניהול מערכת" — the platform admin TOOL (ARCHITECTURE.md #46, #62). A SYSTEM
  * tool: not in the registry, the catalog ("+") or app_instances — it cannot be
  * installed. Only platform owners see its chip / profile row, and the page above
  * 404s everyone else (the real boundary; the chip is decoration).
@@ -11,7 +11,7 @@
  * re-runs the server read) · משתמשים · עסקים · 🔍. While ☰'s view is open no
  * segment is lit; a segment tap goes back to that list (ARCHITECTURE.md #61).
  *   - Overview: counts (users, businesses, new in 7 / 30 days, signed in in 7
- *     days, blocked, waiting for deletion) and who is waiting for deletion (#56).
+ *     days, blocked, waiting for deletion) and who is waiting for deletion (#63).
  *   - Activity log: what platform admins did (login links, block, unblock).
  *   - Users: email, name, registered, last sign-in, businesses + roles; a
  *     "send login link" button for an account that has not chosen a password yet;
