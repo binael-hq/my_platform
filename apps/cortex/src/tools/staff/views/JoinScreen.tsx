@@ -105,24 +105,36 @@ function LinkCard() {
     setFailed(false);
     setRefusal(null);
     setCopied(null);
-    const res = await runIntentAction(intent, {});
-    busyRef.current = false;
+    let res: Awaited<ReturnType<typeof runIntentAction>>;
+    try {
+      res = await runIntentAction(intent, {});
+    } catch {
+      res = { ok: false, code: "failed" };
+    } finally {
+      busyRef.current = false;
+    }
+    // The cache first, even if the manager already left this section: the
+    // database changed the link, and a reopened screen must not show the old one.
+    const answer = res.ok ? (res.data as { code?: string | null; error: JoinLinkRefusal | null }) : null;
+    if (answer && !answer.error) {
+      queryClient.setQueryData<LinkAnswer>(JOIN_LINK_KEY, {
+        code: intent === "staff.create_join_link" ? (answer.code ?? null) : null,
+        error: null,
+      });
+    } else {
+      void queryClient.invalidateQueries({ queryKey: JOIN_LINK_KEY });
+    }
     if (!mounted.current) return;
     setBusy(false);
     setConfirm(null);
-    if (!res.ok) {
+    if (!answer) {
       setFailed(true);
       return;
     }
-    const answer = res.data as { code?: string | null; error: JoinLinkRefusal | null };
     if (answer.error) {
       setRefusal(LINK_REFUSAL[answer.error]);
       return;
     }
-    queryClient.setQueryData<LinkAnswer>(JOIN_LINK_KEY, {
-      code: intent === "staff.create_join_link" ? (answer.code ?? null) : null,
-      error: null,
-    });
     if (intent === "staff.revoke_join_link") setShowQr(false);
   }
 
@@ -232,8 +244,18 @@ function RequestsList() {
     setBusyId(id);
     setFailed(false);
     setRefusal(null);
-    const res = await runIntentAction("staff.decide_join_request", { requestId: id, decision });
-    busyRef.current = false;
+    let res: Awaited<ReturnType<typeof runIntentAction>>;
+    try {
+      res = await runIntentAction("staff.decide_join_request", { requestId: id, decision });
+    } catch {
+      res = { ok: false, code: "failed" };
+    } finally {
+      busyRef.current = false;
+    }
+    // The lists first (even if this section was left meanwhile): the request
+    // list is stale either way, and the member list after an approval.
+    void queryClient.invalidateQueries({ queryKey: JOIN_REQUESTS_KEY });
+    void queryClient.invalidateQueries({ queryKey: STAFF_MEMBERS_KEY });
     if (!mounted.current) return;
     setBusyId(null);
     if (!res.ok) {
@@ -242,11 +264,6 @@ function RequestsList() {
     }
     const answer = res.data as { error: JoinDecisionRefusal | null };
     if (answer.error) setRefusal(DECISION_REFUSAL[answer.error]);
-    // Either way the list (and, after an approval, the member list) is stale.
-    void queryClient.invalidateQueries({ queryKey: JOIN_REQUESTS_KEY });
-    if (decision === "approve" && !answer.error) {
-      void queryClient.invalidateQueries({ queryKey: STAFF_MEMBERS_KEY });
-    }
   }
 
   return (
