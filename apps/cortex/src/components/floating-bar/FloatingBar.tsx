@@ -37,7 +37,7 @@ import {
 } from "react";
 import { CloseIcon, MenuIcon, SearchIcon } from "@/components/icons";
 
-export type BarAccent = "coral" | "teal" | "green" | "amber" | "violet";
+export type BarAccent = "coral" | "teal" | "green" | "amber" | "violet" | "blue";
 /** "md" = 32px buttons (default); "lg" = 44px, the smallest comfortable tap. */
 export type BarSize = "md" | "lg";
 
@@ -68,6 +68,11 @@ export const BAR_ACCENTS: Record<BarAccent, { lit: string; fill: string; ring: s
     lit: "bg-app-violet/15 text-app-violet",
     fill: "bg-app-violet text-on-fill",
     ring: "ring-2 ring-app-violet/40 ring-offset-2 ring-offset-card",
+  },
+  blue: {
+    lit: "bg-app-blue/15 text-app-blue",
+    fill: "bg-app-blue text-on-fill",
+    ring: "ring-2 ring-app-blue/40 ring-offset-2 ring-offset-card",
   },
 };
 

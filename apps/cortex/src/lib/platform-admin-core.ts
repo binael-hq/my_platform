@@ -1,6 +1,6 @@
 /**
  * Platform admin ("ניהול מערכת") — the data and the one write behind the
- * /profile/admin screen. ARCHITECTURE.md #46.
+ * /tools/admin tool (the old /profile/admin forwards there). ARCHITECTURE.md #46, #54.
  *
  * FRAMEWORK-FREE ON PURPOSE (same shape as tools/staff/login-link-core.ts): no
  * `next/*`, no "server-only"; both clients and the base URL are injected, so the
