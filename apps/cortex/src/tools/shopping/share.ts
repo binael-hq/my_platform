@@ -4,7 +4,7 @@
  * and the invite link's address / WhatsApp message. No server imports — used by
  * the server core, the screens and the smoke test (__demo__/share-smoke.ts).
  *
- * Every rule lives in the database (#40, #41, 20261212000000) and, for rename
+ * Every rule lives in the database (#40, #41, 20261215000007) and, for rename
  * and delete, in a server check too; this file only shapes what the screens
  * need. The menu hides what a person may not do; the server and the database
  * refuse it anyway.
@@ -34,7 +34,7 @@ export interface ListSharing {
   /** Filled for managers only (the only ones the screen shows it to). */
   members: ListMember[];
   /**
-   * false = the sharing functions are NOT in the database (20261212000000 not
+   * false = the sharing functions are NOT in the database (20261215000007 not
    * applied yet): the menu from before sharing. Only a missing function says
    * so; any other failure is an error (the short menu).
    */

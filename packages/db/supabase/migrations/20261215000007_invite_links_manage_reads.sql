@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Invite links, PR 5/5 — the functions behind the shopping tool's sharing
 -- screens (ARCHITECTURE.md #57). No table, no policy change, and none of #41's
--- objects (20261211000001) is altered.
+-- objects (20261215000004) is altered.
 --
 --   list_open_invite_links(org)   — READ. The org's links that can still be
 --                                   used: id and times, NEVER the code.
@@ -89,7 +89,7 @@ begin
 end;
 $$;
 
-comment on function public.revoke_invite_link_by_id(uuid) is 'Cancel one invite link by its id (members.manage in the link''s org). The same rule as revoke_invite_link (20261211000001), for screens that never hold the code. ARCHITECTURE.md #57.';
+comment on function public.revoke_invite_link_by_id(uuid) is 'Cancel one invite link by its id (members.manage in the link''s org). The same rule as revoke_invite_link (20261215000004), for screens that never hold the code. ARCHITECTURE.md #57.';
 
 revoke all on function public.revoke_invite_link_by_id(uuid) from public, anon;
 grant execute on function public.revoke_invite_link_by_id(uuid) to authenticated;

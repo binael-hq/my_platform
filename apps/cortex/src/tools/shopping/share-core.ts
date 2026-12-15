@@ -5,7 +5,7 @@
  * itself, under RLS (the user's own JWT): the org never comes from the browser.
  * A list the user cannot read has no org here, so nothing runs. The database
  * functions then check everything again as that user (#41: create / remove;
- * 20261212000000: open links, cancel by id, member names, leave).
+ * 20261215000007: open links, cancel by id, member names, leave).
  *
  * `requireListManager` is the SERVER check before rename / delete: it asks
  * `canManageOrg` (members.manage in the list's org). #40's policies refuse the

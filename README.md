@@ -150,8 +150,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   (managers only); "leave" for plain members while someone else stays (also
   from their only org); rename/delete for managers only, checked on the
   server too; the old menu if the sharing functions are missing; a calm "no
-  longer have access" screen. Migration `20261212000000` (four functions),
-  not applied yet. ARCHITECTURE #57.
+  longer have access" screen. Migration `20261215000007` (four functions).
+  ARCHITECTURE #57.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

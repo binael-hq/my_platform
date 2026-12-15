@@ -1,6 +1,6 @@
 /**
  * Verification harness — sharing a shopping list (PR 5/5, ARCHITECTURE.md #57)
- * against the REAL database functions (#41 and 20261212000000) on a throwaway
+ * against the REAL database functions (#41 and 20261215000007) on a throwaway
  * local Postgres.
  *
  * It drives the app's own core (tools/shopping/share-core.ts: what the server
@@ -9,7 +9,7 @@
  * The list's org is read under RLS as that user, exactly as share-logic.ts does.
  *
  * The database has THIS branch's migrations AND #40's
- * (20261210000001: renaming / deleting a list needs members.manage), so it
+ * (20261215000002: renaming / deleting a list needs members.manage), so it
  * proves a plain member can rename / delete neither through the server check
  * (requireListManager) nor by writing to the table directly.
  *

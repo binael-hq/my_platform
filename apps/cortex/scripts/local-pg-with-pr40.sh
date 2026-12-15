@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Throwaway local Postgres = this branch's migrations + #40's
-# (20261210000001_shopping_lists_manager_only_writes.sql: renaming / deleting a
+# (20261215000002_shopping_lists_manager_only_writes.sql: renaming / deleting a
 # list needs members.manage), then a harness. ARCHITECTURE.md #57.
 #
 #   bash apps/cortex/scripts/local-pg-with-pr40.sh ../../apps/cortex/scripts/verify-shopping-share.ts
@@ -10,7 +10,7 @@
 # Same steps as packages/db/scripts/local-pg/run.sh (not changed here), plus one:
 # #40's migration file is read from git (origin/feat/invites-1-list-owner-only,
 # or PR40_REF) straight into the container — nothing is written to the repo.
-# Once #40 is merged and the file is in this branch, it is used as is.
+# #40 is merged (renamed to 20261215000002), so the file in this branch is used as is.
 #
 # It never touches a real database: the only URL it hands out is 127.0.0.1.
 # The container is deleted whatever happens (trap).
@@ -22,7 +22,7 @@ IMAGE="${LOCAL_PG_IMAGE:-public.ecr.aws/supabase/postgres:17.6.1.132}"
 PORT="${LOCAL_PG_PORT:-55432}"
 NAME="cortex-verify-pg40-$$"
 PR40_REF="${PR40_REF:-origin/feat/invites-1-list-owner-only}"
-PR40_FILE="20261210000001_shopping_lists_manager_only_writes.sql"
+PR40_FILE="20261215000002_shopping_lists_manager_only_writes.sql"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"

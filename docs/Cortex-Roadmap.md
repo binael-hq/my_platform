@@ -674,7 +674,7 @@ not the org's name. See ARCHITECTURE.md #38.
       every dead link on "Continue" as well; `open_invite_as_member` checks
       exactly what join's member path checks (standalone, kind, tool
       installed). Tests: smoke 45, Docker 42.
-    - PR 5/5 (sharing screens): IN REVIEW (draft, on top of PR 4). In the
+    - PR 5/5 (sharing screens): MERGED (#52). In the
       list's ☰ menu, for holders of `members.manage` in the list's org:
       "Invite" (only when the org is a `shopping_list`; `create_invite_link`;
       WhatsApp or copy), "Open links" (expiry + cancel, by link id; the code
@@ -685,13 +685,13 @@ not the org's name. See ARCHITECTURE.md #38.
       manager is told to remove the others, then delete the list. Rename /
       delete also check `members.manage` on the server (`requireListManager`)
       before writing; #40's policies refuse them in the database. **#40's
-      migration must be applied BEFORE `20261211000001` and every later join
+      migration must be applied BEFORE `20261215000004` and every later join
       migration.** If the sharing function is MISSING in the database, the
       menu is today's (rename, clear, delete), with no error; any other
       failure gives the short menu (no rename / delete). A list that is no longer readable shows
       "You no longer have access". Every intent takes a LIST id (or a link
-      id); the server reads the org under RLS. Migration `20261212000000`
-      (NOT applied): `list_open_invite_links`, `revoke_invite_link_by_id`,
+      id); the server reads the org under RLS. Migration `20261215000007`
+      (renamed from `20261212000000`): `list_open_invite_links`, `revoke_invite_link_by_id`,
       `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
       and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
       migration (`scripts/local-pg-with-pr40.sh`): 33 and 59. ARCHITECTURE.md #57.

@@ -1676,23 +1676,23 @@ has no org, and nothing runs. What blocks what:
   `shopping.rename_list` and `shopping.delete_list` first run
   `requireListManager` — `members.manage` in the list's org, through
   `@platform/auth`'s `hasPermission`; it needs no new migration. (2) The
-  DATABASE: #40's migration `20261210000001` (a separate PR, not in this
+  DATABASE: #40's migration `20261215000002` (a separate PR, applied; not in this
   branch) makes the `shopping_lists` update / delete policies require
   `members.manage`, so a direct write by a plain member changes 0 rows. Until
   #40 is applied, (1) is the lock — and only for the app: **#40's migration
   must reach the database BEFORE any migration that lets people join
-  (`20261211000001` onward)**, or a joined member could rename / delete a list
+  (`20261215000004` onward)**, or a joined member could rename / delete a list
   by calling the database directly. `verify:shopping-share` runs this branch's
   migrations together with #40's (`scripts/local-pg-with-pr40.sh`) and proves
   both. Items stay writable by every member.
 - **Invite / open links / cancel / remove** — the database functions, as the
   user: #41's `create_invite_link` (also refuses an org that is not a
-  `shopping_list`) and `remove_org_member`; migration `20261212000000`'s
+  `shopping_list`) and `remove_org_member`; migration `20261215000007`'s
   `list_open_invite_links` (ids and times, never the code) and
   `revoke_invite_link_by_id` (unknown id and not-a-manager give the same
   refusal). All need `members.manage` in that org. Only the code of a NEW
   link is `redactInLog`; no other intent carries a code.
-- **Leave** — `leave_list_org` (`20261212000000`): only a `shopping_list` org,
+- **Leave** — `leave_list_org` (`20261215000007`): only a `shopping_list` org,
   only a member WITHOUT `members.manage`, and only while another member stays.
   It is allowed even when it is the person's only org (someone who came by a
   link). A manager is told to remove the others, then delete the list; the
@@ -1706,7 +1706,7 @@ has no org, and nothing runs. What blocks what:
   "leave" only when someone else is on the list. While loading, or when the
   read FAILS (network, server): only clear / type — never rename / delete on a
   guess. Only when the sharing function is truly MISSING in the database
-  (PostgREST `PGRST202`, Postgres `42883`: `20261212000000` not applied yet)
+  (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
   is the menu the one from before sharing (rename, clear, delete), with no
   error. A list that is not readable shows "You no longer have access".
   `leave_list_org` checks "a member" before it locks the org's memberships.
