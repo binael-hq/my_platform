@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@platform/auth";
 import { mustSetPassword } from "@/lib/pending-password";
+import { emailConfirmOverdue } from "@/lib/email-confirm";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
 
@@ -57,6 +58,10 @@ export interface Session {
  *   app/settings/version/page.tsx   -> requireSession()
  *   app/tools/inventory/page.tsx    -> requireSession() (passes ids to FullScreen)
  *   app/tools/[appId]/page.tsx      -> requireSession()
+ *   app/verify-email/page.tsx       -> IDENTITY-ONLY, like /set-password: where
+ *                                      requireSession() sends an account past its
+ *                                      7 days without confirming (#59); it never
+ *                                      calls requireSession() (that would loop).
  *   app/login/page.tsx              -> IDENTITY-ONLY redirect-if-authenticated. It
  *                                      never calls requireSession() (that would
  *                                      loop: requireSession sends the unauthed to
@@ -95,6 +100,14 @@ export async function requireSession(): Promise<Session> {
   //       the next request. See lib/pending-password.ts.
   if (mustSetPassword(user)) {
     redirect("/set-password?required=1");
+  }
+
+  // (a.3) "Confirm your email within 7 days" (#59, only with
+  //       NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true): past the 7 days, a self-signup
+  //       that has not opened its link is held on /verify-email until it does.
+  //       Same fresh getUser() read as (a.2), so confirming takes effect at once.
+  if (emailConfirmOverdue(user)) {
+    redirect("/verify-email");
   }
 
   // (b) Active organizations, through the SAME RLS-scoped client. Never the

@@ -116,6 +116,21 @@ const he = {
   // Set-password screen (the recovery link's destination, via /confirm). Same
   // never-render-raw rule as login: every error is one of these keys.
   // "Continue with Google" (ARCHITECTURE.md #49) — shown only when enabled.
+  // "Confirm your email within 7 days" (ARCHITECTURE.md #59) — only with
+  // NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true.
+  emailConfirm: {
+    title: "אישור כתובת המייל",
+    bodyGrace: "שלחנו לך קישור לאישור הכתובת. לחץ עליו כדי לאשר. נשארו {days} ימים, ואחר כך נבקש לאשר לפני שממשיכים.",
+    bodyRequired: "כדי להמשיך, צריך לאשר את כתובת המייל שלך. לחץ על הקישור ששלחנו, או שלח אותו שוב.",
+    resend: "שליחת הקישור שוב",
+    sending: "שולח…",
+    sent: "שלחנו קישור חדש. בדוק את תיבת המייל (וגם את הספאם).",
+    rateLimited: "כבר שלחנו קישור לפני רגע. נסה שוב בעוד דקה.",
+    failed: "השליחה נכשלה, נסה שוב מאוחר יותר.",
+    continue: "המשך לאפליקציה",
+    banner: "אשר את כתובת המייל שלך (נשארו {days} ימים)",
+    bannerAction: "פרטים",
+  },
   google: {
     continue: "המשך עם Google",
     failed: "החיבור ל-Google לא הצליח. נסה שוב, או בחר סיסמה.",
@@ -643,6 +658,19 @@ const en: Messages = {
     deletePending: "Your account will be deleted on {date}. Until then you can cancel the deletion.",
     deleteCancel: "Cancel deletion",
     deleteCancelling: "Cancelling…",
+  },
+  emailConfirm: {
+    title: "Confirm your email",
+    bodyGrace: "We sent you a link to confirm your address. Open it to confirm. {days} days left — after that we'll ask you to confirm before you continue.",
+    bodyRequired: "To continue, please confirm your email address. Open the link we sent, or send it again.",
+    resend: "Send the link again",
+    sending: "Sending…",
+    sent: "We sent a new link. Check your inbox (and spam).",
+    rateLimited: "We just sent a link. Try again in a minute.",
+    failed: "Sending failed, please try again later.",
+    continue: "Continue to the app",
+    banner: "Confirm your email address ({days} days left)",
+    bannerAction: "Details",
   },
   google: {
     continue: "Continue with Google",

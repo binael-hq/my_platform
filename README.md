@@ -38,9 +38,14 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   set-password screen an employee can link Google instead of choosing a password,
   and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
   (ARCHITECTURE.md #49). No migration.
-- **Google fixes (in progress):** a first Google sign-in with no account gets a
+- **Google fixes (done — #53):** a first Google sign-in with no account gets a
   personal space like a regular signup (it was stuck on "no organization"), and
   Google always asks which account (ARCHITECTURE.md #58). No migration.
+- **Confirm email within 7 days (done — #54, off by default):** a new
+  self-signup gets in at once, sees a reminder and a link by email, and after 7
+  days must confirm before continuing. Phone employees, existing users and
+  Google users are never asked. Hidden until
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true` (ARCHITECTURE.md #59). No migration.
 - **Staff by phone + bulk (done — #33):** an optional Israeli mobile when adding
   an employee (WhatsApp opens a chat with them), and adding up to 20 employees at
   once (rows or a pasted list) with a WhatsApp link per employee. No migration.
