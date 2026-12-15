@@ -5,7 +5,7 @@
  *   - other same-origin GETs: cache-first, refreshed in the background.
  * Bump CACHE_VERSION to invalidate old caches on the next activate.
  *
- * NEVER CACHED (ARCHITECTURE.md #56): anything that carries an invite code —
+ * NEVER CACHED (ARCHITECTURE.md #63): anything that carries an invite code —
  * the invite page /i/<code> (and its data requests), and any address with a
  * `next` (e.g. /login?next=/i/<code>, /set-password?...&next=…). A code is a
  * one-time secret; it must not sit in the device's offline cache. These go

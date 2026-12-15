@@ -1577,7 +1577,10 @@ date, not deleting, makes the first step safe to ship on its own.
 
 ---
 
-## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+## 62. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool"
+— renumbered; older notes in applied migrations still say #54.)
 
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
@@ -1663,7 +1666,10 @@ frozen `owner_id`, it can be handed over.
 
 ---
 
-## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+## 63. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
+
+(Numbered 56 when written, which clashed with "Account Deletion" — renumbered;
+an older note in an applied migration still says #56.)
 
 **Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
 through `get_public_invite`. Rendering it NEVER joins; the join is a server
@@ -1675,9 +1681,17 @@ who just signed up has no org, and `requireSession()` would send them to
 `/no-organization`. It calls `join_invite_link` on the RLS client (the user's
 own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
-code cannot reach the log (#54's trigger stays the second lock). On success the
-action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
-trusts after matching it to the user's memberships) and opens the list. A
+code cannot reach the log (#62's trigger stays the second lock). On success the
+action does NOT touch the active org (`ORG_COOKIE`): a list is never the active
+org. The joiner stays in their own space and the list opens in place, in the
+shopping tool, which reads lists from every org (#40). With no cookie yet,
+`requireSession()` keeps its default, the earliest membership — the joiner's own
+space, older than the list. A person whose ONLY org is the list (no `general`
+org) lands in it, because there is nothing else; nothing is guessed or created
+for them. So the list can be found again, the action also adds the tool to the
+joiner's CURRENT space (`installApp`, per person, idempotent; best effort — a
+failure never hides a join that worked). (Until this change the action set the
+cookie to the list's org; a cookie already set that way is left as it is.) A
 dead link — unknown, cancelled, expired, used, or its inviter no longer
 allowed to invite — gets ONE line, "no longer valid", on the page and on
 "Continue" alike, so a non-member learns nothing about why (a member never sees
@@ -1707,7 +1721,9 @@ project's members.
 
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
-database function leaves the page with nothing to get wrong but wording.
+database function leaves the page with nothing to get wrong but wording. Joining
+a friend's list must not move someone out of their own (or their business's)
+space: the list is a thing they now see, not a place they now work in.
 
 ---
 
@@ -1750,9 +1766,10 @@ has no org, and nothing runs. What blocks what:
 - **The ☰ menu** only hides what the server and database refuse anyway: a
   manager gets rename, invite / open links (only when `canShare`, i.e. kind
   `shopping_list`), members and delete, never "leave"; a plain member gets
-  "leave" only when someone else is on the list. While loading, or when the
-  read FAILS (network, server): only clear / type — never rename / delete on a
-  guess. Only when the sharing function is truly MISSING in the database
+  "leave" only when someone else is on the list. While loading: clear / type
+  and a dimmed, never-usable "loading sharing options…" row where "invite"
+  would be (not hidden, not a live button). When the read FAILS (network,
+  server): only clear / type — never rename / delete on a guess. Only when the sharing function is truly MISSING in the database
   (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
   is the menu the one from before sharing (rename, clear, delete), with no
   error. A list that is not readable shows "You no longer have access".

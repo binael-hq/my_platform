@@ -643,7 +643,7 @@ not the org's name. See ARCHITECTURE.md #38.
     Tested on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
     106/106 after the second review round (the backfill and its 13 checks
-    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #54.
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #62.
     - Second review round (#41): `organizations.kind` (`general` /
       `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
       option; `shopping.create_list` passes `shopping_list`), never changed
@@ -672,7 +672,7 @@ not the org's name. See ARCHITECTURE.md #38.
       manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
       (the trigger stays the second lock). Tests:
       `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
-      Docker Postgres (28). ARCHITECTURE.md #56.
+      Docker Postgres (28). ARCHITECTURE.md #63.
     - Review fixes (#48): "Already joined? Open the list" sends
       `mode=memberOnly` and the server calls only the read-only
       `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
@@ -704,6 +704,16 @@ not the org's name. See ARCHITECTURE.md #38.
       `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
       and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
       migration (`scripts/local-pg-with-pr40.sh`): 33 and 59. ARCHITECTURE.md #57.
+    - Follow-up (branch `fix/invites-join-stay-in-space`, no migration): the
+      join no longer sets the active-org cookie — a list is never the active
+      org (decision of the shell chat). The joiner stays in their own space;
+      the list opens in place (#40), and shopping is installed in the
+      joiner's current space (best effort) so the list can be found again.
+      Someone whose only org is the list lands in it (nothing to guess). ☰
+      shows a dimmed loading row where "Invite" will be while the sharing
+      answer loads. ARCHITECTURE's duplicate numbers fixed: invite links
+      #54 → #62, invite page #56 → #63 (applied migrations keep their old
+      notes). ARCHITECTURE.md #63.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is

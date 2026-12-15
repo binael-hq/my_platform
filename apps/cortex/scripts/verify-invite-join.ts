@@ -1,5 +1,5 @@
 /**
- * Verification harness — the invite page's join (PR 4/5, ARCHITECTURE.md #56)
+ * Verification harness — the invite page's join (PR 4/5, ARCHITECTURE.md #63)
  * against the REAL #41 functions on a throwaway local Postgres.
  *
  * It drives the app's own code — `joinInviteCore` (what the "Continue" action

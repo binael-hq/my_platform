@@ -1,6 +1,6 @@
 /**
  * The join itself: one call to `join_invite_link` (20261215000004,
- * ARCHITECTURE.md #54) as the signed-in user, and its answer turned into
+ * ARCHITECTURE.md #62) as the signed-in user, and its answer turned into
  * "where to go" or "which error". Every rule lives in that function (one locked
  * transaction); nothing here re-checks or adds to it.
  *
@@ -25,7 +25,7 @@ export interface InviteRpcClient {
 }
 
 export type JoinInviteResult =
-  | { ok: true; orgId: string; destination: string }
+  | { ok: true; orgId: string; toolKey: string | null; destination: string }
   | { ok: false; notAuthenticated: true }
   | { ok: false; notAuthenticated: false; code: JoinErrorCode | null };
 
@@ -64,6 +64,7 @@ export async function joinInviteCore(
   return {
     ok: true,
     orgId: row.org_id,
+    toolKey: row.tool_key,
     destination: inviteDestination(row.tool_key, row.target_id),
   };
 }

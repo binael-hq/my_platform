@@ -81,7 +81,7 @@ export interface Session {
  *                                      /login. Its join action does the same:
  *                                      a newcomer has no org yet, so
  *                                      requireSession() would send them to
- *                                      /no-organization (ARCHITECTURE.md #56).
+ *                                      /no-organization (ARCHITECTURE.md #63).
  *   app/layout.tsx                 -> not a page; renders chrome only and reads
  *                                      no identity. See its note.
  */

@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * The invite page's two actions (ARCHITECTURE.md #56). Both run ONLY on a tap
+ * The invite page's two actions (ARCHITECTURE.md #63). Both run ONLY on a tap
  * (a POST) — never on the GET that renders /i/<code> — so a chat app's
  * link-preview bot opening the link can never join anyone or use it up.
  *
@@ -17,12 +17,11 @@
  * The code is a secret: never logged, never put in a message. The only thing the
  * form sends is the code; the user's id never comes from the form.
  */
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser, signOut } from "@platform/auth";
 import type { MessageKey } from "@/i18n";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { ORG_COOKIE } from "@/lib/cookies";
+import { installApp } from "@/lib/installed-apps.actions";
 import { mustSetPassword } from "@/lib/pending-password";
 import { landingAfterSignIn } from "@/lib/post-auth-next";
 import {
@@ -39,12 +38,9 @@ export interface JoinInviteState {
   error: MessageKey | null;
 }
 
-/** Same lifetime and attributes as the client-side org switch (lib/cookies.ts). */
-const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
-
 /**
- * "Continue": join through the link as the signed-in user, make the list's org
- * the active one (like switching org), and open the list. Not signed in → the
+ * "Continue": join through the link as the signed-in user and open the list in
+ * place — the active org stays what it was (#63). Not signed in → the
  * login screen, coming back here after. Already a member → straight to the list
  * (the database answers success and does not use the link up).
  * With mode=memberOnly (the "already joined" button) nothing is ever joined or
@@ -78,14 +74,24 @@ export async function joinInviteAction(
     return { error: joinErrorKey(result.code) };
   }
 
-  // The list's org becomes the active org — the same cookie the org switcher
-  // writes. requireSession() only trusts it after matching it against the user's
-  // own memberships, and the user is a member now.
-  (await cookies()).set(ORG_COOKIE, result.orgId, {
-    path: "/",
-    maxAge: ONE_YEAR_SECONDS,
-    sameSite: "lax",
-  });
+  // The active org is NOT changed (ARCHITECTURE.md #63): a list is never the
+  // active org. The joiner stays in their own space, and the list opens in place
+  // in the shopping tool, which reads lists from every org (#40). With no
+  // ORG_COOKIE yet, requireSession() keeps its usual default (the earliest
+  // membership — the joiner's own space, which is older than the list). Only a
+  // person whose ONLY org is this list ends up in it — there is nowhere else.
+  //
+  // So the list can be found again later, the tool is also added to the
+  // joiner's CURRENT space (per person, idempotent; the join already installed
+  // it in the list's org). Best effort: a failure here must not undo or hide a
+  // join that succeeded — the list opens either way.
+  if (result.toolKey) {
+    try {
+      await installApp(result.toolKey);
+    } catch {
+      console.error("joinInviteAction: tool install in the current space failed");
+    }
+  }
   redirect(result.destination);
 }
 

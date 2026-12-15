@@ -1,5 +1,5 @@
 /**
- * Smoke test for the invite page's logic (ARCHITECTURE.md #56): the code's
+ * Smoke test for the invite page's logic (ARCHITECTURE.md #63): the code's
  * shape, the sign-in addresses (next), the page states, the error lines, and the
  * join core's handling of every `join_invite_link` answer (with a fake client).
  * Run: pnpm --filter @platform/cortex smoke:invite-links
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
   await check("core: success → the org and the list's address", async () => {
     const c = fake({ data: [{ org_id: "org-1", target_id: "list-1", tool_key: "shopping" }], error: null });
     const r = await joinInviteCore(c, CODE);
-    assert.deepEqual(r, { ok: true, orgId: "org-1", destination: "/tools/shopping?list=list-1" });
+    assert.deepEqual(r, { ok: true, orgId: "org-1", toolKey: "shopping", destination: "/tools/shopping?list=list-1" });
     assert.deepEqual(c.calls, [["join_invite_link", { p_code: CODE }]]);
   });
   await check("core: not authenticated → its own answer (the action sends to login)", async () => {

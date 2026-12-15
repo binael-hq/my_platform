@@ -1,7 +1,7 @@
 /**
- * Invite links (`/i/<code>`), the app side — PR 4/5, ARCHITECTURE.md #56.
+ * Invite links (`/i/<code>`), the app side — PR 4/5, ARCHITECTURE.md #63.
  *
- * The database owns every rule (#54: `get_public_invite`, `join_invite_link`).
+ * The database owns every rule (#62: `get_public_invite`, `join_invite_link`).
  * This file only shapes what the page and the join action need around those two
  * functions: the code's shape, the addresses, the page state, and which
  * translated line each database error becomes. Pure, no server imports: used by
@@ -35,7 +35,7 @@ export function inviteAuthHref(code: string, mode: "login" | "signup"): string {
 
 /**
  * Where a successful join lands: the thing the link opened, inside its tool.
- * Only tools the database allows (#54: today `shopping`); anything else → Home.
+ * Only tools the database allows (#62: today `shopping`); anything else → Home.
  * The shopping route is spelled out here on purpose: tools/shopping/nav.ts is a
  * client module, and a server action cannot call a function exported from one.
  * Keep it in step with `SHOPPING_ROUTE` / `listHref` there.
