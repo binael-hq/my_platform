@@ -14,6 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Invite link when the app is already open (in progress):** the manifest's
+  `launch_handler` moves an already-open installed app to the tapped `/i/` link,
+  and the WhatsApp invite message adds a long-press → Open in Chrome hint
+  (ARCHITECTURE.md #65). No migration.
 - **Members' email/phone for the admin only (done — #55):** a
   co-member no longer reads other members' emails (a phone worker's address holds
   their phone). Migration `20261215000001` (applied) narrows

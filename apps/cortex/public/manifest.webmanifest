@@ -6,6 +6,7 @@
   "dir": "rtl",
   "start_url": "/",
   "scope": "/",
+  "launch_handler": { "client_mode": "navigate-existing" },
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F7F6FB",

@@ -1732,6 +1732,14 @@ and the app cannot prevent that; the code's protection there is that it is
 single-use and expires after 7 days, and those logs are visible only to the
 project's members.
 
+**An installed app that is already open.** On Android a link tapped in another
+app (WhatsApp) goes to the installed app; when that app was already open, the
+phone brought it forward without moving to the link, so the invite never showed.
+The manifest asks for `launch_handler: { client_mode: "navigate-existing" }` (the
+open app moves to the link). Not every phone honours it, so the invite message
+also says: if the app opened without the invite, long-press the link → Open in
+Chrome.
+
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
 database function leaves the page with nothing to get wrong but wording. Joining
