@@ -66,6 +66,7 @@ a member of a child reads nothing of the parent's.
 | 7 | Cortex -> real DB -> auth -> inventory end-to-end | — | IN PROGRESS (7a-7d pushed) |
 | 7a | `Ctx` scoped by `org_id`; `instance_id` demoted to audit metadata | — | DONE, pushed |
 | 7b | auth + active-org resolution; per-page `requireSession()` guards | — | DONE, pushed |
+| 7b'' | a list is never the active org nor shown in the switcher (spaces = `personal`/`general`) | — | in progress — ARCHITECTURE.md #70, no migration |
 | 7b''' | "no organization" screen: create personal space + sign out | — | in progress — ARCHITECTURE.md #71, no migration |
 | 7b' | login moved out of `AppShell` into `(auth)` / `(app)` route groups | — | DONE, pushed |
 | 7c | `runIntent` server-side; Supabase `CortexDb` adapter; reads via RLS | — | DONE, pushed |

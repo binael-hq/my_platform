@@ -33,6 +33,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   employee, on a first Google sign-in, and as a safety net on every app entry; a
   new employee lands in the business first. Migration `20261215000009`
   (written, NOT applied yet). ARCHITECTURE.md #66.
+- **A list is not a space (in progress):** the org switcher shows only the
+  personal space and businesses (kind `personal` / `general`), never a shopping
+  list; a list is never the active org — a cookie naming one (or an org the
+  user left) falls back to the personal space, on the server. No migration.
+  ARCHITECTURE.md #70.
 - **"You have no organization" safety net (in progress):** the screen offers
   "Create personal space" (the same `ensurePersonalOrganization`, identity
   alone) and "Sign out". No migration, no new permission. ARCHITECTURE.md #71.

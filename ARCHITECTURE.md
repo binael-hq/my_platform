@@ -2058,6 +2058,34 @@ guard that already protects manual adds, instead of opening a second door.
 
 ---
 
+## 70. A List Is Not a Space: It Is Never Shown as an Org or Made the Active Org
+
+**Decision:** A *space* is an org of kind `personal` (#66) or `general` (a
+business or a space the user made). Anything else (`shopping_list`, later
+`training_plan`) is a *list*. One pure module, `lib/spaces.ts`, holds the rule
+(`isSpaceKind`, `pickActiveOrg`; `smoke:spaces`):
+- **The org switcher** (profile → Organizations) shows spaces only. Lists live
+  in their tool ("My lists" in shopping keeps reading every list, unchanged).
+- **The active org**, chosen on the server in `requireSession()`: a cookie that
+  names a space the user belongs to → it; a cookie that names a list, or an org
+  the user is no longer in → the personal space; no cookie → as before, the
+  earliest `general` org, else the personal space. Only with no space at all
+  (the personal-space safety net failed) does it fall back to the earliest
+  membership. Only the active-org lines of `requireSession()` changed; the
+  cookie is still matched only against the caller's own memberships.
+
+Training plans are still `general` today, so they are spaces by this rule and
+the training tool (which opens a plan by making it the active org) is
+untouched; moving them to their own kind is the training tool's work.
+
+**Reasoning:** A list is a small org only so it can be shared; showing it as a
+business ("Home · gzxv8k") or working inside it as the active org confuses the
+user and lands them in an empty shell. Enforcing it where the active org is
+decided, not in a screen, means an old or hand-edited cookie cannot bring it
+back.
+
+---
+
 ## 71. "You Have No Organization" Is a Safety Net With Two Buttons
 
 **Decision:** `/no-organization` (reached only when `requireSession()`'s
