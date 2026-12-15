@@ -1,6 +1,6 @@
 /**
  * Platform admin ("ניהול מערכת") — the data and the one write behind the
- * /tools/admin tool (the old /profile/admin forwards there). ARCHITECTURE.md #46, #54.
+ * /tools/admin tool (the old /profile/admin forwards there). ARCHITECTURE.md #46, #62.
  *
  * FRAMEWORK-FREE ON PURPOSE (same shape as tools/staff/login-link-core.ts): no
  * `next/*`, no "server-only"; both clients and the base URL are injected, so the
@@ -43,7 +43,7 @@
  *
  * ALSO READ: counts for the overview (PlatformStats), and the activity log — the
  * last ACTIVITY_LIMIT `platform_admin.*` rows of ai_log. A pending account
- * deletion request (#56) is passed as its date only (never the rest of
+ * deletion request (#63) is passed as its date only (never the rest of
  * app_metadata).
  */
 import type { SupabaseClient } from "@platform/db";
@@ -94,7 +94,7 @@ export interface AdminUser {
   isPlatformAdmin: boolean;
   /** Display hint: neither a platform owner nor the viewer. The action re-checks. */
   canBlock: boolean;
-  /** A pending deletion request (ISO), or null — lib/account-deletion.ts, #56. */
+  /** A pending deletion request (ISO), or null — lib/account-deletion.ts, #63. */
   deletionRequestedAt: string | null;
 }
 
@@ -125,7 +125,7 @@ export interface PlatformStats {
   /** Accounts that signed in during the last 7 days. */
   activeWeek: number;
   blocked: number;
-  /** Accounts with a pending deletion request (#56). */
+  /** Accounts with a pending deletion request (#63). */
   pendingDeletion: number;
 }
 

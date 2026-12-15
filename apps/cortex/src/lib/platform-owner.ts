@@ -2,7 +2,7 @@
 
 /**
  * Whether the signed-in user is a platform owner — read once per session view
- * and shared, for the shell's "ניהול מערכת" chip (ARCHITECTURE.md #54).
+ * and shared, for the shell's "ניהול מערכת" chip (ARCHITECTURE.md #62).
  * DECORATION ONLY; the /tools/admin page is the boundary.
  *
  * `false` on the server and the first client paint (the same hydration gate as

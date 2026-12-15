@@ -1,11 +1,11 @@
 /**
- * Account deletion with a 30-day grace period (ARCHITECTURE.md #56). Pure, no
+ * Account deletion with a 30-day grace period (ARCHITECTURE.md #63). Pure, no
  * imports — read by the account screen (server + client) and the admin tool.
  *
  * A REQUEST, not a deletion: the account keeps working for DELETION_GRACE_DAYS,
  * the user can sign in and cancel at any time in "החשבון שלי", and nothing is
  * removed. The real deletion after the grace period is NOT built yet — it is a
- * written plan (the PR description / ARCHITECTURE.md #56).
+ * written plan (the PR description / ARCHITECTURE.md #63).
  *
  * Stored in the auth user's `app_metadata` — which ONLY the service role can
  * write — as the ISO time of the request:

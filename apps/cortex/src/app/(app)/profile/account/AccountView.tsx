@@ -2,7 +2,7 @@
 
 /**
  * "My account" — change password, sign out, and account deletion (a request
- * with 30 days to cancel — DeleteAccountSection, ARCHITECTURE.md #56). The same full-bleed Screen frame
+ * with 30 days to cancel — DeleteAccountSection, ARCHITECTURE.md #63). The same full-bleed Screen frame
  * and settings-list sections as the rest of the profile flow; the password form
  * uses the exact field / error / submit recipe of /set-password and the edit
  * profile screen (closed `.type-*` set, `.interactive`, tokens only).
@@ -26,7 +26,7 @@ import { changePasswordAction, type ChangePasswordState } from "./actions";
 import { contactLabel, isInternalStaffEmail } from "@/lib/staff-email";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 
-/** What the deletion section needs (read by page.tsx; ARCHITECTURE.md #56). */
+/** What the deletion section needs (read by page.tsx; ARCHITECTURE.md #63). */
 export interface DeletionContext {
   /** ISO time of a pending request, or null. */
   requestedAt: string | null;
@@ -179,7 +179,7 @@ export function AccountView({ email, deletion }: { email: string; deletion: Dele
         <SignOutRow email={email} />
       </ListSection>
 
-      {/* #56 — a request with 30 days to cancel; nothing is deleted yet. */}
+      {/* #63 — a request with 30 days to cancel; nothing is deleted yet. */}
       <DeleteAccountSection deletion={deletion} />
     </Screen>
   );
