@@ -650,8 +650,31 @@ not the org's name. See ARCHITECTURE.md #38.
       (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
       existing `auth_user_has_permission` (a small copy remains only to ask
       about another person, by decision).
-    - Next (PR 4/5): the intents that call these functions must set
-      `redactInLog` for the code (the ai_log trigger is the second lock).
+    - PR 4/5 (the page and the join): MERGED (#48).
+      `/i/<code>` shows "<inviter> invited you to the list '<list>'" through
+      `get_public_invite` only; one line for every dead link; signed out →
+      sign in / sign up with `next=/i/<code>`; signed in → "Continue",
+      "signed in as X", sign out. Opening the page never joins. The join is a
+      server action (identity from getCurrentUser, not requireSession: a
+      newcomer has no org) calling `join_invite_link` as the user; success sets
+      the active-org cookie and opens `/tools/shopping?list=<id>`; every dead
+      link (unknown / cancelled / expired / used / inviter without the right)
+      gets the one "no longer valid" line, on "Continue" too; only "last
+      manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
+      (the trigger stays the second lock). Tests:
+      `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
+      Docker Postgres (28). ARCHITECTURE.md #56.
+    - Review fixes (#48): "Already joined? Open the list" sends
+      `mode=memberOnly` and the server calls only the read-only
+      `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
+      member gets the list, anyone else the one "no longer valid" line; it
+      can never join or use a link. The service worker never caches `/i/…`
+      or any address with `next`. The code does reach Vercel's request logs
+      (cannot be prevented; single-use, 7 days). Second round: one line for
+      every dead link on "Continue" as well; `open_invite_as_member` checks
+      exactly what join's member path checks (standalone, kind, tool
+      installed). Tests: smoke 45, Docker 42.
+    - Next (PR 5/5): the "invite" button, the member list, remove and leave.
     - Known edge: a former admin who returns while no OTHER `is_admin`
       assignment exists in the org (the inviter holds `members.manage` through a
       non-admin role) is refused with `invite_returning_last_admin`; nothing is
