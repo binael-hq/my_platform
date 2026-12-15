@@ -19,7 +19,8 @@
  */
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { getCurrentUser, signOut } from "@platform/auth";
+import { signOut } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import type { MessageKey } from "@/i18n";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
@@ -62,7 +63,9 @@ export async function joinInviteAction(
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "invite.errorFailed" };
 
-  const user = await getCurrentUser(supabase);
+  // getActingUser (#67): past the 7 days without confirming the email, joining
+  // is refused like every other action — the user is sent to /verify-email.
+  const user = await getActingUser(supabase);
   if (!user) redirect(inviteAuthHref(code, "login"));
 
   // A staff account with no password yet: choose one first, then come back here

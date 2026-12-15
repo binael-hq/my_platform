@@ -11,7 +11,7 @@
  *     small org (one list = one org) — those are counted apart as "shared", not
  *     shown as a business with employees.
  */
-import { getCurrentUser } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { deletionDueAt, deletionRequestedAt } from "@/lib/account-deletion";
@@ -73,7 +73,7 @@ export default async function AccountPage() {
   const session = await requireSession();
 
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  const user = supabase ? await getActingUser(supabase) : null;
   const requestedAt = deletionRequestedAt(user);
   const ctx = supabase ? await deletionContext(supabase, session.userId) : { businesses: [], sharedCount: 0 };
 
