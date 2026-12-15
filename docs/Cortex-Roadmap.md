@@ -608,12 +608,14 @@ not the org's name. See ARCHITECTURE.md #38.
     last types.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
-  - Invite links, PR 3/5 (database core): IN REVIEW (draft). Table
+  - Invite links, PR 3/5 (database core): MERGED (#41). Table
     `invite_links` (no direct access) and the functions `create_invite_link`,
     `get_public_invite`, `join_invite_link`, `revoke_invite_link`,
     `remove_org_member`; one ticketed exception in the role guard (Member only,
-    join only); invite codes kept out of `ai_log`. Migrations `20261211000001`
-    and `20261211000002`, NOT applied. Tested only on a throwaway local Docker
+    join only); invite codes kept out of `ai_log`. Migrations `20261215000004`
+    and `20261215000005` (with `20261215000003`; renamed from `20261211…` to sort
+    after the last applied migration), applied with the DB Migrations workflow.
+    Tested on a throwaway local Docker
     Postgres (`verify-invite-links-sql.ts`, every migration from zero):
     106/106 after the second review round (the backfill and its 13 checks
     were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #54.

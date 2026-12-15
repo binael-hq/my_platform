@@ -1482,7 +1482,7 @@ only about ANOTHER person (the inviter, the person removed), kept on purpose so
 the function every RLS rule calls is not changed (review of #41). The code is 32
 characters from 24 random bytes, made in the database. Tools are allow-listed;
 today only `shopping` (target = the list in that org). `mode` is `member`;
-`guest` is reserved and refused. Migration `20261211000001`.
+`guest` is reserved and refused. Migration `20261215000004`.
 
 **What an org is** lives on the org: `organizations.kind` (`general` by default,
 or `shopping_list`), set only when the org is created (`@platform/auth`
@@ -1508,8 +1508,9 @@ walks every depth: any field whose name contains "code" is redacted, and
 `/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
 32-character code-shaped string inside any string (broad on purpose). No fix of
 stored rows: no real link exists yet, and rewriting audit rows would change real
-data for good. Migration `20261211000002`.
-None of the three migrations (`20261211000000`–`02`) is applied yet.
+data for good. Migration `20261215000005`.
+The three migrations are `20261215000003`–`05` (renamed from `20261211…` so they
+sort after the last applied migration), applied with the DB Migrations workflow.
 
 **Reasoning:** The join must run as the newcomer, so every check sees the real
 user, but a newcomer holds no role and the guard rightly refuses to let anyone
