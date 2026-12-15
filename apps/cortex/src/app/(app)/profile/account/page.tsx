@@ -14,6 +14,7 @@
  */
 import { getCurrentUser } from "@platform/auth";
 import { requireSession } from "@/lib/session";
+import { syncProfileEmail } from "@/lib/profile-email-sync";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { deletionDueAt, deletionRequestedAt } from "@/lib/account-deletion";
 import { AccountView, type DeletionContext } from "./AccountView";
@@ -78,6 +79,10 @@ export default async function AccountPage({
   const session = await requireSession();
   // Back from an email-change confirmation link (/confirm, #57).
   const emailConfirmed = (await searchParams).email === "confirmed";
+  // Safety net for the same copy /confirm does: a confirmation that reached us
+  // some other way still ends with public.users.email = the confirmed address.
+  // Only on the way back from a link; a no-op when nothing changed.
+  if (emailConfirmed) await syncProfileEmail(session.userId);
 
   const supabase = await createSupabaseServerClient();
   const user = supabase ? await getCurrentUser(supabase) : null;

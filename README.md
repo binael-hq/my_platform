@@ -38,6 +38,14 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   set-password screen an employee can link Google instead of choosing a password,
   and sign in with it later. Hidden until `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`
   (ARCHITECTURE.md #49). No migration.
+- **Google fixes (done — #53):** a first Google sign-in with no account gets a
+  personal space like a regular signup (it was stuck on "no organization"), and
+  Google always asks which account (ARCHITECTURE.md #58). No migration.
+- **Confirm email within 7 days (done — #54, off by default):** a new
+  self-signup gets in at once, sees a reminder and a link by email, and after 7
+  days must confirm before continuing. Phone employees, existing users and
+  Google users are never asked. Hidden until
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true` (ARCHITECTURE.md #59). No migration.
 - **Staff by phone + bulk (done — #33):** an optional Israeli mobile when adding
   an employee (WhatsApp opens a chat with them), and adding up to 20 employees at
   once (rows or a pasted list) with a WhatsApp link per employee. No migration.
@@ -140,6 +148,15 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   full-height tick target, named row actions; open findings in the roadmap.
   Invite links started (PR 1/5): only the list's manager may rename or delete
   a list, enforced in the database (migration `20261215000002`).
+  Invite links, PR 3/5: the database core (links table, create / preview /
+  join / revoke / remove-member functions, one ticketed role-guard exception);
+  `organizations.kind` set at creation only (lists are `shopping_list`);
+  migrations `20261215000003`–`05`; no UI. ARCHITECTURE #54.
+  Invite links, PR 4/5: the page `/i/<code>` (public; opening it never joins)
+  and the join on "Continue" (identity only, so a newcomer with no org can
+  join; the list's org becomes active, then the list opens). "Already joined?"
+  opens the list for members only and never joins (read-only function,
+  migration `20261215000006`). ARCHITECTURE #56.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).

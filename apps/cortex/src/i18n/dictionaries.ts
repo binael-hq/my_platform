@@ -133,6 +133,21 @@ const he = {
   // Set-password screen (the recovery link's destination, via /confirm). Same
   // never-render-raw rule as login: every error is one of these keys.
   // "Continue with Google" (ARCHITECTURE.md #49) — shown only when enabled.
+  // "Confirm your email within 7 days" (ARCHITECTURE.md #59) — only with
+  // NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true.
+  emailConfirm: {
+    title: "אישור כתובת המייל",
+    bodyGrace: "שלחנו לך קישור לאישור הכתובת. לחץ עליו כדי לאשר. נשארו {days} ימים, ואחר כך נבקש לאשר לפני שממשיכים.",
+    bodyRequired: "כדי להמשיך, צריך לאשר את כתובת המייל שלך. לחץ על הקישור ששלחנו, או שלח אותו שוב.",
+    resend: "שליחת הקישור שוב",
+    sending: "שולח…",
+    sent: "שלחנו קישור חדש. בדוק את תיבת המייל (וגם את הספאם).",
+    rateLimited: "כבר שלחנו קישור לפני רגע. נסה שוב בעוד דקה.",
+    failed: "השליחה נכשלה, נסה שוב מאוחר יותר.",
+    continue: "המשך לאפליקציה",
+    banner: "אשר את כתובת המייל שלך (נשארו {days} ימים)",
+    bannerAction: "פרטים",
+  },
   google: {
     continue: "המשך עם Google",
     failed: "החיבור ל-Google לא הצליח. נסה שוב, או בחר סיסמה.",
@@ -177,6 +192,27 @@ const he = {
     signOutAndContinue: "התנתק והמשך",
     signingOut: "מתנתק…",
     backToApp: "חזרה לאפליקציה",
+  },
+  // /i/<code> — an invite link (ARCHITECTURE.md #56). Opening it never joins;
+  // only "Continue" does. One line for every link that cannot be used.
+  invite: {
+    title: "{inviter} הזמין אותך לרשימה '{list}'",
+    titleNoInviter: "הוזמנת לרשימה '{list}'",
+    signInHint: "כדי להצטרף, היכנס או הירשם. אחר כך תחזור לכאן.",
+    signIn: "כניסה",
+    signUp: "הרשמה",
+    continue: "המשך",
+    joining: "מצטרף…",
+    alreadyMember: "כבר הצטרפתי – לרשימה",
+    signedInAs: "מחובר בתור",
+    signOut: "התנתק",
+    signingOut: "מתנתק…",
+    toApp: "לאפליקציה",
+    invalid: "הקישור כבר לא בתוקף – בקש קישור חדש",
+    unavailable: "אי אפשר לפתוח את ההזמנה כרגע. נסה שוב מאוחר יותר.",
+    errorCannotJoin: "אי אפשר להצטרף לרשימה הזו כרגע",
+    errorReturningLastAdmin: "היית המנהל האחרון של הרשימה, ולכן אי אפשר לחזור אליה דרך קישור",
+    errorFailed: "משהו השתבש. נסה שוב.",
   },
   // Self-service signup. Error keys ONLY for now (UI labels come later). Each maps
   // 1:1 from a `signUpWithNewOrganization` error key in @platform/auth, plus
@@ -657,6 +693,19 @@ const en: Messages = {
     emailFailed: "Couldn't send the confirmation link, try again later",
     emailPhoneNotAllowed: "An account that signs in with a phone has no email to change",
   },
+  emailConfirm: {
+    title: "Confirm your email",
+    bodyGrace: "We sent you a link to confirm your address. Open it to confirm. {days} days left — after that we'll ask you to confirm before you continue.",
+    bodyRequired: "To continue, please confirm your email address. Open the link we sent, or send it again.",
+    resend: "Send the link again",
+    sending: "Sending…",
+    sent: "We sent a new link. Check your inbox (and spam).",
+    rateLimited: "We just sent a link. Try again in a minute.",
+    failed: "Sending failed, please try again later.",
+    continue: "Continue to the app",
+    banner: "Confirm your email address ({days} days left)",
+    bannerAction: "Details",
+  },
   google: {
     continue: "Continue with Google",
     failed: "Connecting Google didn't work. Try again, or choose a password.",
@@ -697,6 +746,25 @@ const en: Messages = {
     signOutAndContinue: "Sign out and continue",
     signingOut: "Signing out…",
     backToApp: "Back to the app",
+  },
+  invite: {
+    title: "{inviter} invited you to the list '{list}'",
+    titleNoInviter: "You were invited to the list '{list}'",
+    signInHint: "To join, sign in or sign up. You will come back here after.",
+    signIn: "Sign in",
+    signUp: "Sign up",
+    continue: "Continue",
+    joining: "Joining…",
+    alreadyMember: "Already joined? Open the list",
+    signedInAs: "Signed in as",
+    signOut: "Sign out",
+    signingOut: "Signing out…",
+    toApp: "Go to the app",
+    invalid: "This link is no longer valid. Ask for a new one.",
+    unavailable: "The invitation can't be opened right now. Try again later.",
+    errorCannotJoin: "You can't join this list right now.",
+    errorReturningLastAdmin: "You were the list's last manager, so you can't come back through a link.",
+    errorFailed: "Something went wrong. Try again.",
   },
   signup: {
     title: "Sign up for Cortex",

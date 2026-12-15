@@ -173,6 +173,15 @@ profile shows** (ARCHITECTURE.md #35).
     phone-only employee (internal address) can't use Google.
   - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
     return route.
+  - **Fixes (merged — #53; ARCHITECTURE.md #58):** a brand-new
+    Google user (no membership ever) is provisioned like a signup — profile +
+    personal org; the button sends `prompt=select_account`.
+- **Confirm email within 7 days: merged (#54)** (branch
+  `feat/email-confirm-7d`; ARCHITECTURE.md #59). OFF until
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`. Key `cortex_email_confirm_since` on new
+  self-signups only; reminder strip; `/verify-email` after 7 days; `/confirm`
+  (magic link) clears it. **Before turning on:** the "Magic Link" email template
+  must build the `/confirm?token_hash=…&type=magiclink` link.
   - `safeRelativePath` now also refuses control characters and backslashes
     anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
   - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,
@@ -629,6 +638,69 @@ not the org's name. See ARCHITECTURE.md #38.
     last types.
   - Open: hiding list orgs from the org switcher (a shell change); sharing a
     list by invite.
+  - Invite links, PR 3/5 (database core): MERGED (#41). Table
+    `invite_links` (no direct access) and the functions `create_invite_link`,
+    `get_public_invite`, `join_invite_link`, `revoke_invite_link`,
+    `remove_org_member`; one ticketed exception in the role guard (Member only,
+    join only); invite codes kept out of `ai_log`. Migrations `20261215000004`
+    and `20261215000005` (with `20261215000003`; renamed from `20261211…` to sort
+    after the last applied migration), applied with the DB Migrations workflow.
+    Tested on a throwaway local Docker
+    Postgres (`verify-invite-links-sql.ts`, every migration from zero):
+    106/106 after the second review round (the backfill and its 13 checks
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #54.
+    - Second review round (#41): `organizations.kind` (`general` /
+      `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
+      option; `shopping.create_list` passes `shopping_list`), never changed
+      after (a trigger, the service key included). Links only for a
+      `shopping_list` org, standalone kept as a second layer. No backfill:
+      the live database (checked read-only) holds no shopping list at all,
+      so every existing org stays `general`; each new list org is born
+      `shopping_list`. ai_log also hides any free-standing 32-character code;
+      the one-off rewrite of stored ai_log rows was dropped.
+    - Review fixes (#41): links only for a standalone org (no parent, no
+      children); the tool must still be installed at join; removing a member
+      also drops their tool installs there; ai_log redaction walks every depth
+      (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
+      existing `auth_user_has_permission` (a small copy remains only to ask
+      about another person, by decision).
+    - PR 4/5 (the page and the join): MERGED (#48).
+      `/i/<code>` shows "<inviter> invited you to the list '<list>'" through
+      `get_public_invite` only; one line for every dead link; signed out →
+      sign in / sign up with `next=/i/<code>`; signed in → "Continue",
+      "signed in as X", sign out. Opening the page never joins. The join is a
+      server action (identity from getCurrentUser, not requireSession: a
+      newcomer has no org) calling `join_invite_link` as the user; success sets
+      the active-org cookie and opens `/tools/shopping?list=<id>`; every dead
+      link (unknown / cancelled / expired / used / inviter without the right)
+      gets the one "no longer valid" line, on "Continue" too; only "last
+      manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
+      (the trigger stays the second lock). Tests:
+      `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
+      Docker Postgres (28). ARCHITECTURE.md #56.
+    - Review fixes (#48): "Already joined? Open the list" sends
+      `mode=memberOnly` and the server calls only the read-only
+      `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
+      member gets the list, anyone else the one "no longer valid" line; it
+      can never join or use a link. The service worker never caches `/i/…`
+      or any address with `next`. The code does reach Vercel's request logs
+      (cannot be prevented; single-use, 7 days). Second round: one line for
+      every dead link on "Continue" as well; `open_invite_as_member` checks
+      exactly what join's member path checks (standalone, kind, tool
+      installed). Tests: smoke 45, Docker 42.
+    - Next (PR 5/5): the "invite" button, the member list, remove and leave.
+    - Known edge: a former admin who returns while no OTHER `is_admin`
+      assignment exists in the org (the inviter holds `members.manage` through a
+      non-admin role) is refused with `invite_returning_last_admin`; nothing is
+      saved.
+    - Next: kind `training_plan` comes from the training chat (with the
+      training tool's own invite work); training plan orgs stay `general`
+      until then.
+    - Open: hiding `shopping_list` orgs in the org switcher (reads `kind`;
+      a `packages/auth` change).
+    - Open: listing an org's open links (for a "manage links" screen); `guest`
+      mode; a tool other than `shopping` (needs its target check and preview
+      name).
 
 ### Personal training
 

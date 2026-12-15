@@ -1458,6 +1458,53 @@ repeated `?next=` reaches the page as an array and falls back to `/`.
 to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
 every hop means one place to harden against open redirects.
 
+## 59. Confirm Your Email Within 7 Days — Our Own Key, Behind a Flag
+
+(Numbered after #54–#58, which are in open PRs.)
+
+**Decision:** Behind `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED` (off unless exactly
+"true" at build time; off → nothing is stamped, shown or enforced). A
+SELF-SERVICE signup made while it is on is stamped
+`app_metadata.cortex_email_confirm_since` (service role) and emailed a GoTrue
+magic link (`signInWithOtp`, `shouldCreateUser: false`) whose template points at
+`/confirm?token_hash=…&type=magiclink`. The user is in the app at once and sees a
+reminder strip ("נשארו N ימים") linking to `/verify-email`; after 7 days
+`requireSession()` holds them on `/verify-email` (resend, sign out) until they
+open the link. `/confirm` clears the key on a magic-link verification. Every
+account WITHOUT the key counts as confirmed — existing users, employees a
+manager adds, candidates, a first Google sign-in — and an `@staff.binael.co`
+address (#48) is never asked even with a key. GoTrue's own "Confirm email" is
+not used: every account is created already confirmed (admin `createUser`
+`email_confirm: true`), so turning it on in Supabase changes nothing here. No
+migration.
+
+**Reasoning:** Signing up must stay instant, yet a pilot should not collect
+accounts whose address nobody owns. A key only on new self-signups can never
+lock out an existing user, an employee or a Google user, and the flag lets it
+ship dark.
+
+## 58. A First Google Sign-In Gets a Personal Space; Google Always Asks Which Account
+
+(Numbered after #54–#57, which are in open PRs.)
+
+**Decision:** GoTrue creates the auth user on a first "המשך עם Google" with no
+account behind it, but no profile and no organization — so the user was stuck
+on "/no-organization". `/google-linked` now calls
+`provisionNewAccountIfNeeded` (lib/google-provision-core.ts) after the existing
+checks: for an account with NO membership rows at all (removed ones included —
+a never-provisioned account) it writes the `users` profile (the Google name,
+else the email's local part) and creates an org named after the user through
+`createOrganizationForCurrentUser`, the user as Admin — the same result as a
+regular signup (Model A). Anyone who ever belonged to an org is left alone, and
+a second call does nothing. If it fails, the user is signed out and sent to
+`/login?error=google`; the next Google sign-in retries. The Google button sends
+`prompt=select_account` (sign-in and link), so Google always shows its account
+chooser. No migration, no `packages` change.
+
+**Reasoning:** Signing up with Google should land in the same place as signing
+up with a password. Keying on "no membership ever" provisions exactly the new
+accounts and can never add a stray org to an existing user or an employee.
+
 ## 54. Platform Admin Is a System Tool at `/tools/admin`
 
 **Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
@@ -1552,6 +1599,76 @@ lock the owner out. GoTrue already implements the confirmed change.
 
 ---
 
+**Sync (added with #60):** a confirmed change updates only `auth.users.email`, so
+`lib/profile-email-sync.ts` copies the CONFIRMED address (read from GoTrue with the
+service role; a pending `new_email` is never copied) to `public.users.email`, the
+column an org admin reads via `get_org_member_contacts`. It runs in `/confirm`
+after an `email_change` verification, and as a safety net on "My account" when it
+opens with `?email=confirmed`. Idempotent, never throws.
+
+## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+**Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
+client can read or write (RLS on, no policies, every grant revoked). Five
+SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
+`members.manage` in that exact org; the org CREATED as kind `shopping_list`, and
+also standalone — no parent and no orgs under it — as a second layer; the tool
+installed there, a valid target, at most 10 open links per org),
+`get_public_invite` (anon: list name, the inviter's
+display name, valid or not; no ids, never an email; unknown and invalid codes
+look the same), `join_invite_link` (one transaction, the link row locked; all
+checks again, including standalone and tool still installed; membership or the
+return of one who left with every old role wiped, the "Member" role, the tool
+installed, the link marked used; a returning LAST admin is refused with
+`invite_returning_last_admin` and nothing is saved), `revoke_invite_link` and
+`remove_org_member` (never a manager, never yourself; also drops the removed
+person's tool installs in that org). Checks of the caller use the existing
+`auth_user_has_permission`; a small copy, `private.user_has_permission`, asks
+only about ANOTHER person (the inviter, the person removed), kept on purpose so
+the function every RLS rule calls is not changed (review of #41). The code is 32
+characters from 24 random bytes, made in the database. Tools are allow-listed;
+today only `shopping` (target = the list in that org). `mode` is `member`;
+`guest` is reserved and refused. Migration `20261215000004`.
+
+**What an org is** lives on the org: `organizations.kind` (`general` by default,
+or `shopping_list`), set only when the org is created (`@platform/auth`
+`createOrganizationForCurrentUser`, option `kind`; `shopping.create_list` passes
+`shopping_list`). A trigger refuses ANY later change of kind, for every caller,
+the service key and the table owner included, and nothing marks an existing org.
+There is no backfill either: the live database was checked (read-only) before
+this PR and holds no shopping list at all, so every existing org correctly
+stays `general`, and every list org from now on is born `shopping_list`.
+"Standalone" alone was not
+enough: a restaurant with no branches looks standalone, and its manager could
+install shopping, add a list and invite someone into the whole restaurant. The
+same column is meant to hide list orgs in the org switcher later.
+
+The role-escalation guard (20260717000003) gains ONE branch, (a3): an INSERT of
+the org's non-admin, zero-permission role named "Member", on the caller's own
+active membership, passes only if a ticket for exactly that row was written in
+the same transaction. Tickets live in `private.invite_role_tickets` (no grants,
+not even `service_role`); the only writer is `join_invite_link`, after every link
+check passed. A ticket is deleted on use, and the function deletes any leftover.
+Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger that
+walks every depth: any field whose name contains "code" is redacted, and
+`/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
+32-character code-shaped string inside any string (broad on purpose). No fix of
+stored rows: no real link exists yet, and rewriting audit rows would change real
+data for good. Migration `20261215000005`.
+The three migrations are `20261215000003`–`05` (renamed from `20261211…` so they
+sort after the last applied migration), applied with the DB Migrations workflow.
+
+**Reasoning:** The join must run as the newcomer, so every check sees the real
+user, but a newcomer holds no role and the guard rightly refuses to let anyone
+confer what they do not hold. A ticket that only the join function can write,
+valid for one row in one transaction, opens the guard for exactly that case and
+nothing else; and because the door only ever leads to a role with no permissions,
+even a mistake in the join could give no more than plain membership. Doing the
+whole join in one locked function makes "two people, one link" and "half a join"
+impossible, which app code calling several APIs could not promise.
+
+---
+
 ## 55. The "Whole Thing" Row Is Changed Only by Its Org's Manager, in the Database
 
 **Decision:** In a tool whose main row IS the whole thing and lives in its own
@@ -1572,6 +1689,54 @@ delete the list for everyone. The app's owner-only checks are not enough, becaus
 RLS is the boundary. `members.manage` is the codebase's existing meaning of
 "manages this org" and the key the invite flow uses to create links. Unlike the
 frozen `owner_id`, it can be handed over.
+
+---
+
+## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+
+**Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
+through `get_public_invite`. Rendering it NEVER joins; the join is a server
+action behind "Continue" (a POST), so a chat app's preview bot cannot use a
+link up (the `/join` rule). Every dead link (unknown, expired, used, revoked,
+malformed) shows the same one line. The action checks identity with
+`getCurrentUser` alone, not `requireSession()`, and is not an intent: a newcomer
+who just signed up has no org, and `requireSession()` would send them to
+`/no-organization`. It calls `join_invite_link` on the RLS client (the user's
+own JWT), so the database checks the real joiner; the form sends only the code.
+Because it does not go through `runIntent`, no `ai_log` row is written and the
+code cannot reach the log (#54's trigger stays the second lock). On success the
+action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
+trusts after matching it to the user's memberships) and opens the list. A
+dead link — unknown, cancelled, expired, used, or its inviter no longer
+allowed to invite — gets ONE line, "no longer valid", on the page and on
+"Continue" alike, so a non-member learns nothing about why (a member never sees
+these refusals: `join_invite_link` lets a member through first). Only "you were
+the last manager" and "cannot join this list right now" have their own lines.
+The raw message is never shown, and the code is never logged. The page lives in `(auth)`, not
+`(public)`, because it reads who is signed in.
+
+"Already joined? Open the list" (offered only to a signed-in visitor of a link
+that reads as dead) sends `mode=memberOnly`. The server then calls only
+`open_invite_as_member` (migration `20261215000006`): READ-ONLY, it answers
+where the link leads for an active member of its org and nothing else, so that
+button can never join anyone or use a link up, even if the link is valid. It
+checks exactly what `join_invite_link` checks before its "already a member"
+answer: org alive, standalone, of kind `shopping_list`, tool installed, target
+there.
+Every non-member gets the one "no longer valid" line, whatever the reason
+(cancelled, expired, used, inviter without the right, unknown).
+
+Where the code can and cannot end up: the service worker (`public/sw.js`)
+never caches `/i/…` or any address with a `next` (`/login?next=/i/<code>`,
+`/set-password?…&next=…`), so no code sits in the device's offline cache. The
+address IS written to Vercel's request logs (path and query of every request),
+and the app cannot prevent that; the code's protection there is that it is
+single-use and expires after 7 days, and those logs are visible only to the
+project's members.
+
+**Reasoning:** A link opened by a bot must not be spent, and a link meant for a
+newcomer must work before they belong anywhere. Keeping every rule in the one
+database function leaves the page with nothing to get wrong but wording.
 
 ---
 

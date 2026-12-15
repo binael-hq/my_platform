@@ -17,6 +17,12 @@
  * to "/profile/account?email=confirmed" instead. With "secure email change" on,
  * GoTrue needs BOTH addresses to confirm; after the first click the change is
  * still pending, and "My account" keeps saying so (it reads `new_email`).
+ * Once GoTrue has applied it (the change is no longer pending), the confirmed
+ * address is copied to `public.users.email`, which the org admin reads (#60).
+ *
+ * A magic link (type=magiclink / email) is the "confirm your email" link of
+ * ARCHITECTURE.md #59: it defaults `next` to "/?email=confirmed" and, with the
+ * feature on, clears the account's "confirm within 7 days" key.
  *
  * `type` defaults to "recovery" (the password-reset link) and is validated against
  * the set of email OTP types — an unknown value falls back to "recovery" rather
@@ -28,6 +34,10 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
+import { getCurrentUser } from "@platform/auth";
+import { EMAIL_CONFIRM_ENABLED } from "@/lib/email-confirm";
+import { markEmailConfirmed } from "@/lib/email-confirm-server";
+import { syncProfileEmail } from "@/lib/profile-email-sync";
 
 /** The email OTP types GoTrue accepts for a token-hash verification. Declared
  * locally (a plain string union) so the app never imports @supabase/* directly —
@@ -51,10 +61,16 @@ export async function GET(request: Request) {
     : "recovery";
 
   // Where to go when `next` is absent or off-site: the recovery screen, except
-  // for an email change (#57), which returns to "My account" with a notice.
+  // for an email change (#57), which returns to "My account" with a notice, and
+  // the "confirm your email" link (#59, a magic link), which goes Home.
+  const isEmailCheck = type === "magiclink" || type === "email";
   const next = safeRelativePath(
     url.searchParams.get("next"),
-    type === "email_change" ? "/profile/account?email=confirmed" : "/set-password",
+    type === "email_change"
+      ? "/profile/account?email=confirmed"
+      : isEmailCheck
+        ? "/?email=confirmed"
+        : "/set-password",
   );
 
   const supabase = await createSupabaseServerClient();
@@ -67,6 +83,21 @@ export async function GET(request: Request) {
   if (error) {
     // Expired / already-used / invalid hash — back to login with a quiet notice.
     redirect("/login?error=expired");
+  }
+
+  // #59 — the link proved the mailbox: clear "confirm within 7 days" (a no-op
+  // when the feature is off or the account has nothing to confirm).
+  if (isEmailCheck && EMAIL_CONFIRM_ENABLED) {
+    const user = await getCurrentUser(supabase);
+    if (user) await markEmailConfirmed(user);
+  }
+
+  // #57 — an email change: once GoTrue has applied it, copy the confirmed
+  // address to public.users (what the org admin sees, #60). While the other
+  // address still has to confirm, GoTrue's email is unchanged and nothing moves.
+  if (type === "email_change") {
+    const user = await getCurrentUser(supabase);
+    if (user) await syncProfileEmail(user.id);
   }
 
   // Success: the SSR client already wrote the session cookies. Move on.
