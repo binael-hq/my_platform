@@ -38,8 +38,9 @@ import {
   type WriteErrorCode,
 } from "./shared";
 import { contactLabel } from "@/lib/staff-email";
+import { useJoinRequests } from "./JoinScreen";
 
-export function MembersScreen({ onAdd }: { onAdd: () => void }) {
+export function MembersScreen({ onAdd, onJoin }: { onAdd: () => void; onJoin: () => void }) {
   const { t } = useI18n();
   const roleLabel = useRoleLabel();
   const queryClient = useQueryClient();
@@ -78,6 +79,8 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
 
   const pendingLogins = usePendingLogins();
+  // Waiting join requests (#68): a banner that opens the join section.
+  const { requests: joinRequests } = useJoinRequests();
   const loginLink = useLoginLink();
 
   // Patch one member in the shared cache by membershipId. Functional updater, so
@@ -146,6 +149,21 @@ export function MembersScreen({ onAdd }: { onAdd: () => void }) {
             : `${t("staff.tabMembers")} (${members.length})`
         }
       />
+
+      {joinRequests.length > 0 ? (
+        <button
+          type="button"
+          onClick={onJoin}
+          className="flex items-center justify-between gap-sm rounded-md bg-app-teal/15 px-sm py-xs text-start interactive"
+        >
+          <span className="type-label text-ink">
+            {joinRequests.length === 1
+              ? t("staff.joinPendingBannerOne")
+              : t("staff.joinPendingBanner").replace("{count}", String(joinRequests.length))}
+          </span>
+          <span className="shrink-0 type-label text-app-teal">{t("staff.joinPendingOpen")}</span>
+        </button>
+      ) : null}
 
       {writeError ? <ErrorLine>{t("staff.roleChangeFailed")}</ErrorLine> : null}
 
