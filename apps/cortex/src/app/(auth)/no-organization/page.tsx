@@ -13,6 +13,11 @@
  * requireSession() creates a missing one before it would send anyone here. Only
  * when that fails (the database refuses, or before migration 20261215000009 for
  * an employee removed from their only business) does a user land here.
+ *
+ * SAFETY NET (ARCHITECTURE.md #71): the screen offers "Create personal space"
+ * (./actions.ts — identity alone, the same ensurePersonalOrganization) and
+ * "Sign out". The page itself still reads no identity; the action does, and
+ * sends a logged-out visitor to /login.
  */
 import { NoOrganizationView } from "./NoOrganizationView";
 
