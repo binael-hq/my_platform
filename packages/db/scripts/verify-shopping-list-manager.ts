@@ -1,6 +1,6 @@
 /**
  * Verification harness for "only the list org's manager renames or deletes a
- * shopping list" (migration 20261210000001_shopping_lists_manager_only_writes).
+ * shopping list" (migration 20261215000002_shopping_lists_manager_only_writes).
  *
  * The migration adds `private.auth_user_has_permission(org_id, 'members.manage')`
  * to the UPDATE and DELETE policies of `shopping_lists`. Items are untouched.
