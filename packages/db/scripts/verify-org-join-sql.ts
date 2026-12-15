@@ -392,6 +392,13 @@ async function main(): Promise<void> {
     const n2new = await request(pg, n2, code3);
     check("after rejection, a tap on a NEW link → pending again (one row)", n2new.rows[0]?.status === "pending" && (await requestRows(pg, n2, A.org)).length === 1, fmt(n2new));
     await reject(pg, ownerA, (await requestRows(pg, n2, A.org))[0]?.id as string);
+    // Rejected AFTER a new link was made: the rejection holds on the link open now.
+    const n6 = await makeUser(pg, "n6", "Newcomer Six");
+    await request(pg, n6, code3);
+    const code3b = codeOf(await createLink(pg, ownerA, A.org));
+    await reject(pg, ownerA, (await requestRows(pg, n6, A.org))[0]?.id as string);
+    const n6tap = await request(pg, n6, code3b);
+    check("rejected after a rotation → 'declined' on the current link too", n6tap.rows[0]?.status === "declined", fmt(n6tap));
     const open = await one<{ n: string }>(
       pg,
       "select count(*)::text as n from public.invite_links where org_id = $1 and purpose = 'org_join' and revoked_at is null",

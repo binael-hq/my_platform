@@ -497,6 +497,10 @@ begin
     hashtextextended('org_join_request:' || v_req.org_id::text || ':' || v_req.user_id::text, 0));
   select * into v_req from public.org_join_requests r where r.id = p_request_id for update;
 
+  -- Gone meanwhile (the account was deleted): the same answer as unknown.
+  if v_req.id is null then
+    raise exception 'join_request_not_found' using errcode = 'no_data_found';
+  end if;
   if v_req.status <> 'pending' then
     raise exception 'join_request_not_pending' using errcode = 'check_violation';
   end if;
@@ -603,12 +607,22 @@ begin
     hashtextextended('org_join_request:' || v_req.org_id::text || ':' || v_req.user_id::text, 0));
   select * into v_req from public.org_join_requests r where r.id = p_request_id for update;
 
+  -- Gone meanwhile (the account was deleted): the same answer as unknown.
+  if v_req.id is null then
+    raise exception 'join_request_not_found' using errcode = 'no_data_found';
+  end if;
   if v_req.status <> 'pending' then
     raise exception 'join_request_not_pending' using errcode = 'check_violation';
   end if;
 
+  -- The rejection holds for the link that is open NOW too (not only the one
+  -- they used): after a rotation they cannot simply ask again on the new one.
   update public.org_join_requests r
-  set status = 'rejected', decided_at = now(), decided_by = v_uid
+  set status = 'rejected', decided_at = now(), decided_by = v_uid,
+      link_id = coalesce(
+        (select l.id from public.invite_links l
+          where l.org_id = v_req.org_id and l.purpose = 'org_join' and l.revoked_at is null),
+        r.link_id)
   where r.id = v_req.id;
 end;
 $$;
