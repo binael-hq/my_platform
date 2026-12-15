@@ -121,19 +121,22 @@ export function joinErrorCode(message: string | null | undefined): JoinErrorCode
   return (JOIN_ERRORS as readonly string[]).includes(m) ? (m as JoinErrorCode) : null;
 }
 
-/** The translated line for a failed join. Never the raw database message. */
+/**
+ * The translated line for a failed join. Never the raw database message.
+ *
+ * A dead link — unknown, cancelled, expired, used, or its inviter no longer
+ * allowed to invite — gets ONE line, the same the page shows, on "Continue"
+ * too: a non-member learns nothing about why (review of #48). (A member never
+ * gets these: join_invite_link lets a member through before those checks.)
+ */
 export function joinErrorKey(code: JoinErrorCode | null): MessageKey {
   switch (code) {
     case "invite_invalid":
-      return "invite.invalid";
     case "invite_revoked":
-      return "invite.errorRevoked";
     case "invite_expired":
-      return "invite.errorExpired";
     case "invite_used":
-      return "invite.errorUsed";
     case "invite_inviter_lost_access":
-      return "invite.errorInviterLostAccess";
+      return "invite.invalid";
     case "invite_no_member_role":
       return "invite.errorCannotJoin";
     case "invite_returning_last_admin":

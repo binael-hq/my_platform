@@ -260,10 +260,29 @@ async function main(): Promise<void> {
     check("…and they did NOT join", !(await isMember(pg, outsider, L.org)));
     check("…the link still shows as a valid invitation", (await pageKind(pg, freshCode)) === "signedOut");
 
+    // --- [4c] Same conditions as join's member path -------------------------------
+    console.log("\n[4c] 'Already joined' checks what join's member path checks");
+    const mOwner = await makeUser(pg, "mowner", "M Owner");
+    const mMember = await makeUser(pg, "mmember", "M Member");
+    const M = await makeListOrg(pg, mOwner, "M");
+    const mCode = await createLink(pg, mOwner, M);
+    const mJoin = await joinInviteCore(clientAs(pg, "authenticated", mMember), mCode);
+    check("(setup) a member joins list M", mJoin.ok, JSON.stringify(mJoin));
+    const before = await joinInviteCore(clientAs(pg, "authenticated", mMember), mCode, "memberOnly");
+    check("while all is well, 'already joined' opens the list", before.ok, JSON.stringify(before));
+    await pg.query(
+      "delete from public.app_instances ai using public.app_definitions d where d.id = ai.definition_id and d.key = 'shopping' and ai.org_id = $1",
+      [M.org],
+    );
+    const viaJoin = await joinInviteCore(clientAs(pg, "authenticated", mMember), mCode);
+    const viaMember = await joinInviteCore(clientAs(pg, "authenticated", mMember), mCode, "memberOnly");
+    check("tool no longer installed: join's member path refuses", !viaJoin.ok && !viaJoin.notAuthenticated && viaJoin.code === "invite_invalid", JSON.stringify(viaJoin));
+    check("…and 'already joined' refuses the same way", !viaMember.ok && !viaMember.notAuthenticated && viaMember.code === "invite_invalid", JSON.stringify(viaMember));
+
     // --- [5] Used ----------------------------------------------------------------
     console.log("\n[5] Someone else tries the used link");
     const used = await joinInviteCore(clientAs(pg, "authenticated", second), code);
-    check("refused: 'already used' line", !used.ok && !used.notAuthenticated && joinErrorKey(used.code) === "invite.errorUsed", JSON.stringify(used));
+    check("refused: the one 'no longer valid' line", !used.ok && !used.notAuthenticated && joinErrorKey(used.code) === "invite.invalid", JSON.stringify(used));
     check("not a member", !(await isMember(pg, second, L.org)));
 
     // --- [6] Expired -------------------------------------------------------------
@@ -272,7 +291,7 @@ async function main(): Promise<void> {
     await pg.query("update public.invite_links set expires_at = now() - interval '1 minute' where code = $1", [expCode]);
     check("the page shows the one 'no longer valid' line", (await pageKind(pg, expCode)) === "invalid");
     const exp = await joinInviteCore(clientAs(pg, "authenticated", second), expCode);
-    check("refused: 'expired' line", !exp.ok && !exp.notAuthenticated && joinErrorKey(exp.code) === "invite.errorExpired", JSON.stringify(exp));
+    check("refused: the one 'no longer valid' line", !exp.ok && !exp.notAuthenticated && joinErrorKey(exp.code) === "invite.invalid", JSON.stringify(exp));
     check("not a member, link unused", !(await isMember(pg, second, L.org)) && (await uses(pg, expCode)) === 0);
 
     // --- [7] The inviter was removed ---------------------------------------------
@@ -286,8 +305,8 @@ async function main(): Promise<void> {
     check("the page shows the one 'no longer valid' line", (await pageKind(pg, coCode)) === "invalid");
     const lost = await joinInviteCore(clientAs(pg, "authenticated", second), coCode);
     check(
-      "refused: 'inviter can no longer invite' line",
-      !lost.ok && !lost.notAuthenticated && joinErrorKey(lost.code) === "invite.errorInviterLostAccess",
+      "refused: the one 'no longer valid' line",
+      !lost.ok && !lost.notAuthenticated && joinErrorKey(lost.code) === "invite.invalid",
       JSON.stringify(lost),
     );
     check("not a member, link unused", !(await isMember(pg, second, L.org)) && (await uses(pg, coCode)) === 0);
@@ -298,7 +317,7 @@ async function main(): Promise<void> {
     await as(pg, "authenticated", owner, "select public.revoke_invite_link($1)", [revCode]);
     check("revoked: the page shows the one line", (await pageKind(pg, revCode)) === "invalid");
     const rev = await joinInviteCore(clientAs(pg, "authenticated", second), revCode);
-    check("revoked: 'cancelled' line", !rev.ok && !rev.notAuthenticated && joinErrorKey(rev.code) === "invite.errorRevoked", JSON.stringify(rev));
+    check("revoked: the one 'no longer valid' line", !rev.ok && !rev.notAuthenticated && joinErrorKey(rev.code) === "invite.invalid", JSON.stringify(rev));
     const unknown = "Z".repeat(32);
     check("unknown: the page shows the SAME line", (await pageKind(pg, unknown)) === "invalid");
     const unk = await joinInviteCore(clientAs(pg, "authenticated", second), unknown);
@@ -316,6 +335,17 @@ async function main(): Promise<void> {
     }
     check("used / expired / inviter removed / cancelled / unknown → the SAME line", lines.size === 1 && lines.has("invite.invalid"), [...lines].join(","));
     check("…and the outsider is still not a member", !(await isMember(pg, outsider, L.org)));
+    const continueLines = new Set<string>();
+    for (const [, c] of reasons) {
+      const r = await joinInviteCore(clientAs(pg, "authenticated", outsider), c);
+      continueLines.add(r.ok ? "JOINED" : r.notAuthenticated ? "login" : joinErrorKey(r.code));
+    }
+    check(
+      "'Continue' on the same five dead links → the SAME one line too",
+      continueLines.size === 1 && continueLines.has("invite.invalid"),
+      [...continueLines].join(","),
+    );
+    check("…still not a member", !(await isMember(pg, outsider, L.org)));
 
     // --- [9] The last admin comes back -------------------------------------------
     console.log("\n[9] The list's last admin left and comes back by link");

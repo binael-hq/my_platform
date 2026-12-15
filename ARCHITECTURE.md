@@ -1536,16 +1536,23 @@ own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
 code cannot reach the log (#54's trigger stays the second lock). On success the
 action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
-trusts after matching it to the user's memberships) and opens the list. Each
-refusal of `join_invite_link` has its own translated line; the raw message is
-never shown, and the code is never logged. The page lives in `(auth)`, not
+trusts after matching it to the user's memberships) and opens the list. A
+dead link — unknown, cancelled, expired, used, or its inviter no longer
+allowed to invite — gets ONE line, "no longer valid", on the page and on
+"Continue" alike, so a non-member learns nothing about why (a member never sees
+these refusals: `join_invite_link` lets a member through first). Only "you were
+the last manager" and "cannot join this list right now" have their own lines.
+The raw message is never shown, and the code is never logged. The page lives in `(auth)`, not
 `(public)`, because it reads who is signed in.
 
 "Already joined? Open the list" (offered only to a signed-in visitor of a link
 that reads as dead) sends `mode=memberOnly`. The server then calls only
 `open_invite_as_member` (migration `20261211000003`): READ-ONLY, it answers
 where the link leads for an active member of its org and nothing else, so that
-button can never join anyone or use a link up, even if the link is valid.
+button can never join anyone or use a link up, even if the link is valid. It
+checks exactly what `join_invite_link` checks before its "already a member"
+answer: org alive, standalone, of kind `shopping_list`, tool installed, target
+there.
 Every non-member gets the one "no longer valid" line, whatever the reason
 (cancelled, expired, used, inviter without the right, unknown).
 

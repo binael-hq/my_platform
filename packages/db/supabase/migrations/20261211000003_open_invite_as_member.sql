@@ -35,10 +35,16 @@ begin
     select d.key into v_tool from public.app_definitions d where d.id = v_link.definition_id;
   end if;
 
-  -- The link exists, its org is alive, its target is still there, and the
-  -- caller is an ACTIVE member of that org. Anything else: the one answer.
+  -- EXACTLY the checks join_invite_link runs before its "already an active
+  -- member" answer (20261211000001, section 5): the link exists; its org is
+  -- alive, still standalone, of the tool's kind (shopping_list); the tool is
+  -- still installed there; the target is still there. Then: the caller is an
+  -- ACTIVE member of that org. Anything else: the one answer.
   if v_link.id is null
      or not private.org_is_active(v_link.org_id)
+     or not private.invite_org_is_standalone(v_link.org_id)
+     or not private.invite_org_kind_ok(v_tool, v_link.org_id)
+     or not private.invite_tool_installed(v_link.definition_id, v_link.org_id)
      or not private.invite_target_ok(v_tool, v_link.org_id, v_link.target_id)
      or not exists (
        select 1 from public.memberships m
