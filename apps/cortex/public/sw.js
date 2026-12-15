@@ -5,11 +5,17 @@
  *   - other same-origin GETs: cache-first, refreshed in the background.
  * Bump CACHE_VERSION to invalidate old caches on the next activate.
  *
+ * NEVER CACHED (ARCHITECTURE.md #56): anything that carries an invite code —
+ * the invite page /i/<code> (and its data requests), and any address with a
+ * `next` (e.g. /login?next=/i/<code>, /set-password?...&next=…). A code is a
+ * one-time secret; it must not sit in the device's offline cache. These go
+ * straight to the network, untouched.
+ *
  * NOTE: browsers only run service workers in a secure context (https or
  * localhost). Over a plain-http LAN address it never registers — that is
  * expected; the app still loads and installs as a home-screen app.
  */
-const CACHE_VERSION = "cortex-shell-v2";
+const CACHE_VERSION = "cortex-shell-v3";
 const APP_SHELL = [
   "/",
   "/catalog",
@@ -40,12 +46,18 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** An invite page, or an address that carries a `next` (it may hold /i/<code>). */
+function carriesInviteCode(url) {
+  return url.pathname === "/i" || url.pathname.startsWith("/i/") || url.searchParams.has("next");
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (carriesInviteCode(url)) return;
 
   // App navigations: try the network, fall back to the cached shell.
   if (request.mode === "navigate") {

@@ -48,7 +48,10 @@ export interface Session {
  *   app/profile/card/page.tsx       -> requireSession()
  *   app/profile/s/[key]/page.tsx    -> requireSession()
  *   app/profile/admin/page.tsx      -> requireSession(), then the platform-owner
- *                                      check (404 otherwise; ARCHITECTURE.md #46)
+ *                                      check; owner → redirect to /tools/admin,
+ *                                      anyone else 404 (ARCHITECTURE.md #46, #54)
+ *   app/tools/admin/page.tsx        -> requireSession(), then the platform-owner
+ *                                      check (404 otherwise; ARCHITECTURE.md #54)
  *   app/settings/page.tsx           -> requireSession()
  *   app/settings/appearance/page.tsx-> requireSession()
  *   app/settings/language/page.tsx  -> requireSession()
@@ -71,7 +74,15 @@ export interface Session {
  *   app/(public)/c/[slug]/page.tsx  -> PUBLIC, no guard by design: a business
  *                                      card's page, read only through the
  *                                      get_public_business_card() function.
- *   app/layout.tsx                  -> not a page; renders chrome only and reads
+ *   app/(auth)/i/[code]/page.tsx    -> PUBLIC, no guard by design: an invite
+ *                                      link's page, read only through the
+ *                                      get_public_invite() function; it checks
+ *                                      identity alone (getCurrentUser), like
+ *                                      /login. Its join action does the same:
+ *                                      a newcomer has no org yet, so
+ *                                      requireSession() would send them to
+ *                                      /no-organization (ARCHITECTURE.md #56).
+ *   app/layout.tsx                 -> not a page; renders chrome only and reads
  *                                      no identity. See its note.
  */
 export async function requireSession(): Promise<Session> {

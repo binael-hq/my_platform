@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "smoke:inventory": "tsx src/tools/inventory/__demo__/smoke.ts",
     "smoke:shopping": "tsx src/tools/shopping/__demo__/smoke.ts",
-    "smoke:safe-next": "tsx src/lib/__demo__/safe-next-smoke.ts"
+    "smoke:safe-next": "tsx src/lib/__demo__/safe-next-smoke.ts",
+    "smoke:invite-links": "tsx src/lib/__demo__/invite-links-smoke.ts",
+    "verify:invite-join": "bash ../../packages/db/scripts/local-pg/run.sh ../../apps/cortex/scripts/verify-invite-join.ts"
   },
   "dependencies": {
     "@platform/auth": "workspace:^",
