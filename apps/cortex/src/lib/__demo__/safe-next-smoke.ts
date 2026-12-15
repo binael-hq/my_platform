@@ -91,6 +91,13 @@ check("landing: no-password-yet user carries next to set-password", () => {
     "/set-password?required=1&next=%2Fi%2Fabc",
   );
 });
+check("landing: never /login itself (no reload loop, #72)", () => {
+  assert.equal(landingAfterSignIn(normal, "/login"), "/");
+  assert.equal(landingAfterSignIn(normal, "/login?next=%2Fshopping"), "/");
+  assert.equal(landingAfterSignIn(normal, "/login/"), "/");
+  assert.equal(landingAfterSignIn(pending, "/login"), "/");
+  assert.equal(landingAfterSignIn(normal, "/login-help"), "/login-help");
+});
 check("loginPathWithNext", () => {
   assert.equal(loginPathWithNext("/"), "/login");
   assert.equal(loginPathWithNext("/i/abc"), "/login?next=%2Fi%2Fabc");

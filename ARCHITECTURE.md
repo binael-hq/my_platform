@@ -2123,7 +2123,9 @@ server `redirect()`, in both places that did it:
   guard's old `redirect("/")` started the double redirect by itself.
 
 Only the password login changed; signup, Google, passkeys and `/i/` are as they
-were.
+were. `landingAfterSignIn` never returns `/login` itself (a `next` of `/login`
+becomes `/`): a client-side `replace` to the same page would reload forever,
+where a server redirect loop was at least stopped by the browser.
 **Open:** `/set-password`'s action still ends with `redirect(next)`; an org-less
 user who sets a password and lands on `/` could hit the same crash. Not changed
 here — same fix when needed.

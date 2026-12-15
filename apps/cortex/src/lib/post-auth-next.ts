@@ -25,15 +25,25 @@ export function readNext(raw: unknown): string {
  * With a real `next`, such an account goes straight to the forced set-password
  * screen CARRYING `next` (requireSession's own redirect would drop it), and that
  * screen continues to `next` once a password is saved.
+ *
+ * Never /login itself (#72): a signed-in user is sent ON from /login, so a
+ * `next` of /login (`/login?next=/login`) would reload the page forever — the
+ * landing becomes "/" instead.
  */
 export function landingAfterSignIn(
   user: { app_metadata?: Record<string, unknown> | null } | null | undefined,
-  next: string,
+  rawNext: string,
 ): string {
+  const next = isLoginPath(rawNext) ? "/" : rawNext;
   if (next !== "/" && mustSetPassword(user)) {
     return `/set-password?required=1&next=${encodeURIComponent(next)}`;
   }
   return next;
+}
+
+/** Whether a same-origin path is the /login page (any query or hash). */
+function isLoginPath(path: string): boolean {
+  return new URL(path, "http://x").pathname.replace(/\/+$/, "") === "/login";
 }
 
 /** `/login` keeping `next` — the fingerprint button's landing after sign-in. */
