@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentUser, signIn } from "@platform/auth";
+import { signIn } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
@@ -50,7 +51,7 @@ export async function changePasswordAction(
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "account.notConfigured", done: false };
 
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   const email = user?.email;
   if (!user || !email) return { error: "account.failed", done: false };
 
@@ -125,7 +126,7 @@ export async function requestAccountDeletionAction(
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "account.notConfigured" };
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   const email = user?.email;
   if (!user || !email) return { error: "account.deleteFailed" };
   // Already pending: nothing to do — the page shows the pending state.
@@ -169,7 +170,7 @@ export async function requestAccountDeletionAction(
 export async function cancelAccountDeletionAction(): Promise<{ ok: boolean }> {
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  const user = supabase ? await getActingUser(supabase) : null;
   if (!user) return { ok: false };
   if (!deletionRequestedAt(user)) {
     revalidatePath("/profile/account");

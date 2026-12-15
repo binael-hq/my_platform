@@ -23,6 +23,12 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   progress):** migration `20261215000008` (written, NOT applied yet) makes the
   function return nothing in a shopping list's or training plan's org, so their
   owner never gets the emails of people who joined by link.
+- **Email confirmation enforced on the server (in progress):** with
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, an account past its 7 days without
+  confirming is refused by every page and action (joining by invite link
+  included), not only by the screens — except confirming, resending the link
+  and signing out. One gate: `lib/acting-user.ts`, guarded by a lint rule.
+  Flag off: no change. No migration. ARCHITECTURE.md #65.
 - **Back to `next` after sign-in (in progress — invites 2/5):** login, signup,
   fingerprint and "already signed in" honour `/login?next=<path>`; an account
   with no password yet goes to set-password carrying `next`. Checked only by

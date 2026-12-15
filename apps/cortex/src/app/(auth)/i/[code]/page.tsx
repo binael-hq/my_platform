@@ -17,7 +17,7 @@
  * "Continue" (actions.ts), a human tap.
  */
 import type { Metadata } from "next";
-import { getCurrentUser } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { invitePageState, isInviteCode, type PublicInviteRow } from "@/lib/invite-links";
 import { InviteView } from "./InviteView";
@@ -32,7 +32,9 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
   const codeOk = isInviteCode(code);
 
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  // getActingUser (#65): a user who may not act (email confirmation overdue)
+  // goes to /verify-email instead of being offered to join.
+  const user = supabase ? await getActingUser(supabase) : null;
 
   let row: PublicInviteRow | null = null;
   let failed = !supabase;
