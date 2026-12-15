@@ -1478,7 +1478,7 @@ never be discoverable by a regular user. Keeping it out of the registry and
 catalog makes it invisible by construction, and the server check stays the one
 real gate.
 
-## 55. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
+## 61. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
 
 **Decision:** The admin tool (#54) gains three things, with no migration. ☰
 now holds "סקירה" (counts: users, businesses, new in the last 7 / 30 days,
@@ -1511,7 +1511,7 @@ service role (a user cannot write app_metadata), audited first
 key, audited `account.deletion_cancelled`). A manager of a business with other
 members is told the business is NOT deleted and stays with them, and to appoint
 another manager; shared lists / plans (one list = one org) are told apart. The
-admin tool (#55) shows a "ממתין למחיקה" badge, a count and a list in "סקירה".
+admin tool (#61) shows a "ממתין למחיקה" badge, a count and a list in "סקירה".
 No migration.
 
 The real deletion after 30 days is a PLAN, not code: a daily server job (service
@@ -1549,3 +1549,57 @@ site's `/confirm` must be an allowed Redirect URL (it already is for recovery).
 **Reasoning:** The address is the sign-in identity; changing it without proof
 of the new mailbox (and of the password) would let a typo or a borrowed phone
 lock the owner out. GoTrue already implements the confirmed change.
+
+---
+
+## 55. The "Whole Thing" Row Is Changed Only by Its Org's Manager, in the Database
+
+**Decision:** In a tool whose main row IS the whole thing and lives in its own
+small root org (a shopping list, a trip, a workout plan; #38), only a holder of
+`members.manage` in that org may UPDATE or DELETE that row. The rule sits in the
+row's RLS policies, next to `auth_user_can_write`
+(`private.auth_user_has_permission(org_id, 'members.manage')`); admins pass
+through `is_admin`, so the creator keeps every right. The rows inside it (items,
+days, exercises) stay open to every member. This must be in place BEFORE a tool
+turns on "invite". Shopping lists: migration `20261210000001` (not applied yet).
+Known gap: `training`'s `workout_plans` (`20261028000003`) is still writable and
+deletable by every member of the plan's org; close it the same way before plans
+can be shared.
+
+**Reasoning:** Until a second person can join, every member is the owner, so the
+gap is invisible. The moment invite links exist, any invitee could rename or
+delete the list for everyone. The app's owner-only checks are not enough, because
+RLS is the boundary. `members.manage` is the codebase's existing meaning of
+"manages this org" and the key the invite flow uses to create links. Unlike the
+frozen `owner_id`, it can be handed over.
+
+---
+
+## 60. A Member's Email (and Phone) Is Readable by the Org's Admin Only
+
+**Decision:** `authenticated` no longer has table-wide SELECT on `public.users`
+— only `id, display_name, avatar_path, created_at` (migration
+`20261215000001`). The row policy "users can read self and co-members" is
+unchanged, so co-members still see each other's name and photo, never the
+email. The one client path to emails is `public.get_org_member_contacts(org)`
+(SECURITY DEFINER): it returns the org's active members' emails only when the
+caller holds an `is_admin` role in an active membership of that exact org, and
+an empty result for anyone else. In the app, `lib/org-members.ts`
+(`listOrgMembersWithContacts`) replaces `@platform/auth`'s
+`getOrganizationMembers` for `staff.list_members` and `shifts.list_org_members`,
+and both handlers refuse a caller whose `ctx.isAdmin` is false ("denied"). Until
+the migration is applied the RPC is missing (`PGRST202`) and the admin's emails
+are read the old way, so deploy order does not matter. A user's own email comes
+from the auth session, as before. Platform admins read emails through the
+service client in their own tool. `getOrganizationMembers` itself is unchanged
+(packages untouched); after the migration it fails for a user client, which
+affects only the manual scripts `verify-platform-owner.ts` and
+`verify-soft-delete.ts`.
+
+**Reasoning:** Table-wide SELECT let every co-member — including a stranger who
+joined a shared list — read every member's email straight from PostgREST, and a
+phone worker's internal address is their phone. Column privileges close it in
+the database, where a worker cannot bypass it; the server check makes the two
+member lists admin-only even before that. Open point: a shopping list's owner is
+"admin" of the list's org, so once invite links (#52) let strangers join, the
+RPC should also require `organizations.kind = 'general'`.

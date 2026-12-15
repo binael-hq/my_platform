@@ -9,7 +9,7 @@
  * Views over data the server already loaded (no client fetch), switched from the
  * shared floating bar (blue): ☰ (סקירה · יומן פעילות · רענון הנתונים — the last
  * re-runs the server read) · משתמשים · עסקים · 🔍. While ☰'s view is open no
- * segment is lit; a segment tap goes back to that list (ARCHITECTURE.md #55).
+ * segment is lit; a segment tap goes back to that list (ARCHITECTURE.md #61).
  *   - Overview: counts (users, businesses, new in 7 / 30 days, signed in in 7
  *     days, blocked, waiting for deletion) and who is waiting for deletion (#56).
  *   - Activity log: what platform admins did (login links, block, unblock).
