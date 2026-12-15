@@ -1834,3 +1834,36 @@ row marks it; a future `training_plan` kind is excluded by the kind check
 anyway. Failing closed: a list or plan row inside a business would only hide that
 business's emails from its manager. No app change — staff and shifts read the
 same RPC, and a business manager's result is unchanged.
+
+## 67. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
+
+**Decision:** `lib/acting-user.ts` is the one place the server decides who is
+acting and whether they may: `getActingUser(supabase)` (the fresh
+`getCurrentUser` read, then `assertMayAct`) and `assertMayAct(user)`, which
+`requireSession()` calls too. Today it enforces #59: with
+`NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, a self-signup past its 7 days without
+confirming is redirected to `/verify-email` by EVERY page, server action and
+route that acts for a user — `runIntentAction` and every other action already
+went through `requireSession()`; the identity-only paths now go through
+`getActingUser`: joining through an invite link (`/i/<code>` page and its join
+action), set-password's action, the platform-owner check, and the account /
+profile reads. Open to such a user: the `/confirm` link, "send the link again"
+(`verify-email/actions.ts`), signing out, and signing in itself (login,
+`/join`, Google) — signing in is not acting; whatever they reach next comes
+through the gate. Flag off: `emailConfirmOverdue` is always false, nothing
+changes.
+
+ESLint (`apps/cortex/eslint.config.mjs`) forbids importing `getCurrentUser`
+from `@platform/auth` anywhere in the app except the gate, the open flows above,
+and the two framework-free cores that run behind `requireSession()` — so a new
+action cannot skip the gate by accident.
+
+**Reasoning:** The proxy refreshes tokens and is explicitly not a security
+boundary (its header); the pages and actions are. One function those all call,
+plus a lint rule, is the closest thing to a single choke point the App Router
+has, and it keeps "who may act" in one file for the next rule (e.g. blocked
+accounts).
+
+**Not covered:** a call straight to the database (PostgREST) with the user's own
+token. Closing that needs the same rule in RLS (a migration reading
+`app_metadata` from the JWT) — a separate decision.
