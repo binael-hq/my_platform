@@ -734,6 +734,13 @@ not the org's name. See ARCHITECTURE.md #38.
       "You have no organization — ask an administrator to add you", has no
       way forward (no "create a list", no sign-out) and its own comment still
       calls it "unreachable today". It needs a real next step.
+    - Joining a business by link (ARCHITECTURE.md #68): a request the
+      manager approves. PR 1 — database (migration `20261216000001`:
+      `invite_links.purpose`, `org_join_requests`, eight functions; harness
+      `verify:org-join-sql`). PR 2 — the `/i/<code>` page for a business link
+      ("request sent, waiting for the manager"). PR 3 — the staff tool's
+      "Join link" section (WhatsApp / copy / QR / cancel / new) and pending
+      requests (approve / reject).
     - Open: listing an org's open links (for a "manage links" screen); `guest`
       mode; a tool other than `shopping` (needs its target check and preview
       name).
