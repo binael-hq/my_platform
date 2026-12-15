@@ -12,6 +12,11 @@
  * id, never an email, nothing from inside the list. Unknown, expired, used and
  * revoked codes all look the same, here too: one line.
  *
+ * A business's join link (#68) uses the same address: when the code is not a
+ * valid list invite, the page asks `get_public_org_invite` (business name,
+ * inviter's display name, valid or not — same rules) and offers "Continue",
+ * which only SENDS A REQUEST (actions.ts requestOrgJoinAction).
+ *
  * THIS GET NEVER JOINS. Chat apps (WhatsApp) open a link to build its preview; if
  * opening it joined, the bot would use the link up. Joining is the POST behind
  * "Continue" (actions.ts), a human tap.
@@ -20,6 +25,7 @@ import type { Metadata } from "next";
 import { getActingUser } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { invitePageState, isInviteCode, type PublicInviteRow } from "@/lib/invite-links";
+import { businessInviteState, type BusinessInviteState, type PublicOrgInviteRow } from "@/lib/org-join";
 import { InviteView } from "./InviteView";
 
 export const metadata: Metadata = {
@@ -51,9 +57,23 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
 
   const state = invitePageState({ codeOk, failed, row, signedIn: user !== null });
 
+  // Not a valid list invite: is it a business's join link? (#68)
+  let business: BusinessInviteState | null = null;
+  if (supabase && state.kind === "invalid" && codeOk) {
+    const res = await supabase.rpc("get_public_org_invite", { p_code: code });
+    if (res.error) {
+      // Never the code. A missing function (migration not applied yet) lands
+      // here too: the page then shows the one "no longer valid" line.
+      console.error("InvitePage (get_public_org_invite) failed", res.error.message);
+    } else {
+      const orgRow = ((res.data ?? []) as PublicOrgInviteRow[])[0] ?? null;
+      business = businessInviteState(orgRow, user !== null);
+    }
+  }
+
   return (
     <InviteView
-      state={state}
+      state={business ?? state}
       code={codeOk ? code : ""}
       signedInAs={user ? (user.email ?? "") : null}
     />

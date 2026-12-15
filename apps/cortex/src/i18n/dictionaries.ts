@@ -196,6 +196,16 @@ const he = {
     errorCannotJoin: "אי אפשר להצטרף לרשימה הזו כרגע",
     errorReturningLastAdmin: "היית המנהל האחרון של הרשימה, ולכן אי אפשר לחזור אליה דרך קישור",
     errorFailed: "משהו השתבש. נסה שוב.",
+    // A business's join link (#68): a request the manager approves.
+    businessTitle: "{inviter} הזמין אותך להצטרף ל'{org}'",
+    businessTitleNoInviter: "הוזמנת להצטרף ל'{org}'",
+    businessSignInHint: "כדי לבקש להצטרף, היכנס או הירשם. אחר כך תחזור לכאן.",
+    businessApprovalHint: "המנהל יאשר את הבקשה לפני שתקבל גישה.",
+    requesting: "שולח…",
+    requestSent: "הבקשה נשלחה, מחכים לאישור המנהל",
+    requestSentHint: "כשהמנהל יאשר, העסק יופיע אצלך ברשימת המרחבים.",
+    businessAskManager: "בקש מהמנהל להוסיף אותך",
+    businessTooMany: "אי אפשר לשלוח בקשה כרגע. נסה שוב מאוחר יותר.",
   },
   // Self-service signup. Error keys ONLY for now (UI labels come later). Each maps
   // 1:1 from a `signUpWithNewOrganization` error key in @platform/auth, plus
@@ -731,6 +741,15 @@ const en: Messages = {
     errorCannotJoin: "You can't join this list right now.",
     errorReturningLastAdmin: "You were the list's last manager, so you can't come back through a link.",
     errorFailed: "Something went wrong. Try again.",
+    businessTitle: "{inviter} invited you to join '{org}'",
+    businessTitleNoInviter: "You were invited to join '{org}'",
+    businessSignInHint: "To ask to join, sign in or sign up. You will come back here after.",
+    businessApprovalHint: "The manager approves the request before you get access.",
+    requesting: "Sending…",
+    requestSent: "Request sent — waiting for the manager's approval",
+    requestSentHint: "Once the manager approves, the business appears in your spaces.",
+    businessAskManager: "Ask the manager to add you",
+    businessTooMany: "The request can't be sent right now. Try again later.",
   },
   signup: {
     title: "Sign up for Cortex",

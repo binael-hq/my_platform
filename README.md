@@ -182,7 +182,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   manager cancels it); "Continue" makes a pending request, never a membership;
   only a holder of `members.manage` in that business approves (same role as a
   manual add) or rejects. Migration `20261216000001`; Docker harness
-  `verify:org-join-sql`. Page and manager screen: next PRs.
+  `verify:org-join-sql`. PR 2 — the `/i/<code>` page for a business link:
+  "Continue" sends the request ("Request sent — waiting for the manager"); a
+  member goes straight in; a phone account is asked to have the manager add
+  them (`smoke:org-join`). Manager screen: next PR.
   Personal training: in progress, stage 1 (plans each in their own small root
   org: My plans, create, edit, rename, owner-only delete; training days and
   exercises with add/edit/delete/reorder; Home card with the day count).
