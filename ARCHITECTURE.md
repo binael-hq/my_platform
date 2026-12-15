@@ -1842,11 +1842,12 @@ A personal space is not a business: `get_org_member_contacts` already answers
 only for `kind = 'general'` (#60), so it never returns member emails, and the
 admin tool's businesses list / counts leave it out.
 
-Backfill: an existing org is marked `personal` only when it is unambiguous —
-root, `general`, not hidden, named exactly like the user, created within 10
-minutes of the account, the user its admin and only member ever, no child org,
-no plan, no list — and only if exactly one org qualifies. Everyone else gets a NEW
-space at their next sign-in; nothing is guessed.
+No backfill: the migration changes no existing org (no kind, no owner). A signup
+org may be a real business today (a solo owner's restaurant, e.g. the pilot's),
+and the data cannot tell them apart safely. Every existing user gets a NEW
+personal space at their next sign-in (the safety net), and their existing orgs
+stay exactly as they are — the new one is labelled "המרחב האישי", even when an
+old org carries the same name.
 
 Before the migration is applied the code degrades to today's behaviour: signup
 falls back to an ordinary org, `ensurePersonalOrganization` fails softly, and
@@ -1860,5 +1861,5 @@ server bug or the service key.
 
 **Open point:** a personal space cannot take other members (the DB refuses), so
 the staff tool there cannot add employees: a new owner creates a business from
-the organizations screen. Existing personal spaces were marked only where the
-user is the sole member, so no current business is affected.
+the organizations screen. No current business is affected (nothing existing is
+marked personal).

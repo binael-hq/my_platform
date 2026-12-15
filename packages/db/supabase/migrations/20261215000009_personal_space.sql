@@ -23,28 +23,24 @@
 --      owner cannot leave it (memberships.deleted_at) — for every caller, the
 --      service key included (triggers fire for service_role). Only its owner
 --      can ever be a member of it.
---   4. Backfill: today's personal space = the org the account was created with.
---      An org is marked ONLY when ALL of these hold, and only if exactly ONE
---      org of the user qualifies:
---        root, kind 'general', not hidden; named exactly like the user; created
---        within 10 minutes of the account (signup makes both together); the user
---        is its admin and its ONLY member ever (no other membership row, removed
---        ones included); no child orgs; no training plan; no shopping list.
---      A business (other members, now or before), a branch, a plan or a list is
---      never marked. Anyone else is NOT guessed for: the app creates a new
---      personal space for them at their next sign-in (requireSession).
+--   4. NO BACKFILL, on purpose: no existing org changes kind or gets an owner.
+--      A signup org may well be a real business today (a solo owner's
+--      restaurant), and nothing in the data tells them apart safely. Every
+--      existing user gets a NEW personal space at their next sign-in
+--      (requireSession -> ensurePersonalOrganization), and their existing orgs
+--      stay exactly as they are.
 --
 -- WHAT IT DOES NOT CHANGE
 --   get_org_member_contacts already answers only for kind 'general'
 --   (20261215000008), so a personal space never returns member emails.
 --   Invite links open only kind 'shopping_list' (20261215000004).
 --
--- Rollback (if ever needed, before any personal space is created by the app):
+-- Rollback (if ever needed, before any personal space is created by the app —
+-- this migration itself creates none):
 --   drop trigger memberships_personal_guard on public.memberships;
 --   drop trigger organizations_personal_guard on public.organizations;
---   alter table public.organizations disable trigger organizations_kind_immutable;
---   update public.organizations set personal_owner_id = null, kind = 'general' where kind = 'personal';
---   alter table public.organizations enable trigger organizations_kind_immutable;
+--   drop function private.enforce_personal_membership_rules();
+--   drop function private.enforce_personal_org_rules();
 --   alter table public.organizations drop column personal_owner_id;
 --   (and restore the kind check without 'personal')
 -- =============================================================================
@@ -153,62 +149,3 @@ create trigger memberships_personal_guard
   before insert or update on public.memberships
   for each row
   execute function private.enforce_personal_membership_rules();
-
--- -----------------------------------------------------------------------------
--- 4. Backfill: mark today's personal spaces — only the unambiguous ones.
---    The kind is immutable by trigger; this one-time marking switches it off
---    for the single UPDATE below and back on. One statement, no temp table, so
---    it works whether or not the runner wraps the file in a transaction.
--- -----------------------------------------------------------------------------
-alter table public.organizations disable trigger organizations_kind_immutable;
-
-update public.organizations o
-set kind = 'personal',
-    personal_owner_id = b.user_id
-from (
-  with candidates as (
-    select u.id as user_id, o2.id as org_id
-    from public.users u
-    join public.memberships m
-      on m.user_id = u.id and m.deleted_at is null
-    join public.organizations o2
-      on o2.id = m.organization_id
-    where o2.parent_id is null
-      and o2.kind = 'general'
-      and o2.deleted_at is null
-      and btrim(o2.name) = btrim(u.display_name)
-      and abs(extract(epoch from (o2.created_at - u.created_at))) <= 600
-      and exists (
-        select 1
-        from public.membership_roles mr
-        join public.roles r on r.id = mr.role_id
-        where mr.membership_id = m.id and r.is_admin
-      )
-      and not exists (
-        select 1 from public.memberships x
-        where x.organization_id = o2.id and x.user_id <> u.id
-      )
-      and not exists (select 1 from public.organizations c where c.parent_id = o2.id)
-      and not exists (select 1 from public.workout_plans wp where wp.org_id = o2.id)
-      and not exists (select 1 from public.shopping_lists sl where sl.org_id = o2.id)
-  )
-  select user_id, (array_agg(org_id))[1] as org_id
-  from candidates
-  group by user_id
-  having count(*) = 1
-) b
-where o.id = b.org_id;
-
-alter table public.organizations enable trigger organizations_kind_immutable;
-
-do $$
-declare
-  v_marked int;
-  v_users  int;
-begin
-  select count(*) into v_marked from public.organizations where kind = 'personal';
-  select count(*) into v_users from public.users;
-  raise notice 'personal spaces marked: %, users: %, left for the app to create at next sign-in: %',
-    v_marked, v_users, v_users - v_marked;
-end;
-$$;
