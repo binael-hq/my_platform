@@ -3,6 +3,7 @@
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
+import { installAppFor } from "@/lib/installed-apps-core";
 
 // SECURITY: identity ALWAYS comes from requireSession() (the session cookie),
 // NEVER from the caller. Reads go through the RLS-scoped client; writes go through
@@ -41,23 +42,9 @@ export async function listInstalledApps(): Promise<string[]> {
 /** Install an app for the current user in their active org. Idempotent. */
 export async function installApp(appKey: string): Promise<void> {
   const { userId, orgId } = await requireSession();
-  const admin = createCortexAdminClient();
-
-  const defRes = await admin
-    .from("app_definitions")
-    .select("id")
-    .eq("key", appKey)
-    .maybeSingle();
-  if (defRes.error) throw new Error(`installApp (definition): ${defRes.error.message}`);
-  if (!defRes.data) throw new Error(`installApp: unknown app "${appKey}"`);
-  const definitionId = (defRes.data as { id: string }).id;
-
-  // ON CONFLICT DO NOTHING against app_instances_owner_org_definition_unique.
-  const ins = await admin.from("app_instances").upsert(
-    { definition_id: definitionId, owner_id: userId, org_id: orgId },
-    { onConflict: "owner_id,org_id,definition_id", ignoreDuplicates: true },
-  );
-  if (ins.error) throw new Error(`installApp (insert): ${ins.error.message}`);
+  // The write itself lives in a server-only module (it takes user + org as
+  // parameters, so it must never be a server action of its own).
+  await installAppFor(userId, orgId, appKey);
 }
 
 /** Uninstall an app for the current user in their active org. No-op if absent. */

@@ -1,5 +1,5 @@
 /**
- * /i/<code> — where an invite link lands (ARCHITECTURE.md #54, #56). PUBLIC: the
+ * /i/<code> — where an invite link lands (ARCHITECTURE.md #64, #65). PUBLIC: the
  * visitor may have no session. It deliberately does NOT call requireSession().
  *
  * It lives in the `(auth)` group (the bare layout with the wordmark, like /join),
@@ -32,7 +32,7 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
   const codeOk = isInviteCode(code);
 
   const supabase = await createSupabaseServerClient();
-  // getActingUser (#65): a user who may not act (email confirmation overdue)
+  // getActingUser (#67): a user who may not act (email confirmation overdue)
   // goes to /verify-email instead of being offered to join.
   const user = supabase ? await getActingUser(supabase) : null;
 

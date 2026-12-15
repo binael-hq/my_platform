@@ -1577,7 +1577,10 @@ date, not deleting, makes the first step safe to ship on its own.
 
 ---
 
-## 54. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+## 64. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool",
+now #62 — renumbered to 64; older notes in applied migrations still say #54.)
 
 **Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
 client can read or write (RLS on, no policies, every grant revoked). Five
@@ -1663,7 +1666,10 @@ frozen `owner_id`, it can be handed over.
 
 ---
 
-## 56. The Invite Page Joins Only on a Tap, With Identity Alone
+## 65. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
+
+(Numbered 56 when written, which clashed with "Account Deletion", now #63 —
+renumbered to 65; an older note in an applied migration still says #56.)
 
 **Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
 through `get_public_invite`. Rendering it NEVER joins; the join is a server
@@ -1675,9 +1681,30 @@ who just signed up has no org, and `requireSession()` would send them to
 `/no-organization`. It calls `join_invite_link` on the RLS client (the user's
 own JWT), so the database checks the real joiner; the form sends only the code.
 Because it does not go through `runIntent`, no `ai_log` row is written and the
-code cannot reach the log (#54's trigger stays the second lock). On success the
-action sets the active-org cookie (`ORG_COOKIE`, which `requireSession()` only
-trusts after matching it to the user's memberships) and opens the list. A
+code cannot reach the log (#64's trigger stays the second lock). On success the
+list opens in place, in the shopping tool, which reads lists from every org
+(#40), and a list is never made the active org. After a real join ("Continue";
+never after "Already joined?", which writes nothing at all) the action reads the
+joiner's own memberships under RLS, earliest first, and resolves the active org
+exactly as `requireSession()` does (`ORG_COOKIE` if it names one of them, else
+the earliest). The rule (`lib/join-space.ts`, `planJoinSpace`):
+- active org is `general` → the cookie is left as it is; the tool is added there;
+- active org is not `general` (a `shopping_list` cookie left by the first
+  version of the join, which made the list active) and the joiner HAS a
+  `general` org → back to their first `general` org: the cookie is cleared when
+  that org is already the default (the earliest membership), else pointed at
+  it; the tool is added there, never in a list;
+- no `general` org at all → nothing is changed and nothing is installed; the
+  list just opens (it is then the active org only because it is all they have).
+
+"Added" is `installAppFor` (`lib/installed-apps-core.ts`, server-only — it
+takes user and org as parameters, so it is never a server action): per person,
+idempotent, so the list can be found again from the joiner's own space. The
+whole step is best effort — the join already succeeded — but Next's own
+redirect / notFound errors are re-thrown (`unstable_rethrow`) before anything
+is logged.
+
+A
 dead link — unknown, cancelled, expired, used, or its inviter no longer
 allowed to invite — gets ONE line, "no longer valid", on the page and on
 "Continue" alike, so a non-member learns nothing about why (a member never sees
@@ -1707,7 +1734,9 @@ project's members.
 
 **Reasoning:** A link opened by a bot must not be spent, and a link meant for a
 newcomer must work before they belong anywhere. Keeping every rule in the one
-database function leaves the page with nothing to get wrong but wording.
+database function leaves the page with nothing to get wrong but wording. Joining
+a friend's list must not move someone out of their own (or their business's)
+space: the list is a thing they now see, not a place they now work in.
 
 ---
 
@@ -1750,9 +1779,10 @@ has no org, and nothing runs. What blocks what:
 - **The ☰ menu** only hides what the server and database refuse anyway: a
   manager gets rename, invite / open links (only when `canShare`, i.e. kind
   `shopping_list`), members and delete, never "leave"; a plain member gets
-  "leave" only when someone else is on the list. While loading, or when the
-  read FAILS (network, server): only clear / type — never rename / delete on a
-  guess. Only when the sharing function is truly MISSING in the database
+  "leave" only when someone else is on the list. While loading: clear / type
+  and a dimmed, never-usable "loading sharing options…" row where "invite"
+  would be (not hidden, not a live button). When the read FAILS (network,
+  server): only clear / type — never rename / delete on a guess. Only when the sharing function is truly MISSING in the database
   (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
   is the menu the one from before sharing (rename, clear, delete), with no
   error. A list that is not readable shows "You no longer have access".
@@ -1805,7 +1835,7 @@ anyway. Failing closed: a list or plan row inside a business would only hide tha
 business's emails from its manager. No app change — staff and shifts read the
 same RPC, and a business manager's result is unchanged.
 
-## 65. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
+## 67. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
 
 **Decision:** `lib/acting-user.ts` is the one place the server decides who is
 acting and whether they may: `getActingUser(supabase)` (the fresh

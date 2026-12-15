@@ -89,6 +89,7 @@ export function ShoppingBar({
   onClearBought,
   onSetType,
   onInvite,
+  sharingLoading,
   onOpenLinks,
   onMembers,
   onLeave,
@@ -114,6 +115,11 @@ export function ShoppingBar({
   onSetType?: () => void;
   /** Sharing (managers only) — each omitted → not in the menu. */
   onInvite?: () => void;
+  /**
+   * The sharing read is still on its way: a dimmed "loading…" row stands where
+   * "invite" will be (share.ts listMenuKeys "sharingLoading").
+   */
+  sharingLoading?: boolean;
   onOpenLinks?: () => void;
   onMembers?: () => void;
   /** "Leave list" — every member; omitted → not in the menu. */
@@ -149,6 +155,10 @@ export function ShoppingBar({
           // Nothing bought = nothing to clear.
           { key: "clear", label: t("shopping.clearBought"), onSelect: onClearBought, disabled: noBought },
           ...(onInvite ? [{ key: "invite", label: t("shopping.invite"), onSelect: onInvite }] : []),
+          // Shown, never usable: the sharing answer is not here yet.
+          ...(sharingLoading
+            ? [{ key: "sharingLoading", label: t("shopping.sharingLoading"), onSelect: () => {}, disabled: true }]
+            : []),
           ...(onOpenLinks ? [{ key: "openLinks", label: t("shopping.openLinks"), onSelect: onOpenLinks }] : []),
           ...(onMembers ? [{ key: "members", label: t("shopping.members"), onSelect: onMembers }] : []),
           ...(onLeave ? [{ key: "leave", label: t("shopping.leaveList"), onSelect: onLeave }] : []),

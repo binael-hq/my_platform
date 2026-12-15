@@ -1,6 +1,6 @@
 /**
  * THE ONE PLACE the server decides "who is acting, and may they act"
- * (ARCHITECTURE.md #65). Every server action, page and route that acts for the
+ * (ARCHITECTURE.md #67). Every server action, page and route that acts for the
  * signed-in user resolves them here — directly, or through requireSession(),
  * which calls this first. ESLint forbids importing `getCurrentUser` anywhere
  * else in the app except a short allowlist (eslint.config.mjs), so a new action
@@ -20,7 +20,7 @@
  *     not acting — the next page or action they reach comes through here.
  *
  * NOT COVERED: a call straight to the database with the user's own token
- * (PostgREST). That would need the rule in RLS (a migration); see #65.
+ * (PostgREST). That would need the rule in RLS (a migration); see #67.
  */
 import "server-only";
 

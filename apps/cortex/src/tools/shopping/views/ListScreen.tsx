@@ -306,6 +306,7 @@ export function ListScreen({ list }: { list: List }) {
           onClearBought={() => setClearingBought(true)}
           onSetType={menu.has("type") ? () => setSettingType(true) : undefined}
           onInvite={menu.has("invite") ? () => setSharing("invite") : undefined}
+          sharingLoading={menu.has("sharingLoading")}
           onOpenLinks={menu.has("openLinks") ? () => setSharing("openLinks") : undefined}
           onMembers={menu.has("members") ? () => setSharing("members") : undefined}
           onLeave={menu.has("leave") ? () => setSharing("leave") : undefined}

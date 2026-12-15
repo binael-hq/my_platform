@@ -1,5 +1,5 @@
 /**
- * Smoke test for the invite page's logic (ARCHITECTURE.md #56): the code's
+ * Smoke test for the invite page's logic (ARCHITECTURE.md #65): the code's
  * shape, the sign-in addresses (next), the page states, the error lines, and the
  * join core's handling of every `join_invite_link` answer (with a fake client).
  * Run: pnpm --filter @platform/cortex smoke:invite-links
@@ -20,6 +20,7 @@ import {
 } from "../invite-links";
 import { joinInviteCore, type InviteRpcClient } from "../invite-join-core";
 import { readNext } from "../post-auth-next";
+import { planJoinSpace } from "../join-space";
 import { dictionaries } from "../../i18n/dictionaries";
 
 let passed = 0;
@@ -153,7 +154,7 @@ async function main(): Promise<void> {
   await check("core: success → the org and the list's address", async () => {
     const c = fake({ data: [{ org_id: "org-1", target_id: "list-1", tool_key: "shopping" }], error: null });
     const r = await joinInviteCore(c, CODE);
-    assert.deepEqual(r, { ok: true, orgId: "org-1", destination: "/tools/shopping?list=list-1" });
+    assert.deepEqual(r, { ok: true, orgId: "org-1", toolKey: "shopping", destination: "/tools/shopping?list=list-1" });
     assert.deepEqual(c.calls, [["join_invite_link", { p_code: CODE }]]);
   });
   await check("core: not authenticated → its own answer (the action sends to login)", async () => {
@@ -191,6 +192,53 @@ async function main(): Promise<void> {
   await check("core: no row → generic failure", async () => {
     const r = await joinInviteCore(fake({ data: [], error: null }), CODE);
     assert.deepEqual(r, { ok: false, notAuthenticated: false, code: null });
+  });
+
+  // ---- After a join: the joiner's space (join-space.ts, ARCHITECTURE.md #65) ----
+  const G = { orgId: "g1", kind: "general" };
+  const G2 = { orgId: "g2", kind: "general" };
+  const L = { orgId: "l1", kind: "shopping_list" };
+  const L0 = { orgId: "l0", kind: "shopping_list" };
+  await check("space: no cookie, own space first → keep, install there", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [G, L], cookie: undefined }), {
+      cookie: { action: "keep" },
+      installOrgId: "g1",
+    });
+  });
+  await check("space: cookie on a general org → keep it, install there", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [G, G2, L], cookie: "g2" }), {
+      cookie: { action: "keep" },
+      installOrgId: "g2",
+    });
+  });
+  await check("space: old cookie on a list, own space is the default → clear, install in own space", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [G, L], cookie: "l1" }), {
+      cookie: { action: "clear" },
+      installOrgId: "g1",
+    });
+  });
+  await check("space: active is a list, own space is NOT the default → point the cookie at it", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [L0, G, L], cookie: undefined }), {
+      cookie: { action: "set", orgId: "g1" },
+      installOrgId: "g1",
+    });
+  });
+  await check("space: a cookie for an org they are not in → the default decides", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [G, L], cookie: "elsewhere" }), {
+      cookie: { action: "keep" },
+      installOrgId: "g1",
+    });
+  });
+  await check("space: no general org → change nothing, install nowhere", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [L], cookie: "l1" }), { cookie: { action: "keep" }, installOrgId: null });
+    assert.deepEqual(planJoinSpace({ memberships: [L0, L], cookie: undefined }), { cookie: { action: "keep" }, installOrgId: null });
+  });
+  await check("space: unreadable kind is not general; no memberships → nothing", () => {
+    assert.deepEqual(planJoinSpace({ memberships: [{ orgId: "x", kind: null }], cookie: undefined }), {
+      cookie: { action: "keep" },
+      installOrgId: null,
+    });
+    assert.deepEqual(planJoinSpace({ memberships: [], cookie: "g1" }), { cookie: { action: "keep" }, installOrgId: null });
   });
 
   console.log(`\n${passed} checks passed`);

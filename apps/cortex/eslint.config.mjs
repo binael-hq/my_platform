@@ -28,7 +28,7 @@ const eslintConfig = [
       ],
     },
   },
-  // ARCHITECTURE.md #65 — ONE place decides "who is acting, and may they act":
+  // ARCHITECTURE.md #67 — ONE place decides "who is acting, and may they act":
   // lib/acting-user.ts (getActingUser / assertMayAct; requireSession calls it).
   // Importing getCurrentUser directly would skip that gate, so it is allowed
   // only in the files below: the gate itself, the flows that must stay open to
@@ -44,7 +44,7 @@ const eslintConfig = [
             {
               name: "@platform/auth",
               importNames: ["getCurrentUser"],
-              message: "Use getActingUser from @/lib/acting-user (ARCHITECTURE.md #65).",
+              message: "Use getActingUser from @/lib/acting-user (ARCHITECTURE.md #67).",
             },
           ],
         },

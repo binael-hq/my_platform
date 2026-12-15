@@ -17,7 +17,7 @@ import { getActingUser } from "@/lib/acting-user";
 export async function amIPlatformOwnerAction(): Promise<boolean> {
   const db = await createSupabaseServerClient();
   if (!db) return false;
-  // The one "may this user act" gate (#65), outside the try so its redirect
+  // The one "may this user act" gate (#67), outside the try so its redirect
   // is not swallowed.
   if (!(await getActingUser(db))) return false;
   try {

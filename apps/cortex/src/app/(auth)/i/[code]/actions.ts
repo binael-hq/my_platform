@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * The invite page's two actions (ARCHITECTURE.md #56). Both run ONLY on a tap
+ * The invite page's two actions (ARCHITECTURE.md #65). Both run ONLY on a tap
  * (a POST) — never on the GET that renders /i/<code> — so a chat app's
  * link-preview bot opening the link can never join anyone or use it up.
  *
@@ -18,12 +18,14 @@
  * form sends is the code; the user's id never comes from the form.
  */
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { signOut } from "@platform/auth";
 import { getActingUser } from "@/lib/acting-user";
 import type { MessageKey } from "@/i18n";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ORG_COOKIE } from "@/lib/cookies";
+import { installAppFor } from "@/lib/installed-apps-core";
+import { planJoinSpace } from "@/lib/join-space";
 import { mustSetPassword } from "@/lib/pending-password";
 import { landingAfterSignIn } from "@/lib/post-auth-next";
 import {
@@ -44,8 +46,8 @@ export interface JoinInviteState {
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 /**
- * "Continue": join through the link as the signed-in user, make the list's org
- * the active one (like switching org), and open the list. Not signed in → the
+ * "Continue": join through the link as the signed-in user and open the list in
+ * place. A list never becomes the active org (#65, settleJoinerSpace). Not signed in → the
  * login screen, coming back here after. Already a member → straight to the list
  * (the database answers success and does not use the link up).
  * With mode=memberOnly (the "already joined" button) nothing is ever joined or
@@ -61,7 +63,7 @@ export async function joinInviteAction(
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "invite.errorFailed" };
 
-  // getActingUser (#65): past the 7 days without confirming the email, joining
+  // getActingUser (#67): past the 7 days without confirming the email, joining
   // is refused like every other action — the user is sent to /verify-email.
   const user = await getActingUser(supabase);
   if (!user) redirect(inviteAuthHref(code, "login"));
@@ -73,7 +75,8 @@ export async function joinInviteAction(
   // "Already joined? Open the list" sends mode=memberOnly: then the server only
   // ever calls the READ-ONLY open_invite_as_member — no join, no used link —
   // and a non-member gets the one "no longer valid" line.
-  const result = await joinInviteCore(supabase, code, joinModeFromForm(formData.get("mode")));
+  const mode = joinModeFromForm(formData.get("mode"));
+  const result = await joinInviteCore(supabase, code, mode);
   if (!result.ok) {
     if (result.notAuthenticated) redirect(inviteAuthHref(code, "login"));
     // The kind only — never the code.
@@ -81,15 +84,63 @@ export async function joinInviteAction(
     return { error: joinErrorKey(result.code) };
   }
 
-  // The list's org becomes the active org — the same cookie the org switcher
-  // writes. requireSession() only trusts it after matching it against the user's
-  // own memberships, and the user is a member now.
-  (await cookies()).set(ORG_COOKIE, result.orgId, {
-    path: "/",
-    maxAge: ONE_YEAR_SECONDS,
-    sameSite: "lax",
-  });
+  // "Already joined? Open the list" WRITES NOTHING: no cookie, no install.
+  // Only a real join ("Continue") settles the space (ARCHITECTURE.md #65).
+  if (mode === "join") await settleJoinerSpace(supabase, user.id, result.toolKey);
   redirect(result.destination);
+}
+
+/**
+ * After a join: a list is never the active org (ARCHITECTURE.md #65). The rule
+ * is lib/join-space.ts `planJoinSpace`:
+ *  - active org (cookie, else earliest membership) is `general` → it stays; the
+ *    tool is added there.
+ *  - active org is a `shopping_list` (a cookie left by the old join) and the
+ *    user has a `general` org → back to it (the cookie is cleared, or pointed at
+ *    the first `general` org when that is not the default); the tool is added
+ *    there, never in the list.
+ *  - no `general` org at all → nothing is changed or installed; the list opens.
+ * The list itself opens in place either way (shopping reads every org, #40).
+ *
+ * Best effort: the join has already succeeded, so a failure here is logged (no
+ * code, no ids) and the list still opens. Next's own control flow (a redirect /
+ * notFound thrown from inside) is re-thrown first, never swallowed.
+ */
+async function settleJoinerSpace(
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
+  userId: string,
+  toolKey: string | null,
+): Promise<void> {
+  try {
+    // The caller's OWN active memberships, through RLS, earliest first — the
+    // same read and order requireSession() uses to pick the active org.
+    const res = await supabase
+      .from("memberships")
+      .select("organization_id, created_at, organizations(kind)")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true });
+    if (res.error) throw new Error(res.error.message);
+    const rows = (res.data ?? []) as Array<{
+      organization_id: string;
+      organizations: { kind: string | null } | Array<{ kind: string | null }> | null;
+    }>;
+    const memberships = rows.map((r) => {
+      const org = Array.isArray(r.organizations) ? r.organizations[0] : r.organizations;
+      return { orgId: String(r.organization_id), kind: org?.kind ?? null };
+    });
+
+    const jar = await cookies();
+    const plan = planJoinSpace({ memberships, cookie: jar.get(ORG_COOKIE)?.value });
+    if (plan.cookie.action === "clear") jar.delete(ORG_COOKIE);
+    if (plan.cookie.action === "set") {
+      // Same attributes as the org switcher's cookie (lib/cookies.ts).
+      jar.set(ORG_COOKIE, plan.cookie.orgId, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
+    }
+    if (toolKey && plan.installOrgId) await installAppFor(userId, plan.installOrgId, toolKey);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("joinInviteAction: settling the joiner's space failed");
+  }
 }
 
 /**

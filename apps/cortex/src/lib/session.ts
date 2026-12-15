@@ -81,7 +81,7 @@ export interface Session {
  *                                      /login. Its join action does the same:
  *                                      a newcomer has no org yet, so
  *                                      requireSession() would send them to
- *                                      /no-organization (ARCHITECTURE.md #56).
+ *                                      /no-organization (ARCHITECTURE.md #65).
  *   app/layout.tsx                 -> not a page; renders chrome only and reads
  *                                      no identity. See its note.
  */
@@ -106,7 +106,7 @@ export async function requireSession(): Promise<Session> {
   //       NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true): past the 7 days, a self-signup
   //       that has not opened its link is held on /verify-email until it does.
   //       Same fresh getUser() read as (a.2), so confirming takes effect at once.
-  //       The rule lives in lib/acting-user.ts (#65) — the one place every action,
+  //       The rule lives in lib/acting-user.ts (#67) — the one place every action,
   //       page and route asks "may this user act" — so it is the same everywhere.
   assertMayAct(user);
 
