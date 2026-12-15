@@ -134,12 +134,17 @@ export async function requireSession(): Promise<Session> {
   //     The org's kind rides along (the organizations SELECT policy is "member
   //     of", so the caller reads their own orgs' kind): `personal` marks the
   //     user's own space (#66).
-  const readMemberships = async () => {
-    const res = await supabase
+  //     `fresh`: a RE-read after the safety net below. Next memoizes identical
+  //     GET fetches within one render, so the same query again would return the
+  //     first (empty) answer; a request with its own AbortSignal is never
+  //     memoized (nothing ever aborts it), so the read is real.
+  const readMemberships = async (fresh = false) => {
+    let q = supabase
       .from("memberships")
       .select("id, organization_id, created_at, organizations(kind)")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true });
+      .eq("user_id", user.id);
+    if (fresh) q = q.abortSignal(new AbortController().signal);
+    const res = await q.order("created_at", { ascending: true });
     if (res.error) {
       throw new Error(`requireSession (memberships): ${res.error.message}`);
     }
@@ -157,10 +162,19 @@ export async function requireSession(): Promise<Session> {
   //       at creation) gets it here, on its next entry — the same
   //       ensurePersonalOrganization every path uses, so never a second one.
   //       Best-effort: a failure (e.g. before migration 20261215000009) never
-  //       blocks the app, and is not retried by this server for a few minutes.
+  //       blocks the app, and is not retried for that user, by this server,
+  //       for a few minutes.
+  //       A CONCURRENT first entry (the page and a prefetch at once): one request
+  //       creates the space; the other finds the org already there while its
+  //       membership is still being written — so read again, briefly, until the
+  //       space shows up, instead of sending the user to /no-organization.
   if (!memberships.some((m) => m.organizations?.kind === "personal")) {
-    const created = await ensurePersonalSpace(user.id);
-    if (created) memberships = await readMemberships();
+    const spaceId = await ensurePersonalSpace(user.id);
+    for (let i = 0; spaceId && i < 6; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 300));
+      memberships = await readMemberships(true);
+      if (memberships.some((m) => m.organization_id === spaceId)) break;
+    }
   }
 
   // (c) Zero memberships -> an explicit, translated state. NOT an empty dashboard.
@@ -234,25 +248,46 @@ export async function requireSession(): Promise<Session> {
   return { userId: user.id, orgId: active.organization_id, isAdmin };
 }
 
-/** After a failure, this server skips the safety net for a while (ms). */
+/**
+ * After a failure, this server skips the safety net for THAT USER for a while
+ * (ms). Per user, not global: one failure (a network blip, one broken account)
+ * must not switch the safety net off for everyone else.
+ */
 const ENSURE_BACKOFF_MS = 5 * 60 * 1000;
-let ensureSkipUntil = 0;
+const ensureSkipUntil = new Map<string, number>();
+function backOff(userId: string): void {
+  if (ensureSkipUntil.size > 5000) ensureSkipUntil.clear();
+  ensureSkipUntil.set(userId, Date.now() + ENSURE_BACKOFF_MS);
+}
 
 /**
- * (b.2)'s call: make the user's personal space if it is missing. True when it
- * was just created (read the memberships again). Never throws.
+ * (b.2)'s call: make the user's personal space if it is missing. Returns its
+ * id (just made, or made a moment ago by a concurrent request), or null on
+ * failure. Never throws.
  */
-async function ensurePersonalSpace(userId: string): Promise<boolean> {
-  if (Date.now() < ensureSkipUntil) return false;
+async function ensurePersonalSpace(userId: string): Promise<string | null> {
+  if (Date.now() < (ensureSkipUntil.get(userId) ?? 0)) return null;
   try {
-    const res = await ensurePersonalOrganization(createCortexAdminClient(), userId);
-    if (res.error) {
-      ensureSkipUntil = Date.now() + ENSURE_BACKOFF_MS;
-      return false;
-    }
-    return res.created;
+    const admin = createCortexAdminClient();
+    const res = await ensurePersonalOrganization(admin, userId);
+    if (!res.error && res.organizationId) return res.organizationId;
+    // A request that LOST the race to a concurrent one: its "look again"
+    // inside ensurePersonalOrganization is the same GET as its first lookup,
+    // and Next memoizes identical GETs within a render — so it sees the first
+    // answer (none) and reports a failure. Ask the database itself (a request
+    // with its own AbortSignal is never memoized; nothing aborts it) before
+    // treating it as one.
+    const again = await admin
+      .from("organizations")
+      .select("id")
+      .eq("personal_owner_id", userId)
+      .abortSignal(new AbortController().signal)
+      .maybeSingle();
+    if (!again.error && again.data) return (again.data as { id: string }).id;
+    backOff(userId);
+    return null;
   } catch {
-    ensureSkipUntil = Date.now() + ENSURE_BACKOFF_MS;
-    return false;
+    backOff(userId);
+    return null;
   }
 }

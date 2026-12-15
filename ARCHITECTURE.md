@@ -1862,7 +1862,13 @@ unique index and returns the existing space), called from every path:
   (not "never in any org"), so a removed employee or an older account gets one;
 - **every app entry**: `requireSession` calls it when none of the user's
   memberships is `personal` (a safety net; on failure it backs off for 5 minutes
-  per server and never blocks the app).
+  for that user only, per server, and never blocks the app). A first entry
+  fires several requests at once (the page and prefetches): one creates the
+  space, the others must see it. Next memoizes identical GET fetches within a
+  render, so their "look again" reads would return the first, empty answer and
+  send the user to /no-organization — so those re-reads carry their own
+  AbortSignal (never memoized; nothing aborts it), found in testing after
+  the migration.
 
 The space cannot be hidden or left: `hideOrganizationForCurrentUser` /
 `leaveOrganizationForCurrentUser` return `personalOrg`, the organizations
