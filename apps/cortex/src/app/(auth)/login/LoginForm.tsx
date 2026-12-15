@@ -42,7 +42,7 @@ const initialState: LoginState = { error: null };
  * #48) signs in with their phone; the server turns it into their internal
  * address (lib/staff-email.ts). So the field is `type="text"`, not "email".
  */
-export function LoginForm() {
+export function LoginForm({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(loginAction, initialState);
 
@@ -51,6 +51,8 @@ export function LoginForm() {
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-md">
+      {/* Where to land after login (#53). The action re-sanitises it. */}
+      <input type="hidden" name="next" value={next} />
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.identifier")}</span>
         <input
@@ -112,9 +114,9 @@ export function LoginForm() {
 
       {/* Sign in with an already-linked Google identity (ARCHITECTURE.md #49).
           Renders nothing while NEXT_PUBLIC_GOOGLE_AUTH_ENABLED is off. */}
-      <GoogleButton mode="signIn" />
+      <GoogleButton mode="signIn" next={next} />
       {/* #50 — renders nothing unless passkeys are enabled and supported here. */}
-      <PasskeySignInButton />
+      <PasskeySignInButton next={next} />
     </form>
   );
 }

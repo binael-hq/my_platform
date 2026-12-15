@@ -34,30 +34,34 @@ import { getCurrentUser } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { AuthPanel } from "./AuthPanel";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/google-auth";
+import { landingAfterSignIn, readNext } from "@/lib/post-auth-next";
 
 /**
  * `?error=expired` arrives here from /confirm when a recovery/OTP link was
  * expired or already used. We translate it into a single `login.*` key and hand
  * it to the panel to render as a quiet notice above the form. `?mode=signup`
- * only chooses which form opens first — nothing else in the query string is
- * trusted or displayed.
+ * only chooses which form opens first. `?next=` is where to land after signing
+ * in (#53) — sanitised by lib/safe-next.ts, unsafe/absent → "/" as before.
+ * Nothing else in the query string is trusted or displayed.
  */
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; mode?: string }>;
+  searchParams: Promise<{ error?: string; mode?: string; next?: string }>;
 }) {
-  const { error, mode } = await searchParams;
+  const { error, mode, next: rawNext } = await searchParams;
+  const next = readNext(rawNext);
 
   // Identity-only redirect-if-authenticated guard. See the header note: an
   // authenticated user is bounced to "/" (never requireSession here — that would
   // loop), and a null client falls through to render the form (guard is UX, not
   // a boundary). No memberships query: forwarding on identity alone lets
   // requireSession() on "/" own the zero-org -> /no-organization decision.
+  // With `?next=` they go there instead ("no password yet" → set-password + next).
   const supabase = await createSupabaseServerClient();
   if (supabase) {
     const user = await getCurrentUser(supabase);
-    if (user) redirect("/");
+    if (user) redirect(landingAfterSignIn(user, next));
   }
 
   // `?mode=signup` (e.g. a business card's "join" button) opens the signup form;
@@ -72,6 +76,7 @@ export default async function LoginPage({
             : null
       }
       initialMode={mode === "signup" ? "signup" : "login"}
+      next={next}
     />
   );
 }

@@ -26,7 +26,7 @@ const initialState: SignupState = { error: null };
  * (lib/password-rules.ts) can show a live checklist and gate the submit; the
  * action re-checks the same rule on the server.
  */
-export function SignupForm() {
+export function SignupForm({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(signupAction, initialState);
   const [password, setPassword] = useState("");
@@ -37,6 +37,8 @@ export function SignupForm() {
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-md">
+      {/* Where to land after signup (#53). The action re-sanitises it. */}
+      <input type="hidden" name="next" value={next} />
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.email")}</span>
         <input

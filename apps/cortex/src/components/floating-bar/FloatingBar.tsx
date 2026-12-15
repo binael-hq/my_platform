@@ -8,8 +8,12 @@
  *                                    or `docked` inside a dock the screen owns)
  *     <BarMenu …/>                   ☰ + the small menu above the bar
  *     <BarDivider/>                  the hairline between ☰ and the rest
- *     <BarSegments …/>  or  <BarSearch …/>
+ *     <BarSegments …/>  or  <BarSearch …/>  or  <BarIconButton …/>s
  *   </FloatingBar>
+ *
+ * SIZE: "md" (32px buttons — the default) or "lg" (44px — shopping, whose bar
+ * is its main place to work). Rows a tool opens next to the bar (shopping's add
+ * row, search field) take the same chrome from `BAR_SURFACE` / `BAR_CAPSULE`.
  *
  * Chrome: `sticky bottom-sm` + `mt-auto`, translucent card, backdrop blur — see
  * tasks' FilterBar header for why sticky, not fixed. Each tool passes its own
@@ -24,23 +28,63 @@
  *
  * Text is passed in already translated — the bar knows no tool's keys.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from "react";
 import { CloseIcon, MenuIcon, SearchIcon } from "@/components/icons";
 
-export type BarAccent = "coral" | "teal" | "green" | "amber";
+export type BarAccent = "coral" | "teal" | "green" | "amber" | "violet";
+/** "md" = 32px buttons (default); "lg" = 44px, the smallest comfortable tap. */
+export type BarSize = "md" | "lg";
 
-/** Full class strings per accent (Tailwind needs literal names). */
-const ACCENTS: Record<BarAccent, { lit: string; fill: string }> = {
-  coral: { lit: "bg-app-coral/15 text-app-coral", fill: "bg-app-coral text-on-fill" },
-  teal: { lit: "bg-app-teal/15 text-app-teal", fill: "bg-app-teal text-on-fill" },
-  green: { lit: "bg-app-green/15 text-app-green", fill: "bg-app-green text-on-fill" },
-  amber: { lit: "bg-app-amber/15 text-app-amber", fill: "bg-app-amber text-on-fill" },
+/** Full class strings per accent (Tailwind needs literal names). `ring` marks a
+ * filled button whose row is open. */
+export const BAR_ACCENTS: Record<BarAccent, { lit: string; fill: string; ring: string }> = {
+  coral: {
+    lit: "bg-app-coral/15 text-app-coral",
+    fill: "bg-app-coral text-on-fill",
+    ring: "ring-2 ring-app-coral/40 ring-offset-2 ring-offset-card",
+  },
+  teal: {
+    lit: "bg-app-teal/15 text-app-teal",
+    fill: "bg-app-teal text-on-fill",
+    ring: "ring-2 ring-app-teal/40 ring-offset-2 ring-offset-card",
+  },
+  green: {
+    lit: "bg-app-green/15 text-app-green",
+    fill: "bg-app-green text-on-fill",
+    ring: "ring-2 ring-app-green/40 ring-offset-2 ring-offset-card",
+  },
+  amber: {
+    lit: "bg-app-amber/15 text-app-amber",
+    fill: "bg-app-amber text-on-fill",
+    ring: "ring-2 ring-app-amber/40 ring-offset-2 ring-offset-card",
+  },
+  violet: {
+    lit: "bg-app-violet/15 text-app-violet",
+    fill: "bg-app-violet text-on-fill",
+    ring: "ring-2 ring-app-violet/40 ring-offset-2 ring-offset-card",
+  },
 };
 
-const PILL =
-  "flex w-fit shrink-0 items-center gap-2xs rounded-pill border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
-const ICON_BUTTON =
-  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]";
+/** The bar's chrome without shape or alignment (a wrapping row sets its own). */
+export const BAR_SURFACE =
+  "flex shrink-0 gap-2xs border border-hairline bg-card/70 p-2xs shadow-lifted backdrop-blur-md";
+/** The same chrome as a one-line pill. */
+export const BAR_CAPSULE = `${BAR_SURFACE} items-center rounded-pill`;
+const PILL = `${BAR_CAPSULE} w-fit`;
+const ICON_BUTTON: Record<BarSize, string> = {
+  md: "flex h-8 w-8 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]",
+  lg: "flex h-11 w-11 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97]",
+};
+const MENU_ITEM: Record<BarSize, string> = {
+  md: "rounded-md px-sm py-xs text-start type-label interactive",
+  lg: "flex min-h-11 items-center rounded-md px-sm text-start type-label interactive",
+};
 
 /**
  * The pill. Sticky at the bottom of the tool's scroll area by default; `docked`
@@ -76,6 +120,8 @@ export interface BarMenuItem {
   label: string;
   onSelect: () => void;
   danger?: boolean;
+  /** Shown but not usable (dimmed, skipped by the arrow keys). */
+  disabled?: boolean;
 }
 
 /** ☰ and its menu. `items` empty → `emptyText` in the menu instead. */
@@ -84,12 +130,17 @@ export function BarMenu({
   accent,
   items,
   emptyText,
+  size = "md",
+  disabled = false,
 }: {
-  /** aria-label of ☰ (e.g. "תפריט"). */
+  /** aria-label of ☰ and of the menu (e.g. "תפריט"). */
   label: string;
   accent: BarAccent;
   items: BarMenuItem[];
   emptyText?: string;
+  size?: BarSize;
+  /** ☰ keeps its place but can't open (e.g. while the screen loads). */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -147,6 +198,7 @@ export function BarMenu({
       {open ? (
         <div
           role="menu"
+          aria-label={label}
           className="absolute bottom-full start-0 z-50 mb-xs flex min-w-max flex-col rounded-lg border border-hairline bg-card p-2xs shadow-lifted"
         >
           {items.length === 0 && emptyText ? (
@@ -157,6 +209,7 @@ export function BarMenu({
                 key={item.key}
                 type="button"
                 role="menuitem"
+                disabled={item.disabled}
                 onClick={() => {
                   // Focus back on ☰ BEFORE the action, so a dialog it opens
                   // returns the focus there when it closes.
@@ -164,9 +217,7 @@ export function BarMenu({
                   setOpen(false);
                   item.onSelect();
                 }}
-                className={`rounded-md px-sm py-xs text-start type-label interactive ${
-                  item.danger ? "text-danger" : "text-ink"
-                }`}
+                className={`${MENU_ITEM[size]} ${item.danger ? "text-danger" : "text-ink"}`}
               >
                 {item.label}
               </button>
@@ -180,12 +231,45 @@ export function BarMenu({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className={`${ICON_BUTTON} ${open ? ACCENTS[accent].lit : "text-muted"}`}
+        className={`${ICON_BUTTON[size]} ${open ? BAR_ACCENTS[accent].lit : "text-muted"}`}
       >
         <MenuIcon width={18} height={18} />
       </button>
     </div>
+  );
+}
+
+/**
+ * A round icon button in the bar (or in a row next to it). `variant`:
+ *   "plain"  — muted; `on` (its row / field is open) lights it in the accent;
+ *   "filled" — the accent fill (the main action); `on` adds a ring instead.
+ * Every other prop (aria-*, data-*, disabled, onClick, type) goes to <button>.
+ */
+export function BarIconButton({
+  label,
+  accent,
+  size = "md",
+  variant = "plain",
+  on = false,
+  children,
+  ...rest
+}: {
+  label: string;
+  accent: BarAccent;
+  size?: BarSize;
+  variant?: "plain" | "filled";
+  on?: boolean;
+  children: ReactNode;
+} & Omit<ComponentPropsWithoutRef<"button">, "className" | "aria-label" | "children">) {
+  const a = BAR_ACCENTS[accent];
+  const look =
+    variant === "filled" ? `${a.fill} ${on ? a.ring : ""}` : on ? a.lit : "text-muted";
+  return (
+    <button type="button" {...rest} aria-label={label} className={`${ICON_BUTTON[size]} ${look}`}>
+      {children}
+    </button>
   );
 }
 
@@ -222,7 +306,7 @@ export function BarSegments<K extends string>({
             aria-label={s.ariaLabel}
             onClick={() => onChange(s.key)}
             className={`whitespace-nowrap rounded-pill py-2xs type-label interactive motion-safe:active:scale-[0.97] ${pad} ${
-              isActive ? ACCENTS[accent].fill : "text-muted"
+              isActive ? BAR_ACCENTS[accent].fill : "text-muted"
             }`}
           >
             {s.label}
@@ -266,7 +350,7 @@ export function BarSearch({
 
   if (!open) {
     return (
-      <button type="button" aria-label={label} onClick={() => setOpen(true)} className={`${ICON_BUTTON} text-muted`}>
+      <button type="button" aria-label={label} onClick={() => setOpen(true)} className={`${ICON_BUTTON.md} text-muted`}>
         <SearchIcon width={18} height={18} />
       </button>
     );

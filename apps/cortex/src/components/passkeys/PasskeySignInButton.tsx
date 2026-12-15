@@ -14,8 +14,15 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PASSKEYS_ENABLED, deviceSupportsPasskeys, signInWithPasskey } from "@/lib/passkeys";
+import { loginPathWithNext } from "@/lib/post-auth-next";
 
-export function PasskeySignInButton() {
+/**
+ * `next` (#53, already sanitised by the login page): "/" lands on "/" as before.
+ * Any other `next` goes through `/login?next=…` — now signed in, the login page's
+ * server guard sends them on (to the forced set-password screen first, carrying
+ * `next`, when the account has no password yet), so this client never decides it.
+ */
+export function PasskeySignInButton({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [supported, setSupported] = useState(false);
   const [pending, setPending] = useState(false);
@@ -39,7 +46,7 @@ export function PasskeySignInButton() {
     setPending(true);
     const res = await signInWithPasskey();
     if (res.ok) {
-      window.location.assign("/");
+      window.location.assign(next === "/" ? "/" : loginPathWithNext(next));
       return;
     }
     setPending(false);
