@@ -1,13 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/safe-next";
+import { setPasswordClearingPendingFlag } from "@/lib/pending-password-server";
 import type { MessageKey } from "@/i18n";
+import { isPasswordStrong } from "@/lib/password-rules";
 
 export interface SetPasswordState {
-  /** A `setPassword.*` i18n key, or null. NEVER a raw server message — same rule
+  /** A `setPassword.*` / `password.*` i18n key, or null. NEVER a raw server message — same rule
    * as login/signup: the raw GoTrue text is untranslated and developer-facing. */
   error: MessageKey | null;
 }
@@ -20,7 +22,7 @@ export interface SetPasswordState {
  * authenticated user. If there is somehow no user — the link never ran, or the
  * session lapsed — we redirect to /login rather than attempting the write.
  *
- * Server-side validation MIRRORS the form's (≥6 chars, the two fields match): the
+ * Server-side validation MIRRORS the form's (the shared password rule, the two fields match): the
  * client gates the submit for UX, and the server never trusts that gate. On a
  * GoTrue failure we return the generic key; the raw error never reaches the client.
  */
@@ -35,18 +37,36 @@ export async function setPasswordAction(
   const next = safeRelativePath(String(formData.get("next") ?? ""), "/");
 
   // Defence in depth — the form validates these too, but never trust the client.
-  if (password.length < 6) return { error: "setPassword.tooShort" };
+  if (!isPasswordStrong(password)) return { error: "password.weak" };
   if (password !== confirmPassword) return { error: "setPassword.mismatch" };
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "setPassword.notConfigured" };
 
   // getUser guard: no session -> back to login (the recovery link must run first).
-  const user = await getCurrentUser(supabase);
+  const user = await getActingUser(supabase);
   if (!user) redirect("/login");
 
-  const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: "setPassword.failed" };
+  // Sets the password; for a staff account flagged "no password yet" it also
+  // clears the flag FIRST, and (always, on this screen) voids any outstanding
+  // link before the password is written — see lib/pending-password-server.ts.
+  // The flag is never restored; on failure the user stays here and retries.
+  const result = await setPasswordClearingPendingFlag(supabase, user, password, {
+    alwaysVoidLinks: true,
+  });
+  if (!result.ok) {
+    // The password already equals what they typed (e.g. an earlier attempt saved
+    // it but its answer was lost) — that IS success here: continue.
+    if (result.stage === "password" && result.code === "same_password") redirect(next);
+    // GoTrue refused this password (nothing saved) — say so; they pick another.
+    if (
+      result.stage === "password" &&
+      (result.code === "weak_password" || result.code === "validation_failed")
+    ) {
+      return { error: "password.weak" };
+    }
+    return { error: "setPassword.failed" };
+  }
 
   // Password set; the session is live. Land on `next` (the invite chain points it at
   // the questionnaire); default "/" behaves exactly as the old sign-in flows did.

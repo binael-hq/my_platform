@@ -23,7 +23,23 @@ export type IntentResult<T = unknown> =
         // exactly what happened; see the mapping in runIntentAction.
         | "missingEmail"
         | "archived"
-        | "provisionFailed";
+        | "provisionFailed"
+        /** A tool table the code expects is not in the database yet (its
+         * migration has not been applied) — not a bug in the tool. */
+        | "schemaMissing"
+        /** Shifts: the week's submission deadline has passed. */
+        | "weekClosed"
+        /** Staff first-login link: the employee already signed in, or the account
+         * existed before they were added — they sign in with their own details. */
+        | "loginLinkNotEligible"
+        /** Staff add: the phone is not an Israeli mobile number. */
+        | "invalidPhone"
+        /** Staff add: neither an email nor a phone was given. */
+        | "contactMissing"
+        /** Staff add (no email): this phone already has an account (#48). */
+        | "phoneInUse"
+        /** Staff add: the email is malformed or in the internal staff domain. */
+        | "invalidEmail";
     };
 
 /**
@@ -96,6 +112,29 @@ export async function runIntentAction(
     }
     if (/provisionFailed/.test(message)) {
       return { ok: false, code: "provisionFailed" };
+    }
+    if (/loginLinkNotEligible/.test(message)) {
+      return { ok: false, code: "loginLinkNotEligible" };
+    }
+    if (/invalidPhone/.test(message)) {
+      return { ok: false, code: "invalidPhone" };
+    }
+    if (/contactMissing/.test(message)) {
+      return { ok: false, code: "contactMissing" };
+    }
+    if (/phoneInUse/.test(message)) {
+      return { ok: false, code: "phoneInUse" };
+    }
+    if (/\binvalidEmail\b/.test(message)) {
+      return { ok: false, code: "invalidEmail" };
+    }
+    if (/weekClosed/.test(message)) {
+      return { ok: false, code: "weekClosed" };
+    }
+    // PostgREST: "Could not find the table 'public.x' in the schema cache";
+    // Postgres: relation "x" does not exist.
+    if (/could not find the table|schema cache|relation .* does not exist/i.test(message)) {
+      return { ok: false, code: "schemaMissing" };
     }
 
     // A write to a tool table is denied by grants until the write step lands —

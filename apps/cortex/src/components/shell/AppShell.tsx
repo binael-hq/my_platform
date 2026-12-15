@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { appRoute, useRegisteredApps } from "@/cortex/apps";
 import { useInstalledApps, usePinnedApps } from "@/lib/installed-apps";
+import { usePlatformOwner } from "@/lib/platform-owner";
 import { markNavigation } from "@/lib/navigation-history";
 import { useI18n, type MessageKey } from "@/i18n";
 import { Header } from "./Header";
@@ -25,6 +26,8 @@ import { TabBar } from "./TabBar";
 import { AppTabsRow, type ToolTab } from "./AppTabsRow";
 import { AiSheet } from "./AiSheet";
 import { UrgencyInbox } from "./UrgencyInbox";
+import { PasskeyOffer } from "@/components/passkeys/PasskeyOffer";
+import { EmailConfirmBanner } from "./EmailConfirmBanner";
 
 /**
  * Drive the `--app-vh` CSS variable from the VisualViewport API — the height of
@@ -115,6 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const apps = useRegisteredApps();
   const installed = useInstalledApps();
   const pinned = usePinnedApps();
+  const platformOwner = usePlatformOwner();
   const byId = new Map(apps.map((manifest) => [manifest.id, manifest]));
   // Pinned apps sort to the front (in pin order), then the remaining installed
   // apps (in install order), with no duplicates.
@@ -127,6 +131,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!manifest) return [];
     return [{ id, label: t(manifest.name.key as MessageKey), route: appRoute(id) }];
   });
+  // Platform owners only: the "ניהול מערכת" SYSTEM tool (ARCHITECTURE.md #62),
+  // last before "+". Not installable and not removable (`system`). Decoration
+  // only — /tools/admin itself 404s everyone else.
+  if (platformOwner) {
+    tabs.push({ id: "platform-admin", label: t("platformAdmin.title"), route: "/tools/admin", system: true });
+  }
 
   return (
     <div
@@ -146,6 +156,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           // Single scroll area: Header + chips row + page content scroll together.
           <div ref={scrollRef} className="flex flex-1 flex-col overflow-y-auto overflow-x-hidden">
             <Header onOpenInbox={() => setInboxOpen(true)} />
+            {/* #59 — nothing unless NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true. */}
+            <EmailConfirmBanner />
 
             <div className="px-md">
               <AppTabsRow tools={tabs} />
@@ -157,6 +169,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <AiSheet open={aiOpen} onClose={() => setAiOpen(false)} />
         <UrgencyInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />
+        {/* #50 — nothing unless NEXT_PUBLIC_PASSKEYS_ENABLED=true. */}
+        <PasskeyOffer />
       </div>
 
       <TabBar

@@ -39,6 +39,7 @@ import type { Expense } from "@/tools/expenses/logic";
 import type { Entry } from "@/tools/journal/logic";
 import type { Candidate } from "@/tools/candidates/logic";
 import type { Member } from "@/tools/staff/logic";
+import { contactLabel } from "@/lib/staff-email";
 
 /** One matched row within a tool's group. `route` is the tool's full-screen route
  * (there are no per-item routes) — opening a result opens the tool. */
@@ -206,11 +207,12 @@ export function useGlobalSearch(
     if (isAdmin && has("staff")) {
       const members = queryClient.getQueryData<Member[]>(STAFF_MEMBERS_KEY) ?? [];
       const hits = members
-        .filter((m) => match(m.displayName) || match(m.email))
+        .filter((m) => match(m.displayName) || match(contactLabel(m.email)))
         .map<SearchHit>((m) => ({
           id: m.userId,
-          primary: m.displayName ?? m.email,
-          secondary: m.displayName ? m.email : null,
+          // An internal address (#48) is never shown — the phone stands in for it.
+          primary: m.displayName ?? contactLabel(m.email),
+          secondary: m.displayName ? contactLabel(m.email) : null,
           route: appRoute("staff"),
         }));
       const group = toGroup("staff", hits);

@@ -55,7 +55,25 @@ user's identity, so there is nothing to authorize yet. Server-side only.
   the auth user + profile + membership + Admin role (the signup user owns the org
   they create), rolling everything back on any failure. `error` is `null` on
   success or one of `invalidEmail | invalidName | invalidOrgName |
-  invalidPassword | emailExists | createFailed`.
+  invalidPassword | emailExists | createFailed`. `invalidPassword` = the password
+  breaks the platform rule below, or GoTrue refused it (`weak_password`).
+
+## Password rule
+
+`src/password-policy.ts` — THE password rule of the platform (pure, no imports):
+≥8 characters, an uppercase and a lowercase English letter, a digit, at most 72
+UTF-8 bytes (the bcrypt limit). Exports `PASSWORD_RULES`, `checkPasswordRules`,
+`isPasswordStrong`, `PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_BYTES` and
+`satisfyPasswordPolicy` (makes a random temp password policy-compliant). Used by
+`signUpWithNewOrganization`, and re-exported by the Cortex app for its forms and
+server actions. Also exported on its own as the `@platform/auth/password-policy`
+subpath — client code imports that, so the browser never bundles the server seams.
+
+## addMemberToOrg
+
+Returns `{ error, userId, created }`. `created` is `true` only when THIS call
+created the auth user (false when it linked an existing identity, and on any
+error) — decided by the path that ran, so callers need no racy pre-check.
 
 ## Self-service org membership (current user) — server-side
 
@@ -66,7 +84,18 @@ split as above (`actingClient` = the actor's JWT for the RLS-scoped checks;
 
 - `createOrganizationForCurrentUser(actingClient, serviceClient, input)` →
   `{ error, organizationId }` — spins up a new **root** org and makes the caller
-  its first admin.
+  its first admin. Optional `input.kind` (`OrganizationKind`: `general` default,
+  `shopping_list` for a list's own org) is set at creation only; the database
+  refuses any later change (migration `20261215000003`, ARCHITECTURE.md #64).
+  Never `personal` (see below).
+- `ensurePersonalOrganization(serviceClient, userId)` →
+  `{ error, organizationId, created }` — makes sure the user HAS their personal
+  space (kind `personal`, `personal_owner_id` = the user, named after them),
+  idempotent; the only way such an org is made. `signUpWithNewOrganization`
+  takes `personal: true` for the signup org, and `addMemberToOrg` calls this
+  for the employee. Hide / leave refuse it with `personalOrg`.
+  `getUserOrganizations` now returns each org's `kind`. Migration
+  `20261215000009`, ARCHITECTURE.md #66.
 - `hideOrganizationForCurrentUser(actingClient, serviceClient, input)` →
   `{ error }` — **soft-deletes the ORG** (`organizations.deleted_at`). Solo orgs
   only; refuses on `cannotHideLastOrg` / `orgHasOtherMembers`.

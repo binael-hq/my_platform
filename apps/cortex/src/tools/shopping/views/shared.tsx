@@ -6,11 +6,11 @@
  * from orders), cut to what the shopping screens use, re-keyed to `shopping.*`
  * i18n and the tool's amber accent. Design-system utilities + i18n only.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { useI18n, type MessageKey } from "@/i18n";
 import type { IntentResult } from "@/cortex/actions";
-import { ChevronIcon, CloseIcon, ComposeIcon, InfoIcon } from "@/components/icons";
+import { ChevronIcon, CloseIcon, ComposeIcon, InfoIcon, PlusIcon } from "@/components/icons";
 
 /** The failure codes a write can come back with (from {@link IntentResult}). */
 export type WriteErrorCode = Extract<IntentResult, { ok: false }>["code"];
@@ -32,6 +32,100 @@ export function useMounted() {
     };
   }, []);
   return mounted;
+}
+
+/**
+ * Said by a screen reader while a part of the screen loads — the skeletons
+ * themselves are `aria-hidden`, so without this the screen was silent.
+ */
+export function LoadingAnnouncement() {
+  const { t } = useI18n();
+  // Mounted empty, then filled: many screen readers (VoiceOver especially)
+  // skip a live region that appears with its text already in it.
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setText(t("shopping.loading")), 100);
+    return () => window.clearTimeout(id);
+  }, [t]);
+  return (
+    <p role="status" className="sr-only">
+      {text}
+    </p>
+  );
+}
+
+/** "Try again" under a "Couldn't load" message — runs the failed read again. */
+export function RetryButton({ onRetry }: { onRetry: () => Promise<unknown> }) {
+  const { t } = useI18n();
+  // A failed query stays "error" while it retries, so the screen itself shows
+  // nothing: the button says "Loading…" until the retry ends.
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        // The Home card sits inside a <Link>: retrying must not open the tool.
+        e.preventDefault();
+        e.stopPropagation();
+        if (busy) return;
+        setBusy(true);
+        void onRetry().finally(() => setBusy(false));
+      }}
+      aria-disabled={busy}
+      className="shrink-0 rounded-pill bg-hairline px-md py-xs type-label text-ink interactive motion-safe:active:scale-[0.97] aria-disabled:opacity-60"
+    >
+      {t(busy ? "shopping.loading" : "shopping.retry")}
+    </button>
+  );
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Focus for a modal panel (Modal / Dialog): on open it moves INTO the panel
+ * (unless a field inside already took it — children's autofocus effects run
+ * first), Tab / Shift+Tab stay inside, and on close it returns to where it was
+ * before the panel opened. The keydown listener sits on the panel's own DOM
+ * node, so a second panel portalled to <body> (New type from New list) is
+ * never trapped by the first.
+ */
+function useDialogFocus(panelRef: RefObject<HTMLElement | null>) {
+  // Read during the FIRST render — before any child effect moves focus.
+  const [returnTo] = useState<HTMLElement | null>(() =>
+    typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null),
+  );
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    if (!panel.contains(document.activeElement)) panel.focus();
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Tab" || !panel) return;
+      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => el.offsetParent !== null,
+      );
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) {
+        e.preventDefault();
+        return;
+      }
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === panel)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    panel.addEventListener("keydown", onKeyDown);
+    return () => {
+      panel.removeEventListener("keydown", onKeyDown);
+      // Back to the opener — if it is still on the screen.
+      if (returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus();
+    };
+  }, [panelRef, returnTo]);
 }
 
 /** Back button + title (+ optional subtitle and trailing action). */
@@ -78,6 +172,24 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
   );
 }
 
+/**
+ * Header "add" as a round ＋ — the filled circle in the tool's accent that the
+ * orders / tasks Home cards use, at the header's 40px button size. `label` is
+ * what a screen reader hears.
+ */
+export function IconAddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-amber text-on-fill interactive motion-safe:active:scale-[0.97]"
+    >
+      <PlusIcon width={20} height={20} />
+    </button>
+  );
+}
+
 /** The honest write-failure banner: denied/unavailable vs failed. */
 export function WriteErrorBanner({ code }: { code: WriteErrorCode | null }) {
   const { t } = useI18n();
@@ -115,12 +227,16 @@ export function EmptyCard({
 
 /** Row trailing actions: edit, then a two-tap delete (arm → confirm). */
 export function RowActions({
+  itemName,
   onEdit,
   confirming,
   onArmDelete,
   onConfirmDelete,
   disabled,
 }: {
+  /** What the buttons act on — a screen reader hears "Edit: <name>", not
+   *  just "Edit" on every row (same pattern as the row's "Mark as bought: …"). */
+  itemName: string;
   onEdit: () => void;
   confirming: boolean;
   onArmDelete: () => void;
@@ -128,11 +244,27 @@ export function RowActions({
   disabled?: boolean;
 }) {
   const { t } = useI18n();
+  const named = (key: MessageKey) => `${t(key)}: ${itemName}`;
+  // ✕ is replaced by "Delete?" — move the focus there, or it is lost.
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // ... and back to ✕ when "Delete?" disarms (timer / tap elsewhere) while it
+  // had the focus — it is removed, and the focus would fall to the page.
+  const armRef = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+    else if (wasConfirming.current && (!document.activeElement || document.activeElement === document.body)) {
+      armRef.current?.focus();
+    }
+    wasConfirming.current = confirming;
+  }, [confirming]);
   return (
     <>
       <button
         type="button"
-        aria-label={t("shopping.edit")}
+        aria-label={named("shopping.edit")}
+        // ListScreen returns the focus here when the inline edit closes.
+        data-row-edit=""
         onClick={onEdit}
         disabled={disabled}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]"
@@ -141,8 +273,11 @@ export function RowActions({
       </button>
       {confirming ? (
         <button
+          ref={confirmRef}
           type="button"
-          aria-label={t("shopping.confirmDelete")}
+          // The screen disarms "Delete?" on a tap anywhere ELSE (ListScreen).
+          data-confirm-delete=""
+          aria-label={named("shopping.confirmDelete")}
           onClick={onConfirmDelete}
           disabled={disabled}
           className="shrink-0 rounded-pill bg-danger px-sm py-2xs type-caption text-on-fill interactive motion-safe:active:scale-[0.97]"
@@ -151,8 +286,9 @@ export function RowActions({
         </button>
       ) : (
         <button
+          ref={armRef}
           type="button"
-          aria-label={t("shopping.delete")}
+          aria-label={named("shopping.delete")}
           onClick={onArmDelete}
           disabled={disabled}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]"
@@ -180,6 +316,10 @@ export function Modal({
   onSubmit: (e: React.FormEvent) => void;
   children: ReactNode;
 }) {
+  // Announced as a dialog named by its title, like {@link Dialog}.
+  const titleId = useId();
+  const panelRef = useRef<HTMLFormElement>(null);
+  useDialogFocus(panelRef);
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -194,11 +334,16 @@ export function Modal({
       onClick={onClose}
     >
       <form
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         onSubmit={onSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="ds-panel flex max-h-full w-[min(100%,24rem)] flex-col gap-sm overflow-y-auto rounded-xl bg-card p-lg shadow-lifted"
+        className="ds-panel flex outline-none max-h-full w-[min(100%,24rem)] flex-col gap-sm overflow-y-auto rounded-xl bg-card p-lg shadow-lifted"
       >
-        <h2 className="type-heading text-ink">{title}</h2>
+        <h2 id={titleId} className="type-heading text-ink">{title}</h2>
         {children}
       </form>
     </div>
@@ -218,6 +363,8 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef);
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -232,11 +379,13 @@ export function Dialog({
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="ds-panel flex max-h-full w-[min(100%,24rem)] flex-col gap-sm overflow-y-auto rounded-xl bg-card p-lg shadow-lifted"
+        className="ds-panel flex outline-none max-h-full w-[min(100%,24rem)] flex-col gap-sm overflow-y-auto rounded-xl bg-card p-lg shadow-lifted"
       >
         <h2 className="type-heading text-ink">{title}</h2>
         {children}

@@ -5,6 +5,10 @@ import { signIn, signUpWithNewOrganization } from "@platform/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import type { MessageKey } from "@/i18n";
+import { isPasswordStrong } from "@/lib/password-rules";
+import { isInternalStaffEmail, loginEmailFor } from "@/lib/staff-email";
+import { landingAfterSignIn, readNext } from "@/lib/post-auth-next";
+import { startEmailConfirmation } from "@/lib/email-confirm-server";
 
 export interface LoginState {
   /** A `login.*` i18n key, or null. NEVER a raw server message — see below. */
@@ -56,18 +60,22 @@ function toErrorKey(message: string): MessageKey {
  * to render; the raw error never reaches the client.
  */
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const email = String(formData.get("email") ?? "");
+  // "Phone or email": a phone becomes the employee's internal address (#48).
+  const email = loginEmailFor(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
+  // The form's hidden `next` — never trusted, sanitised by lib/safe-next.ts (#53).
+  const next = readNext(formData.get("next"));
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) return { error: "login.notConfigured" };
 
-  const { error } = await signIn(supabase, email, password);
+  const { user, error } = await signIn(supabase, email, password);
   if (error) return { error: toErrorKey(error) };
 
-  // Land on Home. requireSession() there decides what the user actually sees —
-  // including the no-organization state. The login action does not pre-judge it.
-  redirect("/");
+  // Land on `next` (default Home). requireSession() there decides what the user
+  // actually sees — including the no-organization state. A "no password yet"
+  // account with a real `next` goes to the forced set-password screen carrying it.
+  redirect(landingAfterSignIn(user, next));
 }
 
 export interface SignupState {
@@ -78,9 +86,12 @@ export interface SignupState {
 /**
  * Map a `signUpWithNewOrganization` error key onto a translated `signup.*` key.
  *
- * The seam already validated (email regex, password ≥ 6, non-empty org/display
- * name) and returns a short stable key; we never re-validate here, and we never
- * render the raw key. Anything unrecognized collapses to the generic `failed`.
+ * The seam validates (email regex, the SAME platform password rule the forms
+ * show, non-empty org/display name) and returns a short stable key; we never
+ * render the raw key. `invalidPassword` covers both our rule and GoTrue refusing
+ * the password (e.g. its leaked-password check) — one "too weak" message either
+ * way. signupAction also checks the rule BEFORE the seam (no service client is
+ * even built for a weak password). Anything unrecognized collapses to `failed`.
  */
 function toSignupErrorKey(key: string): MessageKey {
   switch (key) {
@@ -91,7 +102,7 @@ function toSignupErrorKey(key: string): MessageKey {
     case "invalidOrgName":
       return "signup.invalidOrgName";
     case "invalidPassword":
-      return "signup.invalidPassword";
+      return "password.weak";
     case "emailExists":
       return "signup.emailExists";
     default:
@@ -112,6 +123,7 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   // organizationName may be absent from the form entirely (Model A: the org is
   // created invisibly, named after the user). That is expected now.
   const organizationName = String(formData.get("organizationName") ?? "");
+  const next = readNext(formData.get("next"));
 
   // Model A fallbacks: name and org are optional in the UI, but the seam requires
   // both non-empty. Derive them here so empty values never reach it — display name
@@ -120,6 +132,14 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   const emailTrim = email.trim();
   const finalDisplayName = displayName.trim() || emailTrim.split("@")[0] || emailTrim;
   const finalOrgName = organizationName.trim() || finalDisplayName;
+
+  // The app's password rule (lib/password-rules.ts) — the same one the form shows.
+  // Checked before anything is provisioned; never trust the client's gate.
+  if (!isPasswordStrong(password)) return { error: "password.weak" };
+
+  // The internal staff domain is built by the staff tool from a phone, never
+  // chosen (#48): nobody signs up with it.
+  if (isInternalStaffEmail(emailTrim)) return { error: "signup.invalidEmail" };
 
   // The admin client FAILS LOUD (throws) when the secret key is absent. Here we
   // want the login surface to degrade, not stack-trace, so we catch and report
@@ -136,6 +156,8 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
     password,
     displayName: finalDisplayName,
     organizationName: finalOrgName,
+    // The signup org IS the user's personal space (ARCHITECTURE.md #66).
+    personal: true,
   });
   if (error) return { error: toSignupErrorKey(error) };
 
@@ -147,6 +169,12 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   const signInRes = await signIn(supabase, email, password);
   if (signInRes.error) return { error: "signup.failed" };
 
-  // requireSession() on Home finds the freshly-created membership and lands Home.
-  redirect("/");
+  // #59 — only with NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true: stamp the account
+  // "confirm within 7 days" and email the link. Never fails the signup.
+  if (signInRes.user) await startEmailConfirmation(signInRes.user.id, signInRes.user.email ?? emailTrim);
+
+  // requireSession() on the landing finds the freshly-created membership. Same
+  // landing rule as every other sign-in path (a new owner has no pending flag
+  // today, but the rule stays in one place).
+  redirect(landingAfterSignIn(signInRes.user, next));
 }

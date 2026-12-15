@@ -158,6 +158,8 @@ export function createCandidatesIntents(logic: CandidatesLogic) {
         "Invite a candidate to log in: provision their portal (or re-issue a link) and return a one-time set-password link",
       input: z.object({ candidateId: z.string() }),
       output: z.object({ link: z.string() }),
+      // The link IS a password reset — never into the ai_log audit row.
+      redactInLog: ["link"],
       handler: (input, ctx) => logic.invite(input, ctx),
     }),
 

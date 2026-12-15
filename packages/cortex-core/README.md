@@ -31,7 +31,10 @@ included) reads or writes tool data. Every call runs the same pipeline (§7):
 4. run the tool's `handler(input, ctx)` — the handler gets a ready-made `ctx`
    and never fetches identity itself, and never writes SQL except via a db
    client it closed over;
-5. write the mandatory **`ai_log`** audit row;
+5. write the mandatory **`ai_log`** audit row — the values of any keys the
+   intent lists in `redactInLog` (e.g. a one-time login `link`) are stored as
+   `[redacted]` (`LOG_REDACTED`), in the input and the result; the caller still
+   gets the real value;
 6. **zod-validate** the output and return it.
 
 ```ts

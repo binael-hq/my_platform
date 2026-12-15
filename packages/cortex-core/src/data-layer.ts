@@ -29,6 +29,25 @@ import type { Ctx } from "./types";
 import { getIntent, getApp, appIdOf } from "./registry";
 import type { CortexDb } from "./db";
 
+/** What the `ai_log` row stores in place of a value an intent marks `redactInLog`. */
+export const LOG_REDACTED = "[redacted]";
+
+/**
+ * A copy of `value` with the given top-level keys replaced by {@link LOG_REDACTED}
+ * — for the audit row only. Never mutates `value` (the caller returns it). Only a
+ * plain object has keys to redact; anything else (array, primitive, null) is
+ * returned as is. A key that is absent stays absent.
+ */
+export function redactForLog(value: unknown, keys: readonly string[] | undefined): unknown {
+  if (!keys || keys.length === 0) return value;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const copy: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(copy, key)) copy[key] = LOG_REDACTED;
+  }
+  return copy;
+}
+
 /** Thrown when `runIntent` is asked for an intent that no tool registered. */
 export class IntentNotFoundError extends Error {
   constructor(public readonly intentName: string) {
@@ -115,13 +134,15 @@ export function createDataLayer({
     // 5. Mandatory audit: every read/write through the door is logged.
     //    (Written after the handler so the result is captured too; the column
     //    exists on ai_log and this stays a superset of the Standard's sketch.)
+    //    Keys the intent marks `redactInLog` (e.g. a one-time login link) are
+    //    replaced in the LOGGED copy only — the caller still gets the real value.
     await db.insert("ai_log", {
       user_id: ctx.userId,
       org_id: ctx.orgId,
       intent: intentName,
       target_instance_id: ctx.instanceId,
-      input: parsed,
-      result,
+      input: redactForLog(parsed, intent.redactInLog),
+      result: redactForLog(result, intent.redactInLog),
     });
 
     // 6. Validate output (zod) and return.

@@ -13,8 +13,20 @@
  * helpers run as the current user, so they only ever see that user's data.
  */
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { isPasswordStrong } from "./password-policy";
 
 export const authVersion = "0.1.0";
+
+// --- The password rule (one definition for the platform) --------------------
+export {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_BYTES,
+  PASSWORD_RULES,
+  checkPasswordRules,
+  isPasswordStrong,
+  satisfyPasswordPolicy,
+} from "./password-policy";
+export type { PasswordRuleKey } from "./password-policy";
 
 export interface SignInResult {
   user: User | null;
@@ -31,6 +43,8 @@ export interface OrgRole {
 export interface UserOrganization {
   organizationId: string;
   organizationName: string;
+  /** What the org is (`organizations.kind`); `personal` = the user's own space. */
+  kind: string;
   roles: OrgRole[];
 }
 
@@ -92,12 +106,13 @@ export async function getUserOrganizations(
   const membershipIds = memberships.map((m) => m.id);
   const orgIds = memberships.map((m) => m.organization_id);
 
-  const orgsRes = await supabase.from("organizations").select("id, name").in("id", orgIds);
+  const orgsRes = await supabase.from("organizations").select("id, name, kind").in("id", orgIds);
   if (orgsRes.error) {
     throw new Error(`getUserOrganizations (organizations): ${orgsRes.error.message}`);
   }
-  const orgs = (orgsRes.data ?? []) as Array<{ id: string; name: string }>;
+  const orgs = (orgsRes.data ?? []) as Array<{ id: string; name: string; kind: string }>;
   const orgNameById = new Map(orgs.map((o) => [o.id, o.name]));
+  const orgKindById = new Map(orgs.map((o) => [o.id, o.kind]));
 
   const mrRes = await supabase
     .from("membership_roles")
@@ -136,6 +151,7 @@ export async function getUserOrganizations(
   return memberships.map((m) => ({
     organizationId: m.organization_id,
     organizationName: orgNameById.get(m.organization_id) ?? "(unknown)",
+    kind: orgKindById.get(m.organization_id) ?? "general",
     roles: rolesByMembership.get(m.id) ?? [],
   }));
 }
@@ -383,6 +399,18 @@ function isDuplicateEmail(message: string | undefined): boolean {
 }
 
 /**
+ * Does this GoTrue error code mean "the PASSWORD was refused" (nothing created)?
+ * `weak_password` = the project's password policy (incl. the leaked-password
+ * check). Matched on the stable `code`, never on the human-readable message.
+ * NOT `validation_failed`: on createUser it can also mean a malformed EMAIL, and
+ * the one password case it covers (over 72 bytes) is already refused by our own
+ * rule before GoTrue is called.
+ */
+function isRejectedPassword(code: string | undefined): boolean {
+  return code === "weak_password";
+}
+
+/**
  * Create a brand-new organization and its first admin — the platform-owner
  * onboarding action. SERVER-SIDE ONLY.
  *
@@ -407,6 +435,12 @@ export interface SignUpInput {
   password: string;
   displayName: string;
   organizationName: string;
+  /**
+   * The new org is the user's PERSONAL SPACE (kind `personal`, owner = the new
+   * user; migration 20261215000009, ARCHITECTURE.md #66). The app's signup
+   * always passes true; omitted = an ordinary `general` org (scripts).
+   */
+  personal?: boolean;
 }
 
 export interface SignUpResult {
@@ -454,7 +488,9 @@ export async function signUpWithNewOrganization(
   if (organizationName.length === 0) return fail("invalidOrgName");
   if (!ORG_ADMIN_EMAIL_RE.test(email)) return fail("invalidEmail");
   if (displayName.length === 0) return fail("invalidName");
-  if (input.password.length < 6) return fail("invalidPassword");
+  // The platform password rule (./password-policy.ts) — the same one the app's
+  // forms show. Checked before anything is provisioned.
+  if (!isPasswordStrong(input.password)) return fail("invalidPassword");
 
   // --- Privileged provisioning (service role) --------------------------------
   // Track what we created so we can roll back on any later failure.
@@ -468,12 +504,24 @@ export async function signUpWithNewOrganization(
     if (createdOrgId) await serviceClient.from("organizations").delete().eq("id", createdOrgId);
   };
 
-  // 1) Organization.
-  const orgRes = await serviceClient
+  // 1) Organization. A personal space gets its kind now (never later); its owner
+  //    is filled in at 4b, once the user exists. Before migration 20261215000009
+  //    the database knows no `personal` kind: then the org is an ordinary one,
+  //    exactly as before, and the app's safety net makes the space later.
+  let personal = input.personal === true;
+  let orgRes = await serviceClient
     .from("organizations")
-    .insert({ name: organizationName })
+    .insert(personal ? { name: organizationName, kind: "personal" } : { name: organizationName })
     .select("id")
     .single();
+  if (personal && orgRes.error) {
+    personal = false;
+    orgRes = await serviceClient
+      .from("organizations")
+      .insert({ name: organizationName })
+      .select("id")
+      .single();
+  }
   if (orgRes.error || !orgRes.data) return fail("createFailed");
   createdOrgId = (orgRes.data as { id: string }).id;
 
@@ -529,7 +577,12 @@ export async function signUpWithNewOrganization(
   });
   if (created.error || !created.data.user) {
     await rollback();
-    return fail(isDuplicateEmail(created.error?.message) ? "emailExists" : "createFailed");
+    if (isDuplicateEmail(created.error?.message)) return fail("emailExists");
+    // GoTrue refused the PASSWORD itself (e.g. the project's leaked-password
+    // check, or a policy stricter than ours): the same "invalidPassword" key as
+    // our own rule above, so the user sees one "too weak" message either way.
+    if (isRejectedPassword(created.error?.code)) return fail("invalidPassword");
+    return fail("createFailed");
   }
   createdAuthId = created.data.user.id;
   const normalizedEmail = created.data.user.email ?? email.toLowerCase();
@@ -541,6 +594,19 @@ export async function signUpWithNewOrganization(
   if (profileRes.error) {
     await rollback();
     return fail(isDuplicateEmail(profileRes.error.message) ? "emailExists" : "createFailed");
+  }
+
+  // 4b) A personal space: name its owner (set once). Before the membership — the
+  //     database lets only the owner join a personal space.
+  if (personal) {
+    const ownerRes = await serviceClient
+      .from("organizations")
+      .update({ personal_owner_id: createdAuthId })
+      .eq("id", createdOrgId);
+    if (ownerRes.error) {
+      await rollback();
+      return fail("createFailed");
+    }
   }
 
   // 5) Membership in the new org.
@@ -590,7 +656,8 @@ export async function createOrganizationWithFirstAdmin(
   if (organizationName.length === 0) return fail("invalidOrgName");
   if (!ORG_ADMIN_EMAIL_RE.test(adminEmail)) return fail("invalidEmail");
   if (adminDisplayName.length === 0) return fail("invalidName");
-  if (input.adminPassword.length < 6) return fail("invalidPassword");
+  // The platform password rule (./password-policy.ts), same as signup.
+  if (!isPasswordStrong(input.adminPassword)) return fail("invalidPassword");
 
   // --- Privileged provisioning (service role) --------------------------------
   // Track what we created so we can roll back on any later failure.
@@ -721,6 +788,15 @@ export interface AddMemberResult {
   error: string | null;
   /** The new user's id on success; null otherwise. */
   userId: string | null;
+  /**
+   * True ONLY when THIS call created the auth user (the new-user path). False on
+   * the existing-identity LINK path and on every failure. Decided by which path
+   * actually ran — not by a lookup the caller made earlier — so there is no
+   * check-then-act race: a caller may treat `created: true` as "this account is
+   * brand new and nobody else has ever used it" (e.g. the staff tool's
+   * first-login-link flag, ARCHITECTURE.md #42).
+   */
+  created: boolean;
 }
 
 /** DB CHECK caps display names at 200 raw chars (see SCHEMA.md). Reject before the DB. */
@@ -762,7 +838,7 @@ export async function addMemberToOrg(
   const displayName = input.displayName.trim();
   const { organizationId } = input;
 
-  const fail = (error: string): AddMemberResult => ({ error, userId: null });
+  const fail = (error: string): AddMemberResult => ({ error, userId: null, created: false });
 
   // --- Input validation (before touching the DB / admin client) -------------
   if (!ORG_ADMIN_EMAIL_RE.test(email)) return fail("invalidEmail");
@@ -844,7 +920,12 @@ export async function addMemberToOrg(
       return fail(/Not allowed to assign the role/.test(mrRes.error.message) ? "notAllowed" : "addFailed");
     }
 
-    return { error: null, userId: existingUserId };
+    // Every account has a personal space (#66) — an older one may not yet.
+    // Best-effort: requireSession is the safety net on their next entry.
+    await ensurePersonalOrganization(serviceClient, existingUserId);
+
+    // LINKED, not created: the identity pre-existed this call.
+    return { error: null, userId: existingUserId, created: false };
   }
 
   // --- Privileged writes (service role) — only after the check above passed --
@@ -900,7 +981,14 @@ export async function addMemberToOrg(
     return fail(/Not allowed to assign the role/.test(mrRes.error.message) ? "notAllowed" : "addFailed");
   }
 
-  return { error: null, userId: authId };
+  // The new employee's personal space (#66), AFTER the business membership, so
+  // the business stays their first org. Best-effort: requireSession is the
+  // safety net on their first entry.
+  await ensurePersonalOrganization(serviceClient, authId);
+
+  // CREATED by this call: createUser above succeeded, so the email had no auth
+  // user a moment ago (a concurrent creator would have made it fail instead).
+  return { error: null, userId: authId, created: true };
 }
 
 export interface CreateChildOrgWithMemberInput {
@@ -994,7 +1082,9 @@ export async function createChildOrgWithMember(
   if (displayName.length === 0 || input.displayName.length > MAX_MEMBER_NAME_LEN) {
     return fail("invalidName");
   }
-  if (input.password.length < 6) return fail("invalidPassword");
+  // The platform password rule (./password-policy.ts), same as signup. Callers
+  // pass a generated secret made compliant with satisfyPasswordPolicy.
+  if (!isPasswordStrong(input.password)) return fail("invalidPassword");
   if (!parentOrganizationId) return fail("invalidRequest");
 
   // --- Authorization (acting client, RLS-scoped) — the security boundary -----
@@ -1160,8 +1250,23 @@ export async function createChildOrgWithMember(
   return { error: null, organizationId: createdOrgId, userId: createdAuthId };
 }
 
+/**
+ * What an organization IS, fixed when it is created and never changed after
+ * (the database refuses any change, even with the service key; migration
+ * 20261215000003, ARCHITECTURE.md #64). `general` is every ordinary org;
+ * `shopping_list` is a list's own root org (ARCHITECTURE.md #38), the only kind
+ * an invite link may open; `personal` is a user's own space, one per user,
+ * made only by ensurePersonalOrganization (20261215000009, ARCHITECTURE.md #66).
+ */
+export type OrganizationKind = "general" | "shopping_list" | "personal";
+
 export interface CreateOrganizationForCurrentUserInput {
   organizationName: string;
+  /**
+   * Optional; omitted = the database default, `general`. Set once, here only.
+   * Never `personal`: a personal space is made only by ensurePersonalOrganization.
+   */
+  kind?: Exclude<OrganizationKind, "personal">;
 }
 
 export interface CreateOrganizationForCurrentUserResult {
@@ -1261,23 +1366,53 @@ export async function createOrganizationForCurrentUser(
   if (clash) return fail("nameExists");
 
   // --- Privileged provisioning (service role) --------------------------------
-  // Track what we created so we can roll back on any later failure.
-  let createdOrgId: string | null = null;
+  // The shared steps (org, roles, membership, Admin role, rollback on failure)
+  // live in provisionRootOrganization, below — the same ones the personal space
+  // uses.
+  const created = await provisionRootOrganization(serviceClient, {
+    name: organizationName,
+    userId: actingUser.id,
+    ...(input.kind ? { kind: input.kind } : {}),
+  });
+  if (!created) return fail("createFailed");
+  return { error: null, organizationId: created };
+}
 
+/**
+ * The provisioning steps of a brand-new ROOT org whose first (and Admin) member
+ * is `userId`, through the SERVICE client. Returns the org id, or null after
+ * rolling back (deleting the org cascades its roles / memberships).
+ *
+ * BOOTSTRAP EXEMPTION DEPENDENCY: the Admin-role assignment relies on the
+ * bootstrap exemption in 20260717000003 — the escalation trigger waves through
+ * the first assignment in an org with ZERO membership_roles rows. One-shot per
+ * org by construction: this very row closes it.
+ *
+ * A personal space (`personalOwnerId`) is inserted WITH its owner, so the
+ * database's "only the owner joins a personal space" rule (20261215000009) holds
+ * from the first row. A second personal space for the same user fails on the
+ * unique index (`organizations_one_personal_per_user`) — the caller decides.
+ */
+async function provisionRootOrganization(
+  serviceClient: SupabaseClient,
+  input: { name: string; userId: string; kind?: OrganizationKind; personalOwnerId?: string }
+): Promise<string | null> {
+  let createdOrgId: string | null = null;
   const rollback = async (): Promise<void> => {
-    // ORG-ONLY: no auth user is created here (the user already exists), so unlike
-    // the sibling functions there is nothing to delete but the org. Deleting the
-    // org cascades its roles/memberships. Best-effort; ignore secondary errors.
     if (createdOrgId) await serviceClient.from("organizations").delete().eq("id", createdOrgId);
   };
 
-  // 1) The ROOT organization — NO parent_id, so it hangs off nothing.
+  // 1) The ROOT organization — NO parent_id. Its kind is set HERE or never.
   const orgRes = await serviceClient
     .from("organizations")
-    .insert({ name: organizationName })
+    .insert({
+      name: input.name,
+      ...(input.kind ? { kind: input.kind } : {}),
+      ...(input.personalOwnerId ? { personal_owner_id: input.personalOwnerId } : {}),
+    })
     .select("id")
     .single();
-  if (orgRes.error || !orgRes.data) return fail("createFailed");
+  if (orgRes.error || !orgRes.data) return null;
   createdOrgId = (orgRes.data as { id: string }).id;
 
   // 2) Admin + Member roles.
@@ -1288,7 +1423,7 @@ export async function createOrganizationForCurrentUser(
     .single();
   if (adminRoleRes.error || !adminRoleRes.data) {
     await rollback();
-    return fail("createFailed");
+    return null;
   }
   const adminRoleId = (adminRoleRes.data as { id: string }).id;
 
@@ -1299,7 +1434,7 @@ export async function createOrganizationForCurrentUser(
     .single();
   if (memberRoleRes.error || !memberRoleRes.data) {
     await rollback();
-    return fail("createFailed");
+    return null;
   }
   const memberRoleId = (memberRoleRes.data as { id: string }).id;
 
@@ -1310,7 +1445,7 @@ export async function createOrganizationForCurrentUser(
     .in("key", NEW_ORG_MEMBER_PERMISSIONS);
   if (permsRes.error) {
     await rollback();
-    return fail("createFailed");
+    return null;
   }
   const rolePermRows = ((permsRes.data ?? []) as Array<{ id: string; key: string }>).map((p) => ({
     role_id: memberRoleId,
@@ -1320,27 +1455,22 @@ export async function createOrganizationForCurrentUser(
     const rpRes = await serviceClient.from("role_permissions").insert(rolePermRows);
     if (rpRes.error) {
       await rollback();
-      return fail("createFailed");
+      return null;
     }
   }
 
-  // 3) The acting user's membership in their new org.
+  // 3) The user's membership in the new org.
   const membershipRes = await serviceClient
     .from("memberships")
-    .insert({ user_id: actingUser.id, organization_id: createdOrgId })
+    .insert({ user_id: input.userId, organization_id: createdOrgId })
     .select("id")
     .single();
   if (membershipRes.error || !membershipRes.data) {
     await rollback();
-    return fail("createFailed");
+    return null;
   }
 
-  // 4) Assign the acting user the Admin role. This service-client insert relies
-  //    on the BOOTSTRAP EXEMPTION in 20260717000003: the escalation trigger
-  //    waves through the first assignment in an org with ZERO membership_roles
-  //    rows (a just-created org has no admin yet who could authorize one).
-  //    One-shot per org BY CONSTRUCTION — this very row closes the exemption
-  //    behind it.
+  // 4) The Admin role (bootstrap exemption, see above).
   const mrRes = await serviceClient.from("membership_roles").insert({
     membership_id: (membershipRes.data as { id: string }).id,
     role_id: adminRoleId,
@@ -1348,10 +1478,77 @@ export async function createOrganizationForCurrentUser(
   });
   if (mrRes.error) {
     await rollback();
-    return fail("createFailed");
+    return null;
   }
 
-  return { error: null, organizationId: createdOrgId };
+  return createdOrgId;
+}
+
+export interface EnsurePersonalOrganizationResult {
+  /** Null on success; otherwise a short error key (`failed`). */
+  error: string | null;
+  /** The user's personal space, or null on error. */
+  organizationId: string | null;
+  /** True when this call created it. */
+  created: boolean;
+}
+
+/**
+ * Make sure the user HAS their personal space — every account always does
+ * (ARCHITECTURE.md #66). Idempotent: an existing one is returned untouched.
+ * SERVER-SIDE ONLY: the service client, because it is also called for someone
+ * else (a manager adding an employee) and as a safety net on every app entry.
+ *
+ * The space is a ROOT org of kind `personal`, owned by the user
+ * (`personal_owner_id`), named after them (`users.display_name`), with them as
+ * its only member and Admin. Two concurrent calls cannot make two: the second
+ * insert hits the one-per-user unique index, and the existing space is returned.
+ *
+ * Needs migration 20261215000009. Before it is applied the lookup fails and the
+ * call returns `failed` without creating anything — callers treat it as
+ * best-effort.
+ */
+export async function ensurePersonalOrganization(
+  serviceClient: SupabaseClient,
+  userId: string
+): Promise<EnsurePersonalOrganizationResult> {
+  const fail: EnsurePersonalOrganizationResult = { error: "failed", organizationId: null, created: false };
+
+  const find = async (): Promise<string | null | undefined> => {
+    const res = await serviceClient
+      .from("organizations")
+      .select("id")
+      .eq("personal_owner_id", userId)
+      .maybeSingle();
+    if (res.error) return undefined;
+    return res.data ? (res.data as { id: string }).id : null;
+  };
+
+  const existing = await find();
+  if (existing === undefined) return fail;
+  if (existing) return { error: null, organizationId: existing, created: false };
+
+  const profile = await serviceClient
+    .from("users")
+    .select("display_name, email")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profile.error || !profile.data) return fail;
+  const row = profile.data as { display_name: string | null; email: string | null };
+  const name =
+    row.display_name?.trim() || (row.email ?? "").split("@")[0]?.trim() || "Cortex";
+
+  const created = await provisionRootOrganization(serviceClient, {
+    name,
+    userId,
+    kind: "personal",
+    personalOwnerId: userId,
+  });
+  if (created) return { error: null, organizationId: created, created: true };
+
+  // Lost a race with a concurrent call? Then the space exists now.
+  const again = await find();
+  return again ? { error: null, organizationId: again, created: false } : fail;
 }
 
 export interface HideOrganizationInput {
@@ -1416,6 +1613,11 @@ export async function hideOrganizationForCurrentUser(
   //    target is their ONLY remaining active org, hiding it would leave them
   //    with no active context — refuse.
   const activeOrgs = await getUserOrganizations(actingClient, actingUser.id);
+  // The personal space goes away only with the account (#66; the database
+  // refuses it too, 20261215000009).
+  if (activeOrgs.some((o) => o.organizationId === input.organizationId && o.kind === "personal")) {
+    return fail("personalOrg");
+  }
   if (activeOrgs.length <= 1) return fail("cannotHideLastOrg");
 
   // 4) GUARD — SOLO ONLY. Count ACTIVE members of the target org via the service
@@ -1533,6 +1735,10 @@ export async function leaveOrganizationForCurrentUser(
   //     target is their ONLY remaining active org, leaving would leave them with no
   //     active context — refuse.
   const activeOrgs = await getUserOrganizations(actingClient, actingUser.id);
+  // The personal space is never left (#66; the database refuses it too).
+  if (activeOrgs.some((o) => o.organizationId === input.organizationId && o.kind === "personal")) {
+    return fail("personalOrg");
+  }
   if (activeOrgs.length <= 1) return fail("cannotLeaveLastOrg");
 
   // (d) --- GUARD: NOT THE LAST ACTIVE ADMIN. Authoritative, via the service client

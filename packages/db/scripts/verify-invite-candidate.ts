@@ -21,6 +21,16 @@
  *      forces the (e) candidate-link UPDATE to affect zero rows) AFTER (d) answers +
  *      (d.5) install have SUCCEEDED → exactly "provisionFailed", and NO orphan auth
  *      user / child org / link / app_instances row (the install is created then rolled back).
+ *   f) the new account carries the links flag (= child org), the must-set flag and
+ *      the record binding (ARCHITECTURE.md #44).
+ *   g) the record's email edited to ANOTHER user's → resend still mints for the
+ *      ACCOUNT's own email (the token signs in the candidate, verified by verifyOtp).
+ *   h) candidate_user_id cannot be set / re-pointed / cleared by the recruiter
+ *      (DB guard, migration 20261208000002); a row steered anyway (service role)
+ *      is refused by the resend binding.
+ *   i) a password changed OUTSIDE the app (admin API) clears both flags (DB trigger,
+ *      migration 20261208000001) → resend refused.
+ *   NEEDS migrations 20261208000001 + 20261208000002 applied to the local stack.
  *
  * Run:  pnpm --filter @platform/db run verify:invite-candidate
  */
@@ -404,6 +414,79 @@ async function main(): Promise<void> {
     `before=${instBeforeProbe} after=${instAfterProbe}`,
   );
   check("probe candidate never linked (candidate_user_id null)", (await candidateUserId(admin, candProbeId)) === null);
+
+  // --- (f) the account carries the two flags + the record binding ------------
+  console.log("\n[f] the new account: links flag = child org, must-set, bound to its record");
+  const meta = async (id: string): Promise<Record<string, unknown>> =>
+    ((await admin.auth.admin.getUserById(id)).data.user?.app_metadata ?? {}) as Record<string, unknown>;
+  const mA = await meta(newUserId);
+  check("links flag (cortex_pending_password_org) = the child org", mA.cortex_pending_password_org === childId, JSON.stringify(mA));
+  check("must-set flag (cortex_must_set_password) = true", mA.cortex_must_set_password === true);
+  check("binding (cortex_candidate_record) = the candidate record id", mA.cortex_candidate_record === candAId);
+
+  // --- (g) the record's email is edited → the link still signs in the CANDIDATE
+  console.log("\n[g] record email edited to another user's → resend still mints for the ACCOUNT's email");
+  const edit = await actor.from("candidates").update({ email: CAND_DUP_EMAIL }).eq("id", candAId).select("id");
+  check("recruiter could edit the record's email (RLS allows it)", !edit.error && (edit.data ?? []).length === 1, edit.error?.message ?? "");
+  const g = await inviteCandidateCore(deps, { candidateId: candAId, activeOrgId: parent, baseUrl: BASE_URL });
+  const gLink = "error" in g ? "" : g.link;
+  check("resend still returns a link", gLink !== "", JSON.stringify(g));
+  const gHash = decodeURIComponent(/token_hash=([^&]+)/.exec(gLink)?.[1] ?? "");
+  const probeClient = createClient(URL!, ANON!, { auth: { autoRefreshToken: false, persistSession: false } });
+  const gVerify = await probeClient.auth.verifyOtp({ type: "recovery", token_hash: gHash });
+  check(
+    "the link signs in the CANDIDATE account, not the user whose email was typed",
+    !gVerify.error && gVerify.data.user?.id === newUserId,
+    gVerify.error?.message ?? `signed in as ${gVerify.data.user?.email}`,
+  );
+  await actor.from("candidates").update({ email: CAND_A_EMAIL }).eq("id", candAId);
+
+  // --- (h) candidate_user_id cannot be steered --------------------------------
+  console.log("\n[h] candidate_user_id: the DB guard + the resend binding");
+  const user1 = await findUserByEmail(admin, CAND_DUP_EMAIL);
+  const steerNull = await actor
+    .from("candidates")
+    .update({ candidate_user_id: user1!.id })
+    .eq("id", candProbeId)
+    .select("id");
+  check(
+    "recruiter CANNOT point an unlinked record at another account (DB guard 20261208000002)",
+    !!steerNull.error,
+    steerNull.error?.message ?? "NO ERROR — the update went through",
+  );
+  const steerLinked = await actor
+    .from("candidates")
+    .update({ candidate_user_id: user1!.id })
+    .eq("id", candAId)
+    .select("id");
+  check("recruiter CANNOT re-point a linked record either", !!steerLinked.error, steerLinked.error?.message ?? "NO ERROR");
+  const unlink = await actor.from("candidates").update({ candidate_user_id: null }).eq("id", candAId).select("id");
+  check("recruiter CANNOT unlink a record", !!unlink.error, unlink.error?.message ?? "NO ERROR");
+  // A row steered BEFORE the guard existed (simulated with the service role, which
+  // the guard lets through): the resend binding must still refuse it.
+  await admin.from("candidates").update({ candidate_user_id: user1!.id }).eq("id", candProbeId);
+  const h = await inviteCandidateCore(deps, { candidateId: candProbeId, activeOrgId: parent, baseUrl: BASE_URL });
+  check(
+    "resend for a record pointing at an UNBOUND account → EXACTLY 'loginLinkNotEligible'",
+    "error" in h && h.error === "loginLinkNotEligible",
+    JSON.stringify(h),
+  );
+  await admin.from("candidates").update({ candidate_user_id: null }).eq("id", candProbeId);
+
+  // --- (i) a password change (ANY path) ends resends -------------------------
+  console.log("\n[i] password changed directly in GoTrue → flags gone → resend refused");
+  const pw = await admin.auth.admin.updateUserById(newUserId, { password: "Cand1234" });
+  check("password changed (admin API — not through the app)", !pw.error, pw.error?.message ?? "");
+  const mI = await meta(newUserId);
+  check(
+    "both flags were removed by the DB trigger (20261208000001); the binding stays",
+    mI.cortex_pending_password_org === undefined &&
+      mI.cortex_must_set_password === undefined &&
+      mI.cortex_candidate_record === candAId,
+    JSON.stringify(mI),
+  );
+  const i = await inviteCandidateCore(deps, { candidateId: candAId, activeOrgId: parent, baseUrl: BASE_URL });
+  check("resend after the password → EXACTLY 'loginLinkNotEligible'", "error" in i && i.error === "loginLinkNotEligible", JSON.stringify(i));
 
   // --- Cleanup ---------------------------------------------------------------
   await cleanup(admin, parent);

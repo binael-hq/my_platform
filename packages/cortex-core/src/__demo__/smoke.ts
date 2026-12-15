@@ -158,6 +158,38 @@ async function main(): Promise<void> {
     "events row's emitted_by_instance is null (audit metadata only)",
   );
 
+  // --- 5. redactInLog: a secret never reaches the audit row ------------------
+  //   A one-time link is a password reset; the caller must get it, the ai_log
+  //   row must not (ARCHITECTURE.md #44).
+  console.log("\nredactInLog:");
+  const LinkOut = z.object({ link: z.string(), note: z.string() });
+  const secret: Intent<{ link: string }, { link: string; note: string }> = {
+    name: "ping.secret",
+    description: "Return a secret link.",
+    input: z.object({ link: z.string() }),
+    output: LinkOut,
+    redactInLog: ["link"],
+    async handler(input) {
+      return { link: input.link, note: "kept" };
+    },
+  };
+  registerApp({ ...manifest, id: "ping2", aiTopics: [] }, [{ ...secret, name: "ping2.secret" }], []);
+  const SECRET = "https://example.invalid/join?token_hash=SECRET";
+  const out = await runIntent<{ link: string }>("ping2.secret", { link: SECRET }, ctx);
+  assert(out.link === SECRET, "the caller still receives the real link");
+  const secretRow = db.rows("ai_log").find((r) => r.intent === "ping2.secret")!;
+  const loggedText = JSON.stringify(secretRow);
+  assert(!loggedText.includes("token_hash"), "the ai_log row does not contain the link anywhere");
+  assert(
+    (secretRow.result as { link: string; note: string }).link === "[redacted]" &&
+      (secretRow.result as { note: string }).note === "kept",
+    "the result's `link` is stored as [redacted]; other fields are kept",
+  );
+  assert(
+    (secretRow.input as { link: string }).link === "[redacted]",
+    "the input's `link` is stored as [redacted] too",
+  );
+
   console.log("\n✅ Smoke test passed — registry + runIntent + event-bus + db all work.");
 }
 

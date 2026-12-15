@@ -76,6 +76,10 @@ import { manifest as shoppingManifest } from "@/tools/shopping/manifest";
 import { createShoppingLogic } from "@/tools/shopping/logic";
 import { createShoppingIntents } from "@/tools/shopping/intents";
 import { createShoppingListeners } from "@/tools/shopping/events";
+import { manifest as trainingManifest } from "@/tools/training/manifest";
+import { createTrainingLogic } from "@/tools/training/logic";
+import { createTrainingIntents } from "@/tools/training/intents";
+import { createTrainingListeners } from "@/tools/training/events";
 import { STUB_APPS } from "@/tools/stub-apps";
 
 export interface Runtime {
@@ -118,6 +122,17 @@ function build(): Runtime {
     service: (() => {
       throw new Error("staff.add_member runs server-side only");
     }) as unknown as SupabaseClient,
+    loginLinks: {
+      issue: () => {
+        throw new Error("staff.issue_login_link runs server-side only");
+      },
+      listPending: () => {
+        throw new Error("staff.list_pending_logins runs server-side only");
+      },
+      markPendingPassword: () => {
+        throw new Error("staff.add_member runs server-side only");
+      },
+    },
   });
   if (!getApp(staffManifest.id)) {
     registerApp(staffManifest, createStaffIntents(staffLogic), staffListeners);
@@ -193,7 +208,11 @@ function build(): Runtime {
   // registers identically here and in server-runtime.
   const ordersLogic = createOrdersLogic({ db, emit: eventBus.emit });
   if (!getApp(ordersManifest.id)) {
-    registerApp(ordersManifest, createOrdersIntents(ordersLogic), createOrdersListeners(ordersLogic));
+    registerApp(
+      ordersManifest,
+      createOrdersIntents(ordersLogic),
+      createOrdersListeners(ordersLogic),
+    );
   }
   // Shifts — CRUD through the injected db, plus the org member list, which runs
   // SERVER-SIDE ONLY (through runIntentAction) on the per-user RLS client. This
@@ -205,9 +224,16 @@ function build(): Runtime {
     getRls: () => {
       throw new Error("shifts.list_org_members runs server-side only");
     },
+    installShiftsFor: () => {
+      throw new Error("shifts.add_employees runs server-side only");
+    },
   });
   if (!getApp(shiftsManifest.id)) {
-    registerApp(shiftsManifest, createShiftsIntents(shiftsLogic), createShiftsListeners(shiftsLogic));
+    registerApp(
+      shiftsManifest,
+      createShiftsIntents(shiftsLogic),
+      createShiftsListeners(shiftsLogic),
+    );
   }
   // Shopping — create_list provisions an org (service client), so it runs
   // SERVER-SIDE ONLY; this client runtime only registers the tool so it can be
@@ -223,7 +249,34 @@ function build(): Runtime {
     },
   });
   if (!getApp(shoppingManifest.id)) {
-    registerApp(shoppingManifest, createShoppingIntents(shoppingLogic), createShoppingListeners(shoppingLogic));
+    registerApp(
+      shoppingManifest,
+      createShoppingIntents(shoppingLogic),
+      createShoppingListeners(shoppingLogic),
+    );
+  }
+  // Training — create_plan provisions an org (service client) and list_plans
+  // reads memberships (RLS client), so both run SERVER-SIDE ONLY; this client
+  // runtime only registers the tool so it can be listed — throwing stubs.
+  const trainingLogic = createTrainingLogic({
+    db,
+    emit: eventBus.emit,
+    getRls: () => {
+      throw new Error("training.list_plans runs server-side only");
+    },
+    createPlan: () => {
+      throw new Error("training.create_plan runs server-side only");
+    },
+    deletePlan: () => {
+      throw new Error("training.delete_plan runs server-side only");
+    },
+  });
+  if (!getApp(trainingManifest.id)) {
+    registerApp(
+      trainingManifest,
+      createTrainingIntents(trainingLogic),
+      createTrainingListeners(trainingLogic),
+    );
   }
 
   // TEMP: register the placeholder apps as real registry entries (no intents),

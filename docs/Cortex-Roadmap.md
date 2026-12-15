@@ -62,7 +62,7 @@ a member of a child reads nothing of the parent's.
 | 4e | tighten client grants: Cortex tables + future public tables | — | DONE, pushed |
 | 3b | `events.org_id` NOT NULL + add `ai_log.org_id` | YES | DONE, pushed |
 | 5 | forbid role-assignment escalation (trigger, NOT the split — see (3)); delete `users.view` | YES (2) | DONE, pushed |
-| 6 | personal organization on signup (trigger + role bundle) | no (4) | not a blocker — see below |
+| 6 | personal organization on signup (trigger + role bundle) | in progress — ARCHITECTURE.md #66 (one function + DB guards, not a trigger) | migration `20261215000009` written, not applied |
 | 7 | Cortex -> real DB -> auth -> inventory end-to-end | — | IN PROGRESS (7a-7d pushed) |
 | 7a | `Ctx` scoped by `org_id`; `instance_id` demoted to audit metadata | — | DONE, pushed |
 | 7b | auth + active-org resolution; per-page `requireSession()` guards | — | DONE, pushed |
@@ -134,6 +134,372 @@ profile shows** (ARCHITECTURE.md #35).
   under the card id. Not linked from the profile screen yet (a small separate
   step after 1b). Migration `20261023000001` NOT applied yet.
 
+### Users
+
+- **Invite links PR 2 — back to `next` after sign-in: in review.** No migration,
+  no `packages` change. ARCHITECTURE.md #53.
+  - `/login?next=<path>` is honoured by login (email or phone), signup,
+    fingerprint and an already-signed-in visit; a "no password yet" account goes
+    to `/set-password?required=1&next=<path>`. Unsafe → `/`.
+  - Smoke test: `pnpm --filter @platform/cortex smoke:safe-next`.
+  - Review fixes: the login screen's Google button carries `next`; signup lands
+    through `landingAfterSignIn` like the other paths; `safe-next.ts` also
+    rejects paths that normalise to `//` (`/..//evil.com`, `/%2e%2e//evil.com`).
+  - Open: `proxy.ts` / `requireSession()` still send a signed-out visitor to
+    `/login` without `next`; PR 4 (`/i/<code>`) builds the `next` itself.
+- **Passkeys (fingerprint / Face ID / phone PIN): done** (#38). Off unless `NEXT_PUBLIC_PASSKEYS_ENABLED=true`. No
+  migration, no `packages` change. ARCHITECTURE.md #50.
+  - Login: "כניסה עם טביעת אצבע" under the form (only on a device with a
+    built-in authenticator). Shell: a one-time "add fingerprint sign-in?" card.
+    My account: the device list, delete, "add this device".
+  - To turn on: Supabase → Authentication → Passkeys (relying party ID
+    `cortex.binael.co`), then the env var in Vercel and a REDEPLOY (the value
+    is baked in at build time). A passkey belongs to one domain, so Vercel
+    preview URLs can't use the production passkeys — test on the real domain.
+    The variable is not in `.env.example` yet (add it when this merges).
+  - Open: the beta API may change (pin `@supabase/supabase-js`, retest on
+    upgrade). The client flag is set in `lib/passkeys.ts`; the clean fix is an
+    auth option on `createBrowserDbClient` (packages). A passkey sign-in is not
+    written to `ai_log` (same as a password sign-in).
+- **Continue with Google: done** (#36). No
+  migration, no `packages` change. ARCHITECTURE.md #49. OFF until
+  `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` (build time).
+  - Set-password in forced mode: "המשך עם Google" → `linkIdentity` →
+    `/google-linked` (PKCE code exchange) → server re-reads the account; only
+    with a Google identity: clear the links flag, void outstanding links, clear
+    must-set (`lib/google-link-server.ts`). Failure → back with `google=failed`.
+  - The Google email must equal the account email; another Google account is
+    unlinked at once and the user sees "belongs to a different email". So a
+    phone-only employee (internal address) can't use Google.
+  - Login: "המשך עם Google" (`signInWithOAuth`) for a linked identity, same
+    return route.
+  - **Fixes (merged — #53; ARCHITECTURE.md #58):** a brand-new
+    Google user (no membership ever) is provisioned like a signup — profile +
+    personal org; the button sends `prompt=select_account`.
+- **Confirm email within 7 days: merged (#54)** (branch
+  `feat/email-confirm-7d`; ARCHITECTURE.md #59). OFF until
+  `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`. Key `cortex_email_confirm_since` on new
+  self-signups only; reminder strip; `/verify-email` after 7 days; `/confirm`
+  (magic link) clears it. **Before turning on:** the "Magic Link" email template
+  must build the `/confirm?token_hash=…&type=magiclink` link.
+  - `safeRelativePath` now also refuses control characters and backslashes
+    anywhere in `next` (a tab could turn "/	/evil.com" into "//evil.com").
+  - Open: "manual linking" is a Supabase PROJECT setting (shared DB). Once on,
+    any signed-in session can call `linkIdentity` straight against GoTrue, even
+    with our flag off — the email check runs only in our return route. Turn it on
+    only together with the flag.
+  - Setup checklist (Google Cloud + Supabase): see the PR description.
+  - Open: Supabase links a Google sign-in to an existing account with the same
+    verified email automatically (that is the email's owner — accepted). A
+    Google sign-in with an UNKNOWN email creates a new account with no business
+    (it lands on "no organization"). To stop that, turn off "Allow new users to
+    sign up" in Supabase — our own signup creates users with the service role,
+    which that switch does not block (check on the dev project first).
+- **Staff by phone + bulk add: done** (#33). No migration, no
+  `packages` change. ARCHITECTURE.md #47.
+  - Add form: optional Israeli mobile (`lib/israeli-phone.ts`: any common
+    spelling → `9725XXXXXXXX`). `staff.add_member` takes `phone` (checked first →
+    `invalidPhone`, nothing created); for an account the add CREATED it is stored
+    as `app_metadata.cortex_staff_phone` in the same write as the two flags. The
+    link (`staff.issue_login_link`, incl. "send again") returns `phone`, and
+    "Send on WhatsApp" opens `wa.me/972…` — a chat with the employee.
+  - "Several employees": up to 20 rows, typed or pasted (`tools/staff/bulk.ts`:
+    one per line, split on tab/comma/semicolon, pieces read by shape). Rows go
+    ONE AT A TIME through the same `staff.add_member` + `staff.issue_login_link`
+    (no new write, no new permission). Results: a WhatsApp + copy per employee;
+    failed rows stay in the editor with their reason.
+  - Open (small): the phone sits in `ai_log` (the add's input and the link's
+    output), like the email already does — add `phone` to `redactInLog` if
+    phones should not be audited; `cortex_staff_phone` is not cleared after the
+    first sign-in (it stays in app_metadata / the JWT) — could be cleared with
+    the links flag. A batch left mid-way (navigating away) still adds the rest;
+    their links are on the Employees tab ("send again").
+  - An employee with NO email: decided — option 1, an internal address
+    (see the next item).
+- **Staff without email: done** (#35). No migration, no `packages` change.
+  ARCHITECTURE.md #48.
+  - `lib/staff-email.ts`: no email → `9725XXXXXXXX@staff.binael.co`, built from
+    the phone. `staff.add_member` needs an email OR a phone (`contactMissing`);
+    an internal address is never typed (`invalidEmail`); a phone whose address
+    already exists is refused (`phoneInUse`) — never linked. If a concurrent add
+    wins the race, the linked membership is deleted and `phoneInUse` returned.
+  - Sign-in: one field "טלפון או אימייל" (a phone → its internal address).
+    Forgot password with a phone (or the internal address): no mail, one line
+    for every number — "ask your manager for a new login link".
+  - Shown nowhere: staff list + dashboard card, shifts, time entries, global
+    search, platform admin (incl. its search, by phone with or without dashes),
+    profile, "my account", /join. `contactLabel` shows the phone instead.
+  - Signup (`signupAction`) and the candidate invite refuse the domain.
+  - **Done — forgotten password of a phone-only employee:** the manager sends a
+    reset link from the staff screen ("שלח קישור לאיפוס סיסמה"). Only for an
+    internal-address account whose ONLY business is this one, never an admin;
+    same intent `staff.issue_login_link` (output `reset: true`), audited in
+    `ai_log` without the link. `list_pending_logins` returns `resetUserIds` too.
+  - Done — "יציאה" asks for confirmation on the profile and "My account"
+    screens (phone-only wording: ask the manager for a link). No auto sign-out
+    in code; check the hosted project's Auth → Sessions (timebox / inactivity
+    should stay off).
+  - Open (medium) — a removed phone-only employee can't be re-added by phone
+    (the account still exists → `phoneInUse`); same if the first-login flag
+    failed to save (logged only).
+  - Open (medium) — any business admin can probe whether a phone has an account
+    (`phoneInUse`) and can CLAIM a phone first (its internal account then
+    belongs to their business; the real employer gets `phoneInUse`). With email
+    the owner can reclaim via "forgot password"; with a phone nobody can. Needs a
+    decision (accept / operator tool to release a number / SMS verification).
+  - Open (low): two simultaneous phone-only adds of the same number to the SAME
+    business can both fail and leave the account with no membership.
+  - Open (low): signing in by phone works only for accounts added WITHOUT email;
+    an employee with email + phone signs in with the email.
+  - Open: self-signup STRAIGHT against GoTrue (not through the app) can still
+    create an address in the domain. It cannot take over anything: the add
+    refuses an existing address (`phoneInUse`), so the worst case is one phone
+    blocked until an operator deletes that account. Closing it fully needs a
+    Supabase "Before User Created" auth hook (a decision), or the domain's
+    address check in `packages/auth`.
+  - Open: `staff.binael.co` must have NO mail server (MX), so no mail to these
+    addresses is ever delivered.
+  - One phone = one internal account: the same person in a second business
+    needs a real email there (or a later "link existing employee" flow).
+- **Staff redesign: done** (#32). No
+  migration, no logic or permission change. The staff tool now has the other
+  tools' structure: one section at a time from the URL (`tools/staff/nav.ts`:
+  none = Employees, `?view=add`, `?view=roles`) and a floating bar
+  (`StaffBar`, teal) built exactly like the shifts bar: ☰ menu ("Roles", the
+  occasional screen, like suppliers behind the orders ☰) + Employees / Add.
+  A member card shows Admin/Member once (the pill); chips list only extra roles.
+  The bar is the shared `FloatingBar` (#52). `FullScreen` split into `MembersScreen` / `AddScreen` /
+  `RolesScreen` + `shared.tsx` (header, link panel + `useLoginLink`, pending
+  list). The built-in roles are SHOWN as "מנהל" / "עובד" (`useRoleLabel`); their
+  STORED names stay "Admin" / "Member" (the DB resolves "Member" by name).
+- **Platform admin as a tool: built, not merged** (branch `feat/admin-tool`).
+  `/tools/admin` (system tool, not in the registry / catalog / app_instances),
+  shared floating bar in blue (☰ "רענון הנתונים" · משתמשים · עסקים · 🔍), a
+  chip in the tools row + the profile row for platform owners only (decoration;
+  the page is the gate). `/profile/admin` → owners are redirected, everyone else
+  404. ARCHITECTURE.md #62. No migration.
+- **Platform admin 2: built, not merged** (branch `feat/admin-tool-2`, on top
+  of `feat/admin-tool`). ☰ "סקירה" (counts; week/month = last 7/30 days) and
+  "יומן פעילות" (last 100 `platform_admin.*` ai_log rows); block / unblock per
+  user = a GoTrue ban (`ban_duration`), refused for yourself and for
+  `platform_admins`, audited before the change. ARCHITECTURE.md #61. No migration.
+- **Account deletion (request + 30 days to cancel): built, not merged** (branch
+  `feat/account-deletion`, on top of `feat/admin-tool-2`). The request is
+  `app_metadata.cortex_deletion_requested_at` (service role), password
+  re-checked, audited. **Open:** the real deletion job after 30 days — planned in
+  ARCHITECTURE.md #63, not built. No migration.
+- **Email change: done** (#51). GoTrue's confirmed email change; `/confirm`
+  type=email_change returns to My account. Tested end to end with real
+  mailboxes, both directions; the Hebrew "Change Email Address" template is
+  saved in Supabase (ARCHITECTURE.md #69). No migration.
+- **Platform admin screen: done** (#30).
+  No migration, no `packages` change. ARCHITECTURE.md #46.
+  - `/profile/admin` ("ניהול מערכת"): the page calls `requireSession()` then
+    `loadPlatformOverview`, which checks `isPlatformOwner` on the caller's own
+    client FIRST and only then reads with the service client; not an owner →
+    `notFound()`. The profile shows the row only to owners (decoration; the
+    page is the gate).
+  - Users tab: email, name, registered, last sign-in, active businesses with
+    role names (Admin/Member shown translated), search by name/email/business.
+    Businesses tab: every active org (child orgs show their parent) with members
+    and roles.
+  - "Send login link": the staff rule (`tools/staff/login-link-core.ts`
+    `checkLoginLinkTarget` + `mintLoginLink`, now exported and shared) with gate 1
+    = platform owner; the org is the account's own pending-password org;
+    candidate accounts are left out (the recruiter's flow). Every attempt is
+    written to `ai_log` (`platform_admin.issue_login_link`, actor's active org,
+    target id + outcome, never the link), BEFORE the mint for an eligible target:
+    no audit row → no new token. The list's button is a hint computed from the
+    loaded rows (paged past PostgREST's 1000-row cap); the action re-checks.
+  - To use it: a row per owner in `public.platform_admins` (service role / SQL
+    editor only; the table is sealed to clients).
+- **Security 2: done** (#28); the three migrations are applied (DB Migrations run
+  #10) and both triggers were checked against the live DB. ARCHITECTURE.md #45.
+  - `20261208000001`: trigger on `auth.users` — a password change (any path,
+    incl. GoTrue `PUT /user`) drops `cortex_pending_password_org` and
+    `cortex_must_set_password`. Known limit (review): a single GoTrue call that
+    sets the password AND writes app_metadata (admin update with both, or
+    `PUT /user` with password + new email while email confirmations are off) can
+    write the old flags back — the app never does that; any future "reset + flag"
+    must be two calls.
+  - `20261208000002`: guard on `candidates.candidate_user_id` — API roles may
+    only set it NULL → the account bound to the row; no re-point, no clear.
+  - `20261208000003`: one-off redaction of old login links in `ai_log`.
+  - `createOrganizationWithFirstAdmin` / `createChildOrgWithMember` use the
+    password rule (no more "≥6").
+  - `verify-invite-candidate.ts` gains cases f–i (flags + binding, email edit,
+    steering guard, password-change trigger); needs the migrations locally.
+  - `verify-child-org.ts`, `verify-admin-private-read.ts` and
+    `verify-platform-owner.ts` now create their users with a password that meets
+    the rule (`NEW_USER_PASSWORD = "Test1234"`); seeded users still sign in with
+    the seed's `"123456"` (`SEED_PASSWORD` — set before the rule, sign-in is not
+    re-checked).
+  - Open (low): a deleted candidate record whose id is re-used by a recruiter's
+    INSERT (explicit id) passes the guard for the old account's binding. Answers
+    stay RLS-gated and a resend also checks the child org's parent; closing it in
+    the DB needs the recruiter's active org, which the DB does not know.
+  - Review fix: the invite binds `row.id` (canonical, from the DB) instead of the
+    caller's id string, so an uppercase UUID can't fail the guard.
+- **PR 4 (auth security): done** (#25). No migration. Touches `packages/auth` and
+  `packages/cortex-core` (approved by the lead maintainer, for these items only).
+  ARCHITECTURE.md #44.
+  - Candidates "send again": the candidate account gets the SAME two flags as a
+    staff account at provisioning (links flag = its child org; must-set). A
+    resend needs the links flag and the account's only membership in that org;
+    the flag is re-read after the mint (race). After the candidate saves a
+    password both flags are gone → "already chose a password" message in the
+    card. Choosing a password is now mandatory for candidates (no skip).
+  - Resend mints the link for the linked ACCOUNT's own email, not the record's
+    editable email (before, editing the card's email to someone else's address
+    would have produced a login link to that person's account).
+  - The account is BOUND to its record: `app_metadata.cortex_candidate_record =
+    <record id>` (service role, at provisioning, never cleared). A resend needs
+    it to equal the record — `candidates.candidate_user_id` is writable by any
+    recruiter through PostgREST, so without the binding a recruiter could point a
+    record at a pending STAFF account (any org) and mint a link for it (found in
+    review). Staff accounts are never bound.
+  - Open (needs a migration — owner's call): a DB guard so `authenticated`
+    cannot set/change `candidate_user_id` (it also steers `candidates.answers`);
+    a trigger on `auth.users` that drops both flags when the password changes
+    outside the app (a signed-in user can call GoTrue's `PUT /user` directly);
+    redacting links in `ai_log` rows written before this PR.
+  - Open: a candidate who comes back later goes through `requireSession` →
+    `/set-password?required=1` without `next`, so after saving they land on Home,
+    not the questionnaire. The packages/db invite harness has no cases for the
+    new gate.
+  - `ai_log`: an intent can list `redactInLog` keys; the data-layer stores
+    `[redacted]` in their place (input and result). `staff.issue_login_link`
+    and `candidates.invite` redact `link`. Rows written before this PR still
+    hold old links (single use, 1-hour expiry) — not cleaned.
+  - `addMemberToOrg` returns `created: boolean`; staff `add_member` flags only
+    when `created` (the earlier "does the email exist?" pre-check is gone).
+  - The password rule moved to `packages/auth/src/password-policy.ts`
+    (re-exported by the app's `lib/password-rules.ts` from the
+    `@platform/auth/password-policy` subpath, so client bundles don't pull in the
+    server seams); `signUpWithNewOrganization`
+    uses it instead of "≥6", and maps GoTrue's `weak_password` to
+    `invalidPassword` → the app's single "too weak" message.
+  - Not changed (out of scope): `createOrganizationWithFirstAdmin` and
+    `createChildOrgWithMember` still check ≥6 (their passwords are generated);
+    `packages/db` harnesses and seed still use 6-char passwords.
+  - Candidates invited BEFORE this PR have no flags → "send again" is refused
+    for them (secure default); they can use "forgot password".
+- **PR 3 (password rules): done** (#23). No migration.
+  - One rule, `lib/password-rules.ts`: ≥8 chars, an uppercase and a lowercase
+    English letter, a digit (symbols optional) — the Supabase project policy.
+    Checked live in the form and again in the server action for signup,
+    `/set-password` (incl. the forced staff mode) and My account.
+  - `components/PasswordRules.tsx`: the live checklist (green ✓ per met rule).
+    Save is enabled only when every rule is met and the two fields match
+    (signup has a single field).
+  - One message for a weak password everywhere: `password.weak` (also for
+    GoTrue's `weak_password`). The old per-screen 6-character keys are gone.
+  - `PasswordInput`: the eye is inside the field again — `.interactive` sets
+    `position: relative` (unlayered CSS beats the `absolute` utility), so the
+    positioning moved to a wrapper span.
+  - Random temp passwords (staff add, candidate invite) get `Aa1` appended
+    (`satisfyPasswordPolicy`) so the policy never refuses them; the staff dev
+    temp password is now `Temp1234`.
+  - Note: the `@platform/auth` signup seam now uses the same rule (PR 4).
+- **PR 2 (staff login link over WhatsApp): done** (#21). No migration.
+  - Staff tool: after "add member", a panel with "Send on WhatsApp" (`wa.me`
+    with a ready Hebrew/English message) and "Copy link"; in the list, an
+    employee with no password yet gets a "no password yet" chip and a "send
+    login link again" button. Intents `staff.issue_login_link` and
+    `staff.list_pending_logins` (`tools/staff/login-link-core.ts`).
+  - "No password yet" flag: `app_metadata.cortex_pending_password_org = <org>`
+    (`lib/pending-password.ts`), set by `add_member` only for an account it
+    CREATED (checked before the add + only membership + never signed in);
+    cleared when a password is chosen (`/set-password` and My account, through
+    `lib/pending-password-server.ts`), in a safe order: clear the flag → void any
+    outstanding link (mint and discard a recovery token; on `/set-password` this
+    is done on EVERY save, so a retry still voids) → set the password. The flag
+    is NEVER restored (a restore could race a parallel save); on any failure the
+    employee stays signed in on the form and retries ("too weak" gets its own
+    message). `same_password` on `/set-password` = success (already saved).
+  - TWO flags: the LINKS flag above (cleared BEFORE the save, for security) and
+    `app_metadata.cortex_must_set_password` (set with it, cleared only AFTER a
+    save succeeds). `requireSession` redirects on EITHER, so a rejected or
+    failed save keeps the employee on `/set-password` (which, when forced, shows
+    "Sign out" instead of "skip"). The must-set flag grants nothing — it only
+    redirects. While set, `requireSession` sends every app
+    entry to `/set-password?required=1` (no skip).
+  - Who may get a link (ARCHITECTURE.md #42): the actor holds `members.manage`
+    in the ACTIVE org; the employee is an active (not removed) member there, has
+    no other membership,
+    carries the flag for THIS org, and is not an admin. The flag is re-read after
+    the token is minted (race). Otherwise: "they sign in with their own details".
+  - The link is `/join?token_hash=…` (a recovery OTP; no email is sent). `/join`
+    only shows a Continue button — the token is redeemed on the tap, so a chat
+    app's link preview can't use it up. If someone is already signed in on the
+    device, it shows "signed in as X" with "sign out and continue" and does NOT
+    use the link. Valid once, for the project's OTP expiry (Supabase default
+    1 hour); "send again" makes a new one.
+  - Accounts added before this PR have no flag, so no link for them.
+  - Done in PR 4: the link is no longer stored in `ai_log` (`redactInLog`).
+  - Open: the candidates invite link goes straight to `/confirm` (GET) and has
+    the same link-preview risk; move it to `/join`-style later.
+  - Open: `staff.list_pending_logins` makes several calls per member; batch later.
+  - Done in PR 4: `addMemberToOrg` returns `created: boolean`, so "created, not
+    linked" no longer depends on a lookup made before the add (no race).
+- **PR 1 (forgot password + My account): done** (#20). No migration.
+  - `/forgot-password` (public, `(auth)` layout), linked under the login
+    password field. Calls `resetPasswordForEmail` with
+    `redirectTo = <this deployment>/confirm`, and ALWAYS answers "if the email is
+    registered, we sent a link" (no account enumeration).
+  - `/profile/account` (row "My account" in the profile's Account section):
+    change password — the current password is verified with a real sign-in for
+    the session's own email before `updateUser` — and sign out.
+  - Every password field (login, signup, set-password, My account) is the one
+    shared `components/PasswordInput.tsx`, with an eye button to show / hide.
+    Success lines (password updated, reset link sent) are green with a ✓,
+    the same recipe as the red error block.
+  - **Dashboard setup needed (not in code):** the hosted project's *Reset
+    Password* email template must link to
+    `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery` (the default
+    `{{ .ConfirmationURL }}` goes through GoTrue's `/verify` and comes back
+    without a `token_hash`, which `/confirm` cannot use), and every deployment's
+    `/confirm` must be in *Redirect URLs* (production + the Vercel preview
+    pattern). Mail delivery still uses Supabase's built-in sender until SMTP
+    is wired.
+
+### Shifts
+
+- **Shared floating bar: merged** (#43).
+  `components/floating-bar/FloatingBar.tsx` (pill, ☰ menu, divider, segments,
+  search, accent) draws the shifts, staff, orders and training bars; same
+  look, and the ☰ menu closes on a tap outside / Escape everywhere (orders and
+  training had a scrim that could not). ARCHITECTURE.md #52.
+  - **Shopping: merged** (#45): both
+    shopping bars and their rows use the shared parts at the `lg` size; same look
+    and behaviour.
+  - **Tasks: merged** (#46): ☰ is a regular menu — "סינון" / "תצוגה" swap the segments (the
+    filters, or list / week). Next: the tools without a bar.
+
+- **Auto-install for added employees: done** (#42). Adding a member in the shifts tool also installs
+  the tool on their home screen in that org (service client, no duplicate,
+  best-effort). An employee with no tools sees "המנהל עוד לא חיבר אותך לכלים".
+  No migration, no `packages` change. ARCHITECTURE.md #51.
+
+The `shifts` tool (`apps/cortex/src/tools/shifts/`). Stage 1: positions,
+employees in the tool, weekly shifts, staffing requirements, Home card. Stage 2:
+availability.
+
+- **Stage 2 (availability): DONE** (#12; migrations `20261028000005`–`10`
+  applied, #14). Parts: 1 access for every member (manager screens / the
+  employee's own week / "not in the tool"); 2 tables; 3 the employee's marks
+  (can / can't / prefer, from a choice sheet); 4 the built-in questions; 5 the
+  manager's availability table by shift + answers sheet; 6 week settings
+  (deadline, close now, reopen for everyone or one employee); 7 the manager's
+  own questions (never deleted, only turned off); 8 Home card line. Default
+  deadline: the Thursday before the week, 18:00 (Asia/Jerusalem); the employee
+  is offered the next two weeks still open. A manager who is also in the tool
+  gets "Mine". The deadline is enforced in tool code, not RLS (accepted risk,
+  see apps/cortex/README.md).
+- Open after stage 2: a grid view of the table (people × shifts); cancelling a
+  personal reopen (only "move the until" today); a close-then-reopen before the
+  default deadline reads as "open", not "reopened" (would need a column).
+
 ### Shopping lists
 
 Lists for any purpose (home, office, event), shared by a small group, not an
@@ -148,13 +514,17 @@ the list's org. The org's name is `<list name> · <6 random chars>` to pass the
 per-user duplicate-name guard; the user sees the list name stored in the table,
 not the org's name. See ARCHITECTURE.md #38.
 
-- **1 (tables): IN PROGRESS** (`claude/cortex-shopping-lists-p354ax`). Migration
-  `20261028000001` (`shopping_lists`, `shopping_list_items`) is NOT applied yet:
-  dry-run + apply via the DB Migrations workflow after merge. Catalog entry,
-  screens and permission key come later.
-- Open for stage 2: who may delete a whole list — only its owner, or every
-  member? Today every member of the list's org may (no member but the owner
-  exists in stage 1).
+- **1 (tables): DONE** (#15). Migration `20261028000001` (`shopping_lists`,
+  `shopping_list_items`) applied.
+- Decided (invite links, PR 1/5, #40): who may rename or delete a whole list.
+  Only a holder of `members.manage` in the list's org (its creator is the org's
+  admin), enforced in the `shopping_lists` UPDATE / DELETE policies. Items stay
+  open to every member. Migration `20261215000002` (renamed from
+  `20261210000001` so it sorts after #55's migration; applied with the DB
+  Migrations workflow). Proven by
+  `verify-shopping-list-manager-sql.ts` (Postgres only): 15/18 without the
+  migration, 18/18 with it. `verify-shopping-list-manager.ts` (supabase-js)
+  has not been run yet. See ARCHITECTURE.md #55.
 - Decided (stage 1 screens): after "create", the app creates the list's org,
   installs the tool there, switches to that org and lands in the new list.
 - Open: one screen that gathers all of a user's lists in one place. Today each
@@ -164,26 +534,220 @@ not the org's name. See ARCHITECTURE.md #38.
   not cascade to tool rows.
 - Note for stage 2: hiding an org is refused when it is the user's last org or
   when it has other members (then only "leave" is possible).
-- **1 (registration): IN PROGRESS.** Tool registered in both runtimes,
+- **1 (registration): DONE** (#15). Tool registered in both runtimes,
   `shopping.create_list` (root org + tool install + list, compensating on
-  failure), catalog seed `20261028000002` NOT applied yet.
-- **1 (screens, part 1): IN PROGRESS.** `/tools/shopping`: in a list's org it
+  failure), catalog seed `20261028000002` applied.
+- **1 (screens, part 1): DONE** (#15; stage 2 replaces it with "My lists"). `/tools/shopping`: in a list's org it
   shows the list name; in any other org "no list here" + "new list", whose modal
   runs `shopping.create_list` and switches to the new org.
-- **1 (screens, part 2 — items): IN PROGRESS.** The list screen: items to buy,
+- **1 (screens, part 2 — items): DONE** (#15). The list screen: items to buy,
   then the checked-off ones; the circle ticks / unticks, ✎ edits inline, ✕ is a
   two-tap delete; a floating bar adds name + quantity.
-- **1 (screens, part 3 — ☰ menu): IN PROGRESS.** Rename list (the list's name
+- **1 (screens, part 3 — ☰ menu): DONE** (#15; stage 2 moves ☰ into the bar). Rename list (the list's name
   only, never the org's) and delete list. `shopping.delete_list` first
   pre-checks the two hide refusals (last org / other members) so a refusal
   leaves the list intact, then deletes the list (items cascade), then hides the
   org, then a full load to "/" falls back to the user's first org. If the hide
   still fails after the pre-check passed, the list is already gone and the
   screen says the org must be hidden from the Organizations screen.
-- **1 (screens, part 4 — Home card): IN PROGRESS.** In a list's org: the list
-  name, how many items are left to buy and those items; tapping opens the list.
-  In any other org: "New list", opening the same modal (portalled out of Home's
-  card link). Stage 1 is complete once this lands.
+- **1 (screens, part 4 — Home card): DONE** (#15). Stage 1 complete; migrations
+  `20261028000001` and `20261028000002` applied.
+- **2 (stage 2): IN REVIEW** (`feat/shopping-stage-2`, PR to `main`).
+  - Floating bar on a list: ☰ (rename / list type / delete), ＋ (the bar becomes
+    the add row), 🔍 (search), ✓ (show / hide bought). Fixed: the add field was
+    crushed (`max-w-md` = 16px here, since `md` is also a spacing step).
+  - "My lists": every list the user is in, across all their orgs; a list opens in
+    place (`?list=<id>`), no org switch; items A–Z. Its own bar: 🔍 and 🏷.
+    ARCHITECTURE.md #40.
+  - Home card = "My lists" in small: up to 4 lists (most left to buy first), a
+    row opens its list, ＋ creates one.
+  - Personal list types (name + colour token), a list's type, filter by type.
+    Migration `20261123000001` applied. ARCHITECTURE.md #41.
+    Fixed after it went live: creating a type failed with "no permission" — the
+    code sent `id`, but `authenticated` may INSERT only (owner_id, name, color,
+    position); the DB now makes the id and the code reads it back. The local
+    check missed it (most likely its stand-in for Supabase's default grants
+    gave more than production). A duplicate name is now
+    checked on the server too, with its own message. "My lists" shows its bar
+    even with no lists yet. The 🏷 filter row wraps its chips onto more lines
+    instead of scrolling sideways (the last chip was cut off at the ＋).
+  - Manage types: ☰ on the "My lists" bar → "Manage types" — every one of my
+    types, each with rename / recolour and delete (after a confirmation).
+    Deleting a type drops it from the lists that carried it (FK cascade on the
+    links); the lists stay, without a type. A name another type has → "You
+    already have a type with this name" (checked on the screen and the server).
+    No migration: the column grants of `20261123000001` already allow UPDATE of
+    (name, color, updated_at) and DELETE, owner-only by RLS.
+  - Stage 3, item memory: typing in the add row (2+ characters) offers up to 5
+    names the user already has on ANY of their lists, bought ones included,
+    above the row (the bar itself unchanged). Names that start with the text
+    first, then a later word that does; inside each, most used then most
+    recent. A pick fills the name only (quantity varies). Not offered: the
+    exact text typed, or an item still to buy on this list. NO migration —
+    read from the existing items (`shopping.item_suggestions`, under RLS), so a
+    DELETED item is forgotten; a lasting history would need its own table.
+  - Clear bought: ☰ in a list → "Clear bought items" (disabled while nothing
+    is bought) → a confirmation with the count → every checked item of the
+    list is deleted (`shopping.clear_bought`, one DELETE under the same RLS as
+    deleting one item); the items to buy stay. No migration.
+  - Faster "My lists" / Home card: `shopping.list_lists` no longer reads every
+    item row to count them. On the server (`list-summaries-logic.ts`, the
+    per-user RLS client) one read returns the lists with two embedded PostgREST
+    counts — `total` and `to_buy` (`checked = false`). Measured with test1, 5
+    lists × 30 items: 5 rows / 0.8 KB in 1 request instead of 155 rows / 56 KB
+    in 2. It also removes a silent cap: the old read stopped at the API's
+    row limit (Supabase's default is 1000), so a user with more items saw wrong counts. No migration.
+    Still reading every item: the item memory (`shopping.item_suggestions`,
+    when a list opens) — it needs the names.
+  - Polish review (phone, he/en, light/dark, long names, many items): fixed —
+    a long quantity no longer hides the item name or runs off the screen; the
+    item row's tick target is the full row (it was 24px); ✎ / ✕ name their
+    item for screen readers; a long type name no longer cuts the count on "My
+    lists"; the form modal is announced as a dialog. Noted, NOT changed (they
+    change behaviour or design): server actions run one after another, so the
+    types (🏷, ☰, colour stripes) appear ~1–2 s after the lists and the bar
+    changes shape; "Couldn't load" has no retry; small tap targets (bar and
+    filter 32px, Home ＋ 28px, ✎ / ✕ 36px); dialogs and the ☰ menu don't
+    move or trap focus; while a list loads the bar shows "Bought 0"; Hebrew
+    names in the English UI are reordered ("QA 3 מהירות" — needs `dir="auto"`
+    and an alignment decision); a long item name is visible only in edit; the
+    midnight theme's scrim is weak; skeletons announce nothing; Escape doesn't
+    cancel the inline item edit; an armed "Delete?" never disarms.
+  - Polish 2 (from that list): "Couldn't load" now has "Try again" (lists,
+    a list, the Home card — there it does not open the tool); dialogs and the
+    ☰ menu move focus inside, trap Tab and give it back on close; ☰ moves by
+    arrows / Home / End and closes on Escape; while a list loads the bar shows
+    "Bought" with no number and a screen reader hears "Loading…"; Escape
+    cancels the inline item edit; an armed "Delete?" takes focus and disarms
+    after 5 s or a tap elsewhere.
+  - Logic tests: `smoke:shopping` (apps/cortex, the same tsx + in-memory db
+    harness as `smoke:inventory`; no new package, CI unchanged — run by hand).
+    Lists, items, tick, counts, types (incl. a duplicate name), memory, clear
+    bought. Not covered: RLS / grants / cascades and the create / delete
+    orchestration against Supabase.
+  - Bar v2 (A + C from `explore/shopping-bar`): the bar never changes shape.
+    ＋ (add, with the item memory) and 🏷 (types filter) open a row ABOVE the
+    bar, the button stays lit; 🔍 opens the search field at the TOP of the
+    screen. One at a time (the screen holds the mode); switching or closing
+    drops the search text / type filter, and ✕ / Escape give the focus back to
+    the bar button. The bar is there from the first frame (also while the list
+    itself loads, as a disabled placeholder); ☰ / 🏷 wait disabled for the
+    types; the bought count keeps its room. Bar and row buttons, chips, menu
+    items and suggestions are at least 44px. A failed types RE-read keeps the
+    last types.
+  - Open: hiding list orgs from the org switcher (a shell change); sharing a
+    list by invite.
+  - Invite links, PR 3/5 (database core): MERGED (#41). Table
+    `invite_links` (no direct access) and the functions `create_invite_link`,
+    `get_public_invite`, `join_invite_link`, `revoke_invite_link`,
+    `remove_org_member`; one ticketed exception in the role guard (Member only,
+    join only); invite codes kept out of `ai_log`. Migrations `20261215000004`
+    and `20261215000005` (with `20261215000003`; renamed from `20261211…` to sort
+    after the last applied migration), applied with the DB Migrations workflow.
+    Tested on a throwaway local Docker
+    Postgres (`verify-invite-links-sql.ts`, every migration from zero):
+    106/106 after the second review round (the backfill and its 13 checks
+    were removed: nothing to mark). No UI, no pages. ARCHITECTURE.md #64.
+    - Second review round (#41): `organizations.kind` (`general` /
+      `shopping_list`), set only at creation (`createOrganizationForCurrentUser`
+      option; `shopping.create_list` passes `shopping_list`), never changed
+      after (a trigger, the service key included). Links only for a
+      `shopping_list` org, standalone kept as a second layer. No backfill:
+      the live database (checked read-only) holds no shopping list at all,
+      so every existing org stays `general`; each new list org is born
+      `shopping_list`. ai_log also hides any free-standing 32-character code;
+      the one-off rewrite of stored ai_log rows was dropped.
+    - Review fixes (#41): links only for a standalone org (no parent, no
+      children); the tool must still be installed at join; removing a member
+      also drops their tool installs there; ai_log redaction walks every depth
+      (any field named *code*, `/i/` and `%2Fi%2F`); caller checks use the
+      existing `auth_user_has_permission` (a small copy remains only to ask
+      about another person, by decision).
+    - PR 4/5 (the page and the join): MERGED (#48).
+      `/i/<code>` shows "<inviter> invited you to the list '<list>'" through
+      `get_public_invite` only; one line for every dead link; signed out →
+      sign in / sign up with `next=/i/<code>`; signed in → "Continue",
+      "signed in as X", sign out. Opening the page never joins. The join is a
+      server action (identity from getCurrentUser, not requireSession: a
+      newcomer has no org) calling `join_invite_link` as the user; success sets
+      the active-org cookie and opens `/tools/shopping?list=<id>`; every dead
+      link (unknown / cancelled / expired / used / inviter without the right)
+      gets the one "no longer valid" line, on "Continue" too; only "last
+      manager" and "cannot join" have their own. Not an intent, so nothing reaches `ai_log`
+      (the trigger stays the second lock). Tests:
+      `smoke:invite-links` (36) and `verify:invite-join` on a throwaway
+      Docker Postgres (28). ARCHITECTURE.md #65.
+    - Review fixes (#48): "Already joined? Open the list" sends
+      `mode=memberOnly` and the server calls only the read-only
+      `open_invite_as_member` (migration `20261215000006`, renamed from `20261211000003`): a
+      member gets the list, anyone else the one "no longer valid" line; it
+      can never join or use a link. The service worker never caches `/i/…`
+      or any address with `next`. The code does reach Vercel's request logs
+      (cannot be prevented; single-use, 7 days). Second round: one line for
+      every dead link on "Continue" as well; `open_invite_as_member` checks
+      exactly what join's member path checks (standalone, kind, tool
+      installed). Tests: smoke 45, Docker 42.
+    - PR 5/5 (sharing screens): MERGED (#52). In the
+      list's ☰ menu, for holders of `members.manage` in the list's org:
+      "Invite" (only when the org is a `shopping_list`; `create_invite_link`;
+      WhatsApp or copy), "Open links" (expiry + cancel, by link id; the code
+      never leaves the database), "List members" (display names, "Remove"
+      for non-managers), rename and delete. Plain members: "Leave list"
+      (`leave_list_org`: not a manager, someone else stays; allowed even when
+      it is their only org). No "leave" for a manager or the last member; a
+      manager is told to remove the others, then delete the list. Rename /
+      delete also check `members.manage` on the server (`requireListManager`)
+      before writing; #40's policies refuse them in the database. **#40's
+      migration must be applied BEFORE `20261215000004` and every later join
+      migration.** If the sharing function is MISSING in the database, the
+      menu is today's (rename, clear, delete), with no error; any other
+      failure gives the short menu (no rename / delete). A list that is no longer readable shows
+      "You no longer have access". Every intent takes a LIST id (or a link
+      id); the server reads the org under RLS. Migration `20261215000007`
+      (renamed from `20261212000000`): `list_open_invite_links`, `revoke_invite_link_by_id`,
+      `get_org_member_names`, `leave_list_org`. Tests: `smoke:shopping-share`
+      and `verify:shopping-share` on a throwaway Docker Postgres WITH #40's
+      migration (`scripts/local-pg-with-pr40.sh`): 33 and 59. ARCHITECTURE.md #57.
+    - Follow-up (branch `fix/invites-join-stay-in-space`, no migration): the
+      join no longer sets the active-org cookie — a list is never the active
+      org (decision of the shell chat). The joiner stays in their own space;
+      the list opens in place (#40), and shopping is installed in the
+      joiner's current space (best effort) so the list can be found again.
+      Someone whose only org is the list lands in it (nothing to guess).
+      Review fixes: install only into a `general` active org; an old
+      `shopping_list` cookie is cleared (or pointed at the first `general`
+      org) so the joiner is back in their space; no `general` org → no
+      install; only "Continue" does any of it — "Already joined?" writes
+      nothing; Next redirect errors are re-thrown (`unstable_rethrow`). The
+      rule is `lib/join-space.ts` (`planJoinSpace`, smoke-tested). ☰
+      shows a dimmed loading row where "Invite" will be while the sharing
+      answer loads. ARCHITECTURE's duplicate numbers fixed: invite links
+      #54 → #64, invite page #56 → #65 (applied migrations keep their old
+      notes). ARCHITECTURE.md #65.
+    - Known edge: a former admin who returns while no OTHER `is_admin`
+      assignment exists in the org (the inviter holds `members.manage` through a
+      non-admin role) is refused with `invite_returning_last_admin`; nothing is
+      saved.
+    - Next: kind `training_plan` comes from the training chat (with the
+      training tool's own invite work); training plan orgs stay `general`
+      until then.
+    - Open: hiding `shopping_list` orgs in the org switcher (reads `kind`;
+      a `packages/auth` change).
+    - Open (found in PR 5 review, not built): someone who leaves their ONLY
+      org (they came by a link) lands on `/no-organization`. That screen says
+      "You have no organization — ask an administrator to add you", has no
+      way forward (no "create a list", no sign-out) and its own comment still
+      calls it "unreachable today". It needs a real next step.
+    - Joining a business by link (ARCHITECTURE.md #68): a request the
+      manager approves. PR 1 — database (migration `20261216000001`:
+      `invite_links.purpose`, `org_join_requests`, eight functions; harness
+      `verify:org-join-sql`). PR 2 — the `/i/<code>` page for a business link
+      ("request sent, waiting for the manager"). PR 3 — the staff tool's
+      "Join link" section (WhatsApp / copy / QR / cancel / new) and pending
+      requests (approve / reject).
+    - Open: listing an org's open links (for a "manage links" screen); `guest`
+      mode; a tool other than `shopping` (needs its target check and preview
+      name).
 
 ### Personal training
 
@@ -200,10 +764,30 @@ a training partner) = a membership in the plan's org.
 - **1 (tables): IN PROGRESS** (`ccr-1108186f-py7eqp`). Migration
   `20261028000003` (`workout_plans`, `plan_days`, `plan_exercises`) and
   `20261028000004` (`app_definitions` row for `training`) are NOT applied yet:
-  dry-run + apply via the DB Migrations workflow after merge. Tool files,
-  screens, catalog stub removal (`fitness` in `stub-apps.ts`) and i18n come
-  later.
+  dry-run + apply via the DB Migrations workflow after merge. (Verified present
+  in the DB on 2026-11-19.)
+- **1 (screens, part A): IN PROGRESS** (`claude/cortex-training-stage1`). Tool
+  files + i18n, `fitness` stub removed. `/tools/training`: in a plan's org it
+  opens that plan (name + empty state); elsewhere "My plans" (`training.list_plans`
+  — every plan in an org the user is an active member of). "New plan" (name,
+  description, workouts per week) runs `training.create_plan` (root org + tool
+  install + plan, compensating on failure) and switches to the new org. Home
+  card: the active plan or "Create plan".
+- **1 (screens, parts B + C): IN PROGRESS** (same branch). Floating bar = the
+  orders bar's ☰ + 🔍 (search filters the current screen's list); the ☰ menu
+  holds New plan, My plans, Rename, Delete plan. `training.delete_plan` is
+  owner-only, refuses (plan intact) on last org / other members, then deletes
+  the plan (days and exercises cascade) and hides the org — shopping's order.
+  Plan screen: editable name/description/frequency + training days (add with
+  name + strength/cardio, edit, delete, move up/down). Day screen: exercises
+  (name, sets, reps text, target kg, rest seconds, notes; add/edit/delete/move)
+  with an "N exercises · M sets" summary. Home card adds the day count.
+  Reorder = the full id list, `sort_order` = index.
 - Not in stage 1: workout logs, history and goals tables (stages 2–4).
+- Known gap (ARCHITECTURE.md #55): `workout_plans` UPDATE / DELETE are open to
+  every member of the plan's org (`training.delete_plan` is owner-only in the
+  app only). Today the owner is the only member. Close it in the database, as
+  shopping did (`20261215000002`), before a plan can be shared.
 
 ## Decisions and why
 

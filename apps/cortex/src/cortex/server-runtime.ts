@@ -22,6 +22,7 @@ import { manifest as staffManifest } from "@/tools/staff/manifest";
 import { createStaffLogic } from "@/tools/staff/logic";
 import { createStaffIntents } from "@/tools/staff/intents";
 import { listeners as staffListeners } from "@/tools/staff/events";
+import { createStaffLoginLinks } from "@/tools/staff/login-link-logic";
 import { manifest as notesManifest } from "@/tools/notes/manifest";
 import { createNotesLogic } from "@/tools/notes/logic";
 import { createNotesIntents } from "@/tools/notes/intents";
@@ -61,9 +62,18 @@ import { createShoppingIntents } from "@/tools/shopping/intents";
 import { createShoppingListeners } from "@/tools/shopping/events";
 import { createShoppingCreateList } from "@/tools/shopping/create-list-logic";
 import { createShoppingDeleteList } from "@/tools/shopping/delete-list-logic";
+import { createShoppingListSummaries } from "@/tools/shopping/list-summaries-logic";
+import { createListManagerCheck, createShoppingShare } from "@/tools/shopping/share-logic";
+import { manifest as trainingManifest } from "@/tools/training/manifest";
+import { createTrainingLogic } from "@/tools/training/logic";
+import { createTrainingIntents } from "@/tools/training/intents";
+import { createTrainingListeners } from "@/tools/training/events";
+import { createTrainingCreatePlan } from "@/tools/training/create-plan-logic";
+import { createTrainingDeletePlan } from "@/tools/training/delete-plan-logic";
 import { STUB_APPS } from "@/tools/stub-apps";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBaseUrl } from "@/lib/base-url";
+import { createInstallShiftsFor } from "@/tools/shifts/install-logic";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseCortexDb } from "./supabase-db";
 
@@ -125,8 +135,8 @@ function build(): DataLayer {
   };
 
   // getBaseUrl (lib/base-url.ts) is resolved PER OPERATION, never frozen into the
-  // process-wide memo, because it reads request headers. Used here only by
-  // candidates.invite, to build the candidate's portal link.
+  // process-wide memo, because it reads request headers. Used by
+  // candidates.invite (portal link) and staff's first-login link.
 
   const db = createSupabaseCortexDb({ getRls, service });
 
@@ -148,10 +158,16 @@ function build(): DataLayer {
     registerApp(tasksManifest, createTasksIntents(tasksLogic), createTasksListeners(tasksLogic));
   }
   // Staff reads through the RLS client directly (not the CortexDb), because it uses
-  // @platform/auth's multi-table getOrganizationMembers — see staff/logic.ts. It also
+  // the multi-table listOrgMembersWithContacts (lib/org-members.ts) — see staff/logic.ts. It also
   // takes the `service` client for the privileged add_member writes (user/profile/
   // membership), while the role assignment inside addMemberToOrg runs on the RLS client.
-  const staffLogic = createStaffLogic({ getRls, service });
+  // loginLinks: the first-login link (service client mints the recovery token;
+  // the members.manage gate runs on the RLS client) — see staff/login-link-core.ts.
+  const staffLogic = createStaffLogic({
+    getRls,
+    service,
+    loginLinks: createStaffLoginLinks({ getRls, service, getBaseUrl }),
+  });
   if (!getApp(staffManifest.id)) {
     registerApp(staffManifest, createStaffIntents(staffLogic), staffListeners);
   }
@@ -218,7 +234,14 @@ function build(): DataLayer {
   // Shifts — tool tables through the injected db (RLS client by default); the org
   // member list through the SAME per-user RLS client as staff (getRls, never
   // service).
-  const shiftsLogic = createShiftsLogic({ db, emit: eventBus.emit, getRls });
+  // installShiftsFor: add_employees also puts the tool on the added employees'
+  // home screen (service client — tools/shifts/install-logic.ts, #51).
+  const shiftsLogic = createShiftsLogic({
+    db,
+    emit: eventBus.emit,
+    getRls,
+    installShiftsFor: createInstallShiftsFor(service),
+  });
   if (!getApp(shiftsManifest.id)) {
     registerApp(shiftsManifest, createShiftsIntents(shiftsLogic), createShiftsListeners(shiftsLogic));
   }
@@ -231,9 +254,31 @@ function build(): DataLayer {
     createList: createShoppingCreateList({ getRls, service }),
     // Deleting a list also hides its org (service client) — same seam.
     deleteList: createShoppingDeleteList({ getRls, service }),
+    // "My lists" counts made by the database — no item rows (per-user RLS client).
+    readListSummaries: createShoppingListSummaries({ getRls }),
+    // Sharing a list (invite links, members, leave) — the RLS client only.
+    // ARCHITECTURE.md #57.
+    share: createShoppingShare({ getRls }),
+    // Rename checks members.manage in the list's org first (delete does it in
+    // delete-list-logic). ARCHITECTURE.md #57.
+    requireListManager: createListManagerCheck({ getRls }),
   });
   if (!getApp(shoppingManifest.id)) {
     registerApp(shoppingManifest, createShoppingIntents(shoppingLogic), createShoppingListeners(shoppingLogic));
+  }
+  // Training — training.create_plan is the privileged, server-only seam (root
+  // org + tool install + plan), same shape as shopping.create_list. list_plans
+  // reads the user's memberships through the per-user RLS client.
+  const trainingLogic = createTrainingLogic({
+    db,
+    emit: eventBus.emit,
+    getRls,
+    createPlan: createTrainingCreatePlan({ getRls, service }),
+    // Deleting a plan also hides its org (service client) — same seam.
+    deletePlan: createTrainingDeletePlan({ getRls, service }),
+  });
+  if (!getApp(trainingManifest.id)) {
+    registerApp(trainingManifest, createTrainingIntents(trainingLogic), createTrainingListeners(trainingLogic));
   }
   for (const stub of STUB_APPS) {
     if (!getApp(stub.id)) registerApp(stub);

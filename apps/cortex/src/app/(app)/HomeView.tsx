@@ -78,8 +78,9 @@ export function HomeView({
       <section aria-label={t("home.dashboardLabel")} className="flex flex-1 flex-col">
         <EmptyState
           icon={<PlusIcon />}
-          title={t("home.emptyInstalledTitle")}
-          hint={t("home.emptyInstalledHint")}
+          // An employee: the manager connects them to tools (e.g. shifts, #51).
+          title={isAdmin ? t("home.emptyInstalledTitle") : t("home.emptyMemberTitle")}
+          hint={isAdmin ? t("home.emptyInstalledHint") : t("home.emptyMemberHint")}
         />
       </section>
     );

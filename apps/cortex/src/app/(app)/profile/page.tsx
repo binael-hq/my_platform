@@ -21,7 +21,8 @@
  */
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@platform/auth";
+import { isPlatformOwner } from "@platform/auth";
+import { getActingUser } from "@/lib/acting-user";
 import { buildCtx } from "@/cortex/build-ctx";
 import { getServerRuntime } from "@/cortex/server-runtime";
 import { ProfileView } from "./ProfileView";
@@ -38,7 +39,7 @@ export default async function ProfilePage() {
   // is no session, so `supabase` is present here in practice; the guard stays
   // defensive anyway.
   const supabase = await createSupabaseServerClient();
-  const user = supabase ? await getCurrentUser(supabase) : null;
+  const user = supabase ? await getActingUser(supabase) : null;
   const email = user?.email ?? "";
 
   let displayName: string | null = null;
@@ -79,6 +80,17 @@ export default async function ProfilePage() {
     orgName = (orgRes.data as { name: string } | null)?.name ?? "";
   }
 
+  // Platform owners (platform_admins) see a "ניהול מערכת" row. Decoration only —
+  // the /tools/admin page re-checks on the server and 404s everyone else.
+  let platformAdmin = false;
+  if (supabase) {
+    try {
+      platformAdmin = await isPlatformOwner(supabase);
+    } catch (err) {
+      console.error("ProfilePage (isPlatformOwner) failed", err);
+    }
+  }
+
   let positions: string[] = [];
   try {
     const runtime = await getServerRuntime();
@@ -101,6 +113,7 @@ export default async function ProfilePage() {
       positions={positions}
       userId={userId}
       avatarUrl={avatarUrl}
+      platformAdmin={platformAdmin}
     />
   );
 }

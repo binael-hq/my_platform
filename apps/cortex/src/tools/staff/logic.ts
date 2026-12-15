@@ -4,9 +4,11 @@
  * NEW member added to the org (a fresh auth user joined as a plain member).
  *
  * Unlike inventory/tasks, staff has NO table of its own: it reads the EXISTING
- * platform tables (memberships / roles / users) through `@platform/auth`'s
- * `getOrganizationMembers`, which runs as the current user so RLS returns only the
- * caller's org and only co-members' profiles. The role write is a single ATOMIC RPC
+ * platform tables (memberships / roles / users) through `listOrgMembersWithContacts`
+ * (`lib/org-members.ts`), which runs as the current user so RLS returns only the
+ * caller's org and only co-members' profiles. The list is ADMIN-ONLY: the handler
+ * refuses a non-admin, and the emails come from an RPC the DB answers only for the
+ * org's admin (ARCHITECTURE.md #60). The role write is a single ATOMIC RPC
  * — `public.set_member_role` (20260717000008) — which does the add-role + remove-role
  * in one transaction (a rejected demote rolls the add back too, so no orphan role
  * row), resolving the org's Admin/Member roles server-side. Its `membership_roles`
@@ -22,7 +24,7 @@
  *
  * WHY THIS LOGIC TAKES `getRls` (+ `service`), NOT THE `CortexDb`
  * --------------------------------------------------------------
- * `getOrganizationMembers`/`addMemberToOrg` need a real Supabase client (multi-table
+ * `listOrgMembersWithContacts`/`addMemberToOrg` need a real Supabase client (multi-table
  * joins and admin writes the deliberately tiny `CortexDb` surface doesn't express),
  * and `CortexDb` cannot hand one over: `@platform/cortex-core` is framework-agnostic
  * and must not depend on `@supabase/*` (see the header of `packages/cortex-core/src/db.ts`).
@@ -33,8 +35,25 @@
  * profile/membership inserts inside `addMemberToOrg`.
  */
 import type { SupabaseClient } from "@platform/db";
-import { getOrganizationMembers, addMemberToOrg } from "@platform/auth";
+import { addMemberToOrg } from "@platform/auth";
+import { ADMIN_ONLY_DENIED, listOrgMembersWithContacts } from "@/lib/org-members";
 import type { Ctx } from "@platform/cortex-core";
+import { satisfyPasswordPolicy } from "@/lib/password-rules";
+import { normalizeIsraeliMobile } from "@/lib/israeli-phone";
+import { fallbackName, internalStaffEmail, isInternalStaffEmail } from "@/lib/staff-email";
+import type { StaffLoginLink } from "./login-link-core";
+import type { StaffLoginLinkOps } from "./login-link-logic";
+import {
+  createJoinLink,
+  decideJoinRequest,
+  getJoinLink,
+  listJoinRequests,
+  revokeJoinLink,
+  type JoinDb,
+  type JoinDecisionRefusal,
+  type JoinLinkRefusal,
+  type JoinRequest,
+} from "./join-requests-core";
 
 /**
  * The temp password for a newly-added member — same policy as the web add-member
@@ -48,7 +67,9 @@ import type { Ctx } from "@platform/cortex-core";
  * same 24-byte base64url secret. This path only ever RUNS server-side (add_member is
  * server-only); the global just keeps the bundle clean.
  */
-const DEV_TEMP_PASSWORD = "123456";
+// Meets the project's password policy (≥8, upper, lower, digit) — the old
+// "123456" is now refused by Supabase. Dev only (NODE_ENV !== "production").
+const DEV_TEMP_PASSWORD = "Temp1234";
 function newUserPassword(): string {
   if (process.env.NODE_ENV !== "production") return DEV_TEMP_PASSWORD;
   const bytes = new Uint8Array(24);
@@ -56,7 +77,10 @@ function newUserPassword(): string {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   // base64url: base64 with +/ → -_ and no padding.
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  // satisfyPasswordPolicy: guarantee every character class the policy requires.
+  return satisfyPasswordPolicy(
+    btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+  );
 }
 
 /** One org member as returned to the AI/views. `OrgMember.roles` is flattened to a
@@ -108,10 +132,16 @@ export interface SetMemberRoleInput {
   targetRole: "admin" | "member";
 }
 
+/** list_pending_logins takes no input — the org comes from ctx, not the caller. */
+export interface ListPendingLoginsInput {}
+
 /** Add a NEW user to the caller's active org as a plain member. Org is ctx, not input. */
 export interface AddMemberInput {
   email: string;
   displayName: string;
+  /** Optional Israeli mobile, for WhatsApp. Invalid → "invalidPhone". With no
+   * email it is REQUIRED and becomes the identity (an internal address, #48). */
+  phone?: string;
 }
 
 export interface StaffLogic {
@@ -122,23 +152,56 @@ export interface StaffLogic {
     ctx: Ctx,
   ): Promise<{ membershipId: string; isAdmin: boolean }>;
   addMember(input: AddMemberInput, ctx: Ctx): Promise<{ userId: string }>;
+  /** First-login link for an employee with no password yet (server-only, injected). */
+  issueLoginLink(input: { userId: string }, ctx: Ctx): Promise<StaffLoginLink>;
+  /** userIds in the active org that may still get a first-login link, and the
+   * phone-only members who may get a reset link (#48). */
+  listPendingLogins(
+    input: ListPendingLoginsInput,
+    ctx: Ctx,
+  ): Promise<{ userIds: string[]; resetUserIds: string[] }>;
+  /** The business's join link (#68) — ctx.orgId only; the DB checks members.manage. */
+  getJoinLink(input: Record<string, never>, ctx: Ctx): Promise<{ code: string | null; error: JoinLinkRefusal | null }>;
+  createJoinLink(input: Record<string, never>, ctx: Ctx): Promise<{ code: string | null; error: JoinLinkRefusal | null }>;
+  revokeJoinLink(input: Record<string, never>, ctx: Ctx): Promise<{ error: JoinLinkRefusal | null }>;
+  /** Waiting requests to join the active org (#68). */
+  listJoinRequests(input: Record<string, never>, ctx: Ctx): Promise<{ requests: JoinRequest[] }>;
+  /** Approve (adds them as a manual add would) or reject one request (#68). */
+  decideJoinRequest(
+    input: { requestId: string; decision: "approve" | "reject" },
+    ctx: Ctx,
+  ): Promise<{ error: JoinDecisionRefusal | null }>;
 }
 
 export function createStaffLogic({
   getRls,
   service,
+  loginLinks,
 }: {
   getRls: () => Promise<SupabaseClient>;
   service: SupabaseClient;
+  /** Server-only (service client + request headers); a throwing stub on the client. */
+  loginLinks: StaffLoginLinkOps;
 }): StaffLogic {
+  /** Does an account with this (internal) address exist already? Service read of
+   * public.users — the same lookup addMemberToOrg uses to decide "link". */
+  async function internalAddressTaken(email: string): Promise<boolean> {
+    const res = await service.from("users").select("id").eq("email", email.toLowerCase()).maybeSingle();
+    if (res.error) throw new Error("addFailed");
+    return res.data !== null;
+  }
+
   return {
     async listMembers(_input, ctx) {
+      // ADMIN-ONLY, checked HERE on the server: the screen hides the tool from a
+      // non-admin, but a server action can be called directly. ctx.isAdmin comes
+      // from requireSession (an is_admin role in the active org), never the client.
+      if (!ctx.isAdmin) throw new Error(ADMIN_ONLY_DENIED);
       // Through the SAME per-user RLS client the data-layer uses — never service.
-      // getOrganizationMembers runs as the caller, so RLS guarantees it only
-      // returns members of orgs the caller belongs to, and only co-members'
-      // profiles (never the global users table).
+      // RLS limits it to the caller's org; the emails come from an RPC the DB
+      // answers only for that org's admin.
       const supabase = await getRls();
-      const members = await getOrganizationMembers(supabase, ctx.orgId);
+      const members = await listOrgMembersWithContacts(supabase, ctx.orgId);
       return members.map((m) => ({
         membershipId: m.membershipId,
         userId: m.userId,
@@ -247,14 +310,26 @@ export function createStaffLogic({
       // service client (creates the auth user/profile/membership). The org is
       // ALWAYS ctx.orgId — never the caller's claim. On any seam error we throw its
       // stable key so the action maps it (emailExists/notAllowed/... → IntentResult).
+      // The phone is checked FIRST, so a bad number creates nothing.
+      const rawPhone = (input.phone ?? "").trim();
+      const phone = rawPhone ? normalizeIsraeliMobile(rawPhone) : null;
+      if (rawPhone && !phone) throw new Error("invalidPhone");
+      const typedEmail = input.email.trim();
+      // Nobody types an internal address: it is built from the phone, never chosen.
+      if (isInternalStaffEmail(typedEmail)) throw new Error("invalidEmail");
+      // No email → the phone is the identity: an internal address built from it
+      // (lib/staff-email.ts, ARCHITECTURE.md #48). Neither → nothing to add.
+      if (!typedEmail && !phone) throw new Error("contactMissing");
+      const internal = !typedEmail;
+      const email = internal ? internalStaffEmail(phone!) : typedEmail;
+      if (internal && (await internalAddressTaken(email))) throw new Error("phoneInUse");
       const password = newUserPassword();
       const rls = await getRls();
       // The form labels the name optional, but the seam rejects an empty name with
-      // "invalidName". Fall back to the email local-part (as signup/ProfileView do)
-      // when the caller left it blank; harmless on the existing-identity link path,
-      // which never writes a profile.
-      const email = input.email.trim();
-      const displayName = input.displayName.trim() || (email.split("@")[0] ?? "");
+      // "invalidName". Fall back to the phone (internal address) or the email
+      // local-part (as signup/ProfileView do) when the caller left it blank;
+      // harmless on the existing-identity link path, which never writes a profile.
+      const displayName = input.displayName.trim() || fallbackName(email);
       const result = await addMemberToOrg(rls, service, {
         email,
         displayName,
@@ -262,7 +337,78 @@ export function createStaffLogic({
         password,
       });
       if (result.error) throw new Error(result.error);
-      return { userId: result.userId! };
+      const userId = result.userId!;
+      // An internal address must belong to the account THIS add created. If another
+      // add won the race between the check above and here, addMemberToOrg LINKED
+      // that account into this org: undo exactly that membership (it did not exist
+      // before — that would have been "alreadyMember") and refuse.
+      if (internal && !result.created) {
+        await service.from("memberships").delete().eq("user_id", userId).eq("organization_id", ctx.orgId);
+        throw new Error("phoneInUse");
+      }
+      // Only an account THIS add CREATED may be flagged "pending password" (the
+      // flag is what allows first-login links). addMemberToOrg LINKS an existing
+      // identity instead of creating one; `created` says which path actually ran,
+      // so there is no check-then-add race (an earlier "does it exist?" lookup
+      // could be stale by the time the add runs).
+      if (result.created) {
+        // Best-effort: a failure here only means no login link for this
+        // employee; the add stands. With a real email they can still use "forgot
+        // password". An internal-address employee cannot (no mailbox), so that
+        // failure is logged for the operator.
+        // The phone (if any) is stamped in the same write, on this new account only.
+        const marked = await loginLinks.markPendingPassword(userId, ctx, phone).catch(() => false);
+        if (!marked && internal) {
+          console.error("staff.add_member: no first-login flag on an internal-address account", userId);
+        }
+      }
+      return { userId };
+    },
+
+    async issueLoginLink(input, ctx) {
+      // All the security gates live in login-link-core.ts (members.manage in
+      // ctx.orgId, target only in that org, "no password yet" flag for it, not admin).
+      return loginLinks.issue(input, ctx);
+    },
+
+    async listPendingLogins(_input, ctx) {
+      const { pending, reset } = await loginLinks.listPending(ctx);
+      return { userIds: pending, resetUserIds: reset };
+    },
+
+    // --- The join link and its requests (ARCHITECTURE.md #68) ----------------
+    // ALWAYS ctx.orgId, ALWAYS the RLS client (the manager's own JWT): the
+    // database functions decide who may (members.manage in that org) and what
+    // happens. No isAdmin check here — the rule is the database's.
+    async getJoinLink(_input, ctx) {
+      const r = await getJoinLink((await getRls()) as unknown as JoinDb, ctx.orgId);
+      return "error" in r ? { code: null, error: r.error } : { code: r.code, error: null };
+    },
+
+    async createJoinLink(_input, ctx) {
+      const r = await createJoinLink((await getRls()) as unknown as JoinDb, ctx.orgId);
+      return "error" in r ? { code: null, error: r.error } : { code: r.code, error: null };
+    },
+
+    async revokeJoinLink(_input, ctx) {
+      const r = await revokeJoinLink((await getRls()) as unknown as JoinDb, ctx.orgId);
+      return { error: "error" in r ? r.error : null };
+    },
+
+    async listJoinRequests(_input, ctx) {
+      return { requests: await listJoinRequests((await getRls()) as unknown as JoinDb, ctx.orgId) };
+    },
+
+    async decideJoinRequest(input, ctx) {
+      // Only a request of the ACTIVE org (ctx.orgId): the screen lists those,
+      // and the ai_log row is written under ctx.orgId, so a manager of two
+      // businesses cannot decide A's request while B is active (review of
+      // #68). The database then checks members.manage in the request's org.
+      const db = (await getRls()) as unknown as JoinDb;
+      const waiting = await listJoinRequests(db, ctx.orgId);
+      if (!waiting.some((r) => r.id === input.requestId)) return { error: "notFound" };
+      const r = await decideJoinRequest(db, input.requestId, input.decision);
+      return { error: "error" in r ? r.error : null };
     },
   };
 }

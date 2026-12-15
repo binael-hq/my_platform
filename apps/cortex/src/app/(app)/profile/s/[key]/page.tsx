@@ -33,6 +33,7 @@ export default async function ProfileSectionPage({
       id: org.organizationId,
       name: org.organizationName,
       isAdmin: org.roles.some((r) => r.isAdmin),
+      personal: org.kind === "personal",
     }));
     return <OrganizationsScreen orgs={mapped} activeOrgId={session.orgId} />;
   }

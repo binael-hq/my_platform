@@ -19,9 +19,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Screen } from "@/components/profile/Screen";
-import { ListSection, ListRow, ListAction } from "@/components/profile/SettingsList";
+import { ListSection, ListRow } from "@/components/profile/SettingsList";
+import { SignOutRow } from "@/components/profile/SignOutRow";
 import { placeholderRoute } from "@/components/profile/placeholders";
-import { signOutAction } from "./actions";
 import { AvatarPicker } from "./AvatarPicker";
 import {
   MenuIcon,
@@ -34,8 +34,10 @@ import {
   SparkIcon,
   GearIcon,
   PencilIcon,
+  LockIcon,
 } from "@/components/icons";
 import { useI18n, type MessageKey } from "@/i18n";
+import { contactLabel, fallbackName } from "@/lib/staff-email";
 
 interface Row {
   key: string;
@@ -93,6 +95,8 @@ interface ProfileViewProps {
   userId: string;
   /** A short-lived signed URL for the profile photo, or null when there is none. */
   avatarUrl: string | null;
+  /** A platform owner (platform_admins) — shows the "platform admin" row. */
+  platformAdmin: boolean;
 }
 
 export function ProfileView({
@@ -103,11 +107,12 @@ export function ProfileView({
   positions,
   userId,
   avatarUrl,
+  platformAdmin,
 }: ProfileViewProps) {
   const { t } = useI18n();
   // The REAL name now, falling back to the email's local part when display_name
   // is null — never the old static i18n string.
-  const name = displayName ?? email.split("@")[0] ?? "";
+  const name = displayName ?? fallbackName(email);
   const initial = [...name][0] ?? "";
 
   return (
@@ -150,8 +155,9 @@ export function ProfileView({
         </div>
         <div className="flex flex-col items-center gap-2xs">
           <span className="type-title text-ink">{name}</span>
-          {/* Email is LTR even under an RTL layout. */}
-          <span className="type-label text-muted" dir="ltr">{email}</span>
+          {/* Email (or, for an internal address, the phone — #48) is LTR even under
+              an RTL layout. */}
+          <span className="type-label text-muted" dir="ltr">{contactLabel(email)}</span>
           {orgName ? <span className="type-label text-muted">{orgName}</span> : null}
           {/* Status tags: owner in the accent, shift positions muted. Wraps when
               there are many; none at all when the user has no status here. */}
@@ -180,13 +186,20 @@ export function ProfileView({
         </ListSection>
       ))}
 
-      {/* Sign-out — its own section, a lone destructive action. The form posts to
-          the server action, which clears the session cookies and redirects to
-          /login. */}
+      {/* Platform owners only: the cross-business admin screen. */}
+      {platformAdmin ? (
+        <ListSection title={t("profile.platformAdmin")}>
+          <ListRow href="/tools/admin" icon={<BuildingIcon />} label={t("profile.platformAdmin")} />
+        </ListSection>
+      ) : null}
+
+      {/* Account — "My account" (change password, sign out) leads the section,
+          followed by the quick sign-out row: a lone destructive action whose form
+          posts to the server action, which clears the session cookies and
+          redirects to /login. */}
       <ListSection title={t("profile.sectionSession")}>
-        <form action={signOutAction}>
-          <ListAction label={t("session.signOut")} destructive />
-        </form>
+        <ListRow href="/profile/account" icon={<LockIcon />} label={t("profile.myAccount")} />
+        <SignOutRow email={email} />
       </ListSection>
     </Screen>
   );

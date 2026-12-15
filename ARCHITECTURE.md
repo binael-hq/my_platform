@@ -1171,3 +1171,887 @@ the old CLAUDE.md.
 waiting on the owner for every merge and migration only blocked progress. The PR
 + CI gate and the manual, dry-run-first migration workflow keep the safety that
 does not depend on a person.
+
+## 40. Shopping Reads Lists Across All of the User's Orgs
+
+**Decision:** The shopping tool's main screen, "My lists", and its Home card read
+every list the user can read — the lists of EVERY org they are a member of,
+created or shared — by querying `shopping_lists` with NO org filter. A list
+opens by its id (`?list=<id>`), without switching the active org; a new item
+takes its LIST's org (the composite FK requires it) and deleting a list hides
+the list's own org, never the active one. The locked read/write rules
+(`auth_user_can_read` / `auth_user_can_write`, #11) are unchanged.
+
+**Reasoning:** Every list is its own org (#38), so "only the active org" meant
+one list at a time and an org switch (a full reload) to see another. The
+active-org restriction was never security — it was the tool's own query filter;
+RLS already returns exactly the rows of the user's orgs, so dropping the filter
+widens nothing.
+
+## 41. Shopping List Types Are Personal (No org_id)
+
+**Decision:** A user's list types (name + colour) and "my type for this list"
+are PERSONAL rows: `shopping_list_types` and `shopping_list_type_links`
+(migration `20261123000001`) carry `owner_id` and no `org_id` / `visibility`,
+owner-only RLS, anon revoked, column-limited writes — the business-card shape
+(#37). A link points only at one of the user's own types (composite FK) and only
+at a list they can read. Two people sharing a list each see it in their own type
+and colour. The colour is stored as an accent TOKEN NAME (amber, green…), never a
+colour value; the app maps names to classes and falls back to neutral.
+
+**Reasoning:** A type groups lists from many orgs (#40), so no single org can own
+it; and a shared list must not impose one person's categories on another.
+Storing token names keeps theming in the design system and lets the palette grow
+without a migration. The screens treat the types as optional: until the
+migration is applied they show the lists without types instead of failing.
+
+## 42. Staff First-Login Links Only for Accounts the Manager Created
+
+**Decision:** When the staff tool's add CREATES an account (it did not exist
+before, its only membership is this org, never signed in), it stamps
+`app_metadata.cortex_pending_password_org = <org>` (service role only). While
+that flag is set, a manager with `members.manage` in that same active org can get
+a one-time login link for the employee (only if they have no other membership and
+no admin role), and every app entry sends the employee to a mandatory
+`/set-password`. Choosing a password clears the flag first, then voids any
+outstanding link, then sets the password; the flag is never restored (a restore
+could race a parallel save). A second flag, `cortex_must_set_password`, is
+cleared only after a save succeeds and is what forces `/set-password`, so a
+rejected password keeps the employee there;
+after that no link can be minted. The link is a recovery OTP wrapped in our `/join` page, which redeems it
+only on a button tap (POST), and never while someone else is signed in there.
+
+**Reasoning:** A login link is a password reset, so it must only exist for an
+account the manager's own add created and nobody has claimed yet; a flag the user
+cannot write is exact where "never signed in" and time windows were guesses.
+`members.manage` is not admin, so a link to a new admin would be an escalation.
+The tap-to-continue page stops chat-app link previews from using up the single-use token.
+
+## 43. One Password Rule, Checked in the Form and on the Server
+
+**Decision:** The password rule (≥8 characters, an uppercase and a lowercase
+English letter, a digit, and at most 72 bytes — the bcrypt limit, shown in the
+checklist only when exceeded) lives in one pure module — since #44
+`packages/auth/src/password-policy.ts`, re-exported by `apps/cortex/src/lib/password-rules.ts`.
+Every form that sets a password shows it as a live checklist and gates its
+submit on it, and every server action that sets a password re-checks it before
+calling Supabase. Generated temp passwords are made policy-compliant with the
+same module.
+
+**Reasoning:** It mirrors the Supabase project policy, so users see the rule
+before GoTrue refuses them, with one message on every screen; one definition
+means the form, the server and the policy can't drift apart.
+
+## 44. Auth Security: Candidate Link Gate, Link Redaction, `created`, One Rule in the Seam
+
+**Decision:** A candidate portal account gets the same two "no password yet"
+flags as a staff account (#42) when the invite provisions it; the recruiter's
+"send again" mints a link only while the links flag is set and the account's only
+membership is the child org it names, re-reads the flag after the mint, and mints
+for the linked account's own email, never the candidate record's editable one,
+and only for an account bound to that very record (`cortex_candidate_record`,
+written by the service role at provisioning — `candidate_user_id` itself is
+recruiter-writable, so it proves nothing).
+The data-layer replaces the values of an intent's `redactInLog` keys with
+`[redacted]` in the `ai_log` row (staff and candidate login links).
+`addMemberToOrg` returns `created`, and the staff tool flags an account only when
+it is true. The password rule moved to `@platform/auth` and the signup seam uses it,
+mapping GoTrue's `weak_password` to the same "too weak" key.
+
+**Reasoning:** A login link is a password reset, so it must stop once the owner
+has a password, must go only to the account's real address, and must not sit in a
+long-lived log; deciding "created" from the path that ran removes a check-then-act
+race, and one rule in the seam means no screen can accept what another refuses.
+
+## 45. The Database Backs the Link Rules (Password Trigger, candidate_user_id Guard)
+
+**Decision:** A `BEFORE UPDATE` trigger on `auth.users` drops the two "no password
+yet" flags whenever `encrypted_password` changes, by any path (migration
+`20261208000001`). A guard on `public.candidates` lets API roles set
+`candidate_user_id` only from NULL to the account bound to that row
+(`cortex_candidate_record`), never re-point or clear it (`20261208000002`). Old
+login links in `ai_log` are redacted once (`20261208000003`). The remaining
+`@platform/auth` provisioning seams use the platform password rule.
+
+**Reasoning:** A signed-in user can change their password straight against
+GoTrue, so only the database sees every password change; and a column the app
+trusts for a privileged action must not be writable by the very role it protects
+against.
+
+---
+
+## 46. Platform Admin Screen: Owner Check First, Service Reads After, Staff Link Rule
+
+**Decision:** The "ניהול מערכת" screen (`/profile/admin`) is for platform owners
+only (`platform_admins`, via the `auth_user_is_platform_owner` RPC on the
+caller's own client). The check runs on the server inside the same function that
+reads the data, before the service client reads anything; anyone else gets the
+ordinary 404. Its one write, a first-login link, reuses the staff tool's gates
+2–5 and mint unchanged (gate 1 becomes "platform owner"; candidate accounts are
+left to the recruiter's flow), and every attempt is written to `ai_log` (in the
+actor's active org, without the link), before the mint for an eligible target.
+
+**Reasoning:** This follows approach (b) of the platform-owner migration: cross-org
+power lives only in server code behind an app check, with no RLS widened. Sharing
+the staff rule means there is one definition of "this account may still get a
+link", and a 404 does not confirm the screen exists.
+
+---
+
+## 47. A Staff Member's Phone Lives in `app_metadata`, Written Once at Creation
+
+**Decision:** The optional Israeli mobile a manager types when adding an employee
+is normalized (`9725XXXXXXXX`) and stored as `app_metadata.cortex_staff_phone`,
+by the service role, only on an account the add just created (in the same write
+as the #42 flags). It is used only to point the WhatsApp link at that number.
+Bulk add reuses the single add intent row by row. There is no bulk write.
+
+**Reasoning:** This needs no migration. Only the server can write the value, and an
+existing account the manager merely linked is never touched. Going through the
+same intent keeps one set of checks and permissions for one employee or twenty.
+
+---
+
+## 48. An Employee Without Email Gets an Internal Address Built From the Phone
+
+**Decision:** When a manager adds an employee with a phone and no email, the
+account's email is `<9725XXXXXXXX>@staff.binael.co` (`lib/staff-email.ts`). The
+login field takes "phone or email" and turns a phone into that address; no screen
+shows the address (the phone is shown instead). The add refuses a phone whose
+address already exists (it never links an existing account by phone), and the app
+refuses the domain at signup, in the add form and in the candidate invite.
+"Forgot password" with a phone sends nothing and says to contact the manager
+(the same line for every number). A FORGOTTEN password is recovered by the
+manager: the staff screen shows "send a password reset link" for an internal-address
+account that belongs to THIS business only (removed memberships count), is not an
+admin (nor a platform owner) and has already set a password. It is the same
+one-time link as #42 (same intent, gates 1–3 and 5; gate 4 accepts "internal
+address" instead of the first-login flag). After the mint every gate runs again,
+and the account gets `cortex_must_set_password`, so the link can only end in a
+new password (never a silent way into the account). The `ai_log` row records
+`reset: true` but never the link. An account with a real email gets no reset
+button — it has "forgot password". Signing out asks first; the phone-only wording
+says a forgotten password needs a link from the manager. Nothing signs a user out
+on a timer: the app has no idle/timebox logic, and Supabase's session timebox and
+inactivity timeout are off in `config.toml` (the hosted project must match, in
+the dashboard).
+
+**Reasoning:** Supabase accounts need an email or an SMS-backed phone identity; an
+address derived from the phone needs no SMS provider, no migration and no
+`packages` change, and the existing first-login link (#42) works unchanged. One
+phone maps to one address, and emails are unique, so two employees can never share
+one; refusing an existing address means a squatted number can block an add but
+can never hand someone else's account to a manager.
+
+---
+
+## 49. "Continue with Google" Links Google to the Account the Link Opened; Off by Default
+
+**Decision:** On the forced set-password screen (the first-login link), a "המשך עם
+Google" button links a Google identity to the signed-in account
+(`linkIdentity`). The return route (`/google-linked`) exchanges the code, then
+re-reads the account with the service client and, only if it has a Google
+identity WITH THE ACCOUNT'S OWN EMAIL, clears the two first-login flags (a Google
+identity for another email is unlinked at once — the manager also holds the link
+and must not attach their own Google) and voids any outstanding link — the
+same order as choosing a password (`lib/google-link-server.ts`). The login screen
+gets "המשך עם Google" for signing in with a linked identity. Everything is hidden
+unless `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`.
+
+**Reasoning:** An employee who would rather not invent a password gets a sign-in
+they already own, without a second account; the flags are the gate for manager
+links, so they may only drop on a fact the server verified. A build-time switch
+keeps the app byte-for-byte as before until Google and Supabase are configured.
+
+---
+
+## 50. Passkeys (Fingerprint / Face ID) Through Supabase's Beta API, Behind a Flag
+
+**Decision:** Sign-in with a passkey uses Supabase Auth's beta passkey API
+(`@supabase/auth-js` 2.108, `signInWithPasskey` / `registerPasskey` /
+`auth.passkey.list|update|delete`). Everything is hidden unless
+`NEXT_PUBLIC_PASSKEYS_ENABLED=true` (inlined at build time); with it unset no
+component renders and no passkey request is made. When on: a "כניסה עם טביעת
+אצבע" button under the login form, a one-time "add fingerprint sign-in?" card in
+the shell (per user per device, only if the device has a built-in authenticator
+and the user has no passkey yet), and a device list with delete in My account.
+The password keeps working; a passkey sign-in lands on `/` and the page guards
+apply as after a password login (forced set-password included). No migration:
+Supabase stores the public keys. The beta client flag
+(`auth.experimental.passkey`) is set in one place, `lib/passkeys.ts`, on the
+shared browser client, because `createBrowserDbClient` takes no auth options and
+`packages` is out of scope here. The clean follow-up is an optional option there.
+
+**Reasoning:** Supabase's own passkeys keep the session model identical to a
+password login (same cookies, same guards, same RLS), with no WebAuthn server
+code of ours. The API is beta and may change, so the flag keeps production
+unchanged until the project setting is on and the flow is tried on real phones.
+
+---
+
+## 51. Adding an Employee to Shifts Also Puts Shifts on Their Home Screen
+
+**Decision:** Installed tools stay per user per org (`app_instances`). When a
+manager adds members in the shifts tool (`shifts.add_employees`), every member
+whose `shift_employees` insert succeeded on the manager's RLS client also gets
+the shifts tool installed in that org, by the service client
+(`tools/shifts/install-logic.ts`), with `ignoreDuplicates` on the existing unique
+(owner, org, definition), so no duplicate. It is best-effort: a failed install
+never undoes the add. An employee (not an org admin) with no tools sees "המנהל
+עוד לא חיבר אותך לכלים — אפשר להוסיף כלים ב-+" on Home instead of the generic
+empty state.
+
+**Reasoning:** A new employee had an empty home screen and no hint why; being
+added to a tool is the manager's decision to connect them, so it should show up
+by itself. Gating on the RLS insert keeps the rule in the database (only who may
+manage shifts, only members of this org); the service client is needed only
+because `app_instances` has no client write policy. No migration, no `packages`
+change.
+
+---
+
+## 52. One Floating Bar Component for the Tools
+
+**Decision:** The tools' floating bottom bar is one component,
+`apps/cortex/src/components/floating-bar/FloatingBar.tsx`. It is made of small
+parts: `FloatingBar` (the pill, sticky or `docked`), `BarMenu` (☰ + menu),
+`BarDivider`, `BarSegments` and `BarSearch`, with a per-tool `BarAccent`. The
+menu closes on a tap outside or on Escape through a document listener, with the
+shopping bar's keyboard handling. Shifts, staff, orders and training use it.
+Their look is unchanged, and orders/training lose the old full-screen scrim that
+could not close the menu. Shopping uses it too, at the `lg` size (44px
+buttons). For that the component gained `BarIconButton` (plain / filled, lit
+when its row is open), disabled ☰ and menu items, and the exported
+`BAR_SURFACE` / `BAR_CAPSULE` chrome for rows opened next to the bar. Tasks uses
+it too, in violet: its ☰ used to swap the segments on each tap; it is now a
+regular menu ("סינון" / "תצוגה") whose items swap them. The tools without a bar
+get one tool by tool.
+
+**Reasoning:** Each tool had copied the bar, and the copies had drifted: two
+ways of closing the menu, one of them broken by the bar's backdrop-blur. One
+component makes the tools look and behave the same, and a fix lands everywhere
+at once. Text comes in already translated, so the component knows no tool.
+
+---
+
+## 53. After Sign-In, Go Back to `next` — Sanitised by `lib/safe-next.ts` Only
+
+**Decision:** `/login?next=<path>` brings the user back to `<path>` after a
+password login (email or phone), signup, a fingerprint sign-in, and when an
+already-signed-in user opens `/login?next=…`. Every `next` goes through
+`safeRelativePath` in `lib/safe-next.ts` (via `readNext` in
+`lib/post-auth-next.ts`); nothing else validates it. Unsafe or absent → `/`,
+exactly as before. An account that has not chosen a password yet goes straight
+to `/set-password?required=1&next=<path>` (requireSession's own redirect would
+drop `next`), and that screen continues to `next` once a password is saved. The
+fingerprint button lands on `/` as before, or, with a real `next`, on
+`/login?next=…` so the login page's server guard makes that decision. The
+Google button on the login screen passes `next` to `/google-linked`, which
+already sanitises it and handles a "no password yet" account (#49); nothing else
+in the Google flow changed. `safeRelativePath` also parses the value with
+`new URL(raw, "http://x")`: it must stay on that origin and its normalised path
+must not start with `//` (blocks `/..//evil.com`, `/%2e%2e//evil.com`). A
+repeated `?next=` reaches the page as an array and falls back to `/`.
+`requireSession()`, `proxy.ts` and `/join` are unchanged. No migration.
+
+**Reasoning:** The coming invite links (`/i/<code>`) send a signed-out visitor
+to `/login?next=/i/<code>`, and they must come back there. One sanitiser for
+every hop means one place to harden against open redirects.
+
+## 59. Confirm Your Email Within 7 Days — Our Own Key, Behind a Flag
+
+(Numbered after #54–#58, which are in open PRs.)
+
+**Decision:** Behind `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED` (off unless exactly
+"true" at build time; off → nothing is stamped, shown or enforced). A
+SELF-SERVICE signup made while it is on is stamped
+`app_metadata.cortex_email_confirm_since` (service role) and emailed a GoTrue
+magic link (`signInWithOtp`, `shouldCreateUser: false`) whose template points at
+`/confirm?token_hash=…&type=magiclink`. The user is in the app at once and sees a
+reminder strip ("נשארו N ימים") linking to `/verify-email`; after 7 days
+`requireSession()` holds them on `/verify-email` (resend, sign out) until they
+open the link. `/confirm` clears the key on a magic-link verification. Every
+account WITHOUT the key counts as confirmed — existing users, employees a
+manager adds, candidates, a first Google sign-in — and an `@staff.binael.co`
+address (#48) is never asked even with a key. GoTrue's own "Confirm email" is
+not used: every account is created already confirmed (admin `createUser`
+`email_confirm: true`), so turning it on in Supabase changes nothing here. No
+migration.
+
+**Reasoning:** Signing up must stay instant, yet a pilot should not collect
+accounts whose address nobody owns. A key only on new self-signups can never
+lock out an existing user, an employee or a Google user, and the flag lets it
+ship dark.
+
+## 58. A First Google Sign-In Gets a Personal Space; Google Always Asks Which Account
+
+(Numbered after #54–#57, which are in open PRs.)
+
+**Decision:** GoTrue creates the auth user on a first "המשך עם Google" with no
+account behind it, but no profile and no organization — so the user was stuck
+on "/no-organization". `/google-linked` now calls
+`provisionNewAccountIfNeeded` (lib/google-provision-core.ts) after the existing
+checks: for an account with NO membership rows at all (removed ones included —
+a never-provisioned account) it writes the `users` profile (the Google name,
+else the email's local part) and creates an org named after the user through
+`createOrganizationForCurrentUser`, the user as Admin — the same result as a
+regular signup (Model A). Anyone who ever belonged to an org is left alone, and
+a second call does nothing. If it fails, the user is signed out and sent to
+`/login?error=google`; the next Google sign-in retries. The Google button sends
+`prompt=select_account` (sign-in and link), so Google always shows its account
+chooser. No migration, no `packages` change.
+
+**Reasoning:** Signing up with Google should land in the same place as signing
+up with a password. Keying on "no membership ever" provisions exactly the new
+accounts and can never add a stray org to an existing user or an employee.
+
+## 62. Platform Admin Is a System Tool at `/tools/admin`
+
+**Decision:** "ניהול מערכת" (#46) moves from `/profile/admin` to `/tools/admin`
+and looks like a tool: a header, and the shared floating bar (#52) in blue —
+☰ ("רענון הנתונים", which re-runs the server read with `router.refresh()`) ·
+משתמשים · עסקים · 🔍. It is a SYSTEM tool: it is not in the tool registry, the
+catalog ("+") or `app_instances`, so it can't be installed and never shows,
+even locked, to anyone else. Platform owners get a chip in the tools row (last,
+before "+", with no remove menu) and the existing profile row. The chip asks a
+small server action (`amIPlatformOwnerAction`, the caller's own RPC) — decoration
+only. The boundary is unchanged: the page calls `requireSession()` then
+`loadPlatformOverview`, which checks the owner FIRST and 404s everyone else; the
+login-link action re-checks per call. `/profile/admin` now checks the owner and
+redirects only an owner; everyone else still gets 404. No migration.
+
+**Reasoning:** The admin screen should feel like the other tools, but it must
+never be discoverable by a regular user. Keeping it out of the registry and
+catalog makes it invisible by construction, and the server check stays the one
+real gate.
+
+## 61. Platform Admin: Overview, Block / Unblock (a GoTrue Ban), Activity Log
+
+**Decision:** The admin tool (#62) gains three things, with no migration. ☰
+now holds "סקירה" (counts: users, businesses, new in the last 7 / 30 days,
+signed in during the last 7 days, blocked), "יומן פעילות" (the last 100
+`platform_admin.*` rows of `ai_log`: who did what to whom, refusals marked) and
+"רענון הנתונים". Each user card gets "חסימה" / "שחרור חסימה" behind a
+confirm. Blocking is a GoTrue ban through the service client
+(`auth.admin.updateUserById(id, { ban_duration: "876000h" })`, lifted with
+`"none"`): a banned user cannot sign in ("login.notPermitted"), and GoTrue
+refuses its existing access and refresh tokens at once (checked: `getUser` →
+"User is banned"), so `requireSession` sends it to `/login` on the next request.
+Memberships and data are untouched. `setUserBlockedCore` re-checks the owner,
+then refuses the caller themself and any `platform_admins` row (decided on the
+server; the button is hidden for them too). Every attempt is audited as
+`platform_admin.block_user` / `.unblock_user`, written BEFORE the ban (no audit
+row → no change; a failed change writes a second row with the error).
+
+**Reasoning:** A ban is exactly "this account may not sign in", is reversible,
+and needs no new column or policy. Auditing first keeps the log complete, and
+the self / owner refusals stop a platform from locking out its own admins.
+
+## 63. Account Deletion Is a Request With 30 Days to Cancel; the Real Deletion Is Not Built Yet
+
+**Decision:** "החשבון שלי" gets "מחיקת חשבון": a clear warning, the password
+typed again (checked with a real sign-in, like the password change), then a
+REQUEST — `app_metadata.cortex_deletion_requested_at = <ISO>`, written by the
+service role (a user cannot write app_metadata), audited first
+(`account.deletion_requested`). Nothing is removed: the user still signs in, sees
+"החשבון שלך יימחק ב-…" and can press "ביטול המחיקה" (no password; clears the
+key, audited `account.deletion_cancelled`). A manager of a business with other
+members is told the business is NOT deleted and stays with them, and to appoint
+another manager; shared lists / plans (one list = one org) are told apart. The
+admin tool (#61) shows a "ממתין למחיקה" badge, a count and a list in "סקירה".
+No migration.
+
+The real deletion after 30 days is a PLAN, not code: a daily server job (service
+role) picks accounts whose request is older than 30 days and, per account: (1)
+re-checks the key is still set; (2) for every org where they are the ONLY active
+member — soft-delete the org (its data goes with the existing org cascade / the
+retention rules); (3) for an org with other members — remove only their
+membership; if they were its only admin, hold the deletion and flag it in the
+admin tool instead of leaving a business without a manager; (4) write an audit
+row; (5) `auth.admin.deleteUser`. It needs its own decision and PR (job host,
+retention, what happens to `owner_id` columns).
+
+**Reasoning:** A mistaken or hijacked deletion must be undoable, and a business
+must never lose its data or its only manager because one person left. Storing a
+date, not deleting, makes the first step safe to ship on its own.
+
+## 69. Changing the Email Goes Through GoTrue's Confirmed Email Change
+
+**Decision:** "החשבון שלי" gets "שינוי אימייל": the new address and the
+password (proven with a real sign-in, as for every account change), then
+`auth.updateUser({ email }, { emailRedirectTo: <site>/confirm })`. GoTrue sends a
+link to the NEW address (and, with "secure email change" on, to the old one as
+well); the email changes only when it is confirmed. Until then the user signs in
+with the old address and the screen shows the pending `new_email`. The link
+lands on `/confirm` (type `email_change`), whose default `next` for that type is
+`/profile/account?email=confirmed`. Not offered to an employee added by phone
+(#48) — the section is hidden and the action refuses — and the internal staff
+domain is never accepted as a new address. No migration.
+
+**Setup outside the repo (Supabase dashboard, with the Resend SMTP):** the
+"Change Email Address" template must build the link `/confirm` expects —
+`{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email_change` — and the
+site's `/confirm` must be an allowed Redirect URL (it already is for recovery).
+
+**Reasoning:** The address is the sign-in identity; changing it without proof
+of the new mailbox (and of the password) would let a typo or a borrowed phone
+lock the owner out. GoTrue already implements the confirmed change.
+
+---
+
+**Sync (added with #60):** a confirmed change updates only `auth.users.email`, so
+`lib/profile-email-sync.ts` copies the CONFIRMED address (read from GoTrue with the
+service role; a pending `new_email` is never copied) to `public.users.email`, the
+column an org admin reads via `get_org_member_contacts`. It runs in `/confirm`
+after an `email_change` verification, and as a safety net on "My account" when it
+opens with `?email=confirmed`. Idempotent, never throws.
+
+## 64. Invite Links Live in the Database; the Role Guard Opens One Ticketed Door
+
+(Numbered 54 when written, which clashed with "Platform Admin Is a System Tool",
+now #62 — renumbered to 64; older notes in applied migrations still say #54.)
+
+**Decision:** Invite links (`/i/<code>`) are a table, `invite_links`, that no
+client can read or write (RLS on, no policies, every grant revoked). Five
+SECURITY DEFINER functions are the only way in: `create_invite_link` (holder of
+`members.manage` in that exact org; the org CREATED as kind `shopping_list`, and
+also standalone — no parent and no orgs under it — as a second layer; the tool
+installed there, a valid target, at most 10 open links per org),
+`get_public_invite` (anon: list name, the inviter's
+display name, valid or not; no ids, never an email; unknown and invalid codes
+look the same), `join_invite_link` (one transaction, the link row locked; all
+checks again, including standalone and tool still installed; membership or the
+return of one who left with every old role wiped, the "Member" role, the tool
+installed, the link marked used; a returning LAST admin is refused with
+`invite_returning_last_admin` and nothing is saved), `revoke_invite_link` and
+`remove_org_member` (never a manager, never yourself; also drops the removed
+person's tool installs in that org). Checks of the caller use the existing
+`auth_user_has_permission`; a small copy, `private.user_has_permission`, asks
+only about ANOTHER person (the inviter, the person removed), kept on purpose so
+the function every RLS rule calls is not changed (review of #41). The code is 32
+characters from 24 random bytes, made in the database. Tools are allow-listed;
+today only `shopping` (target = the list in that org). `mode` is `member`;
+`guest` is reserved and refused. Migration `20261215000004`.
+
+**What an org is** lives on the org: `organizations.kind` (`general` by default,
+or `shopping_list`), set only when the org is created (`@platform/auth`
+`createOrganizationForCurrentUser`, option `kind`; `shopping.create_list` passes
+`shopping_list`). A trigger refuses ANY later change of kind, for every caller,
+the service key and the table owner included, and nothing marks an existing org.
+There is no backfill either: the live database was checked (read-only) before
+this PR and holds no shopping list at all, so every existing org correctly
+stays `general`, and every list org from now on is born `shopping_list`.
+"Standalone" alone was not
+enough: a restaurant with no branches looks standalone, and its manager could
+install shopping, add a list and invite someone into the whole restaurant. The
+same column is meant to hide list orgs in the org switcher later.
+
+The role-escalation guard (20260717000003) gains ONE branch, (a3): an INSERT of
+the org's non-admin, zero-permission role named "Member", on the caller's own
+active membership, passes only if a ticket for exactly that row was written in
+the same transaction. Tickets live in `private.invite_role_tickets` (no grants,
+not even `service_role`); the only writer is `join_invite_link`, after every link
+check passed. A ticket is deleted on use, and the function deletes any leftover.
+Invite codes are kept out of `ai_log` by a BEFORE INSERT/UPDATE trigger that
+walks every depth: any field whose name contains "code" is redacted, and
+`/i/<code>`, its encoded form `%2Fi%2F<code>`, and any free-standing
+32-character code-shaped string inside any string (broad on purpose). No fix of
+stored rows: no real link exists yet, and rewriting audit rows would change real
+data for good. Migration `20261215000005`.
+The three migrations are `20261215000003`–`05` (renamed from `20261211…` so they
+sort after the last applied migration), applied with the DB Migrations workflow.
+
+**Reasoning:** The join must run as the newcomer, so every check sees the real
+user, but a newcomer holds no role and the guard rightly refuses to let anyone
+confer what they do not hold. A ticket that only the join function can write,
+valid for one row in one transaction, opens the guard for exactly that case and
+nothing else; and because the door only ever leads to a role with no permissions,
+even a mistake in the join could give no more than plain membership. Doing the
+whole join in one locked function makes "two people, one link" and "half a join"
+impossible, which app code calling several APIs could not promise.
+
+---
+
+## 55. The "Whole Thing" Row Is Changed Only by Its Org's Manager, in the Database
+
+**Decision:** In a tool whose main row IS the whole thing and lives in its own
+small root org (a shopping list, a trip, a workout plan; #38), only a holder of
+`members.manage` in that org may UPDATE or DELETE that row. The rule sits in the
+row's RLS policies, next to `auth_user_can_write`
+(`private.auth_user_has_permission(org_id, 'members.manage')`); admins pass
+through `is_admin`, so the creator keeps every right. The rows inside it (items,
+days, exercises) stay open to every member. This must be in place BEFORE a tool
+turns on "invite". Shopping lists: migration `20261215000002`.
+Known gap: `training`'s `workout_plans` (`20261028000003`) is still writable and
+deletable by every member of the plan's org; close it the same way before plans
+can be shared.
+
+**Reasoning:** Until a second person can join, every member is the owner, so the
+gap is invisible. The moment invite links exist, any invitee could rename or
+delete the list for everyone. The app's owner-only checks are not enough, because
+RLS is the boundary. `members.manage` is the codebase's existing meaning of
+"manages this org" and the key the invite flow uses to create links. Unlike the
+frozen `owner_id`, it can be handed over.
+
+---
+
+## 65. The Invite Page Joins Only on a Tap, With Identity Alone; the Joiner Stays in Their Space
+
+(Numbered 56 when written, which clashed with "Account Deletion", now #63 —
+renumbered to 65; an older note in an applied migration still says #56.)
+
+**Decision:** `/i/<code>` (`app/(auth)/i/[code]`) is public and reads only
+through `get_public_invite`. Rendering it NEVER joins; the join is a server
+action behind "Continue" (a POST), so a chat app's preview bot cannot use a
+link up (the `/join` rule). Every dead link (unknown, expired, used, revoked,
+malformed) shows the same one line. The action checks identity with
+`getCurrentUser` alone, not `requireSession()`, and is not an intent: a newcomer
+who just signed up has no org, and `requireSession()` would send them to
+`/no-organization`. It calls `join_invite_link` on the RLS client (the user's
+own JWT), so the database checks the real joiner; the form sends only the code.
+Because it does not go through `runIntent`, no `ai_log` row is written and the
+code cannot reach the log (#64's trigger stays the second lock). On success the
+list opens in place, in the shopping tool, which reads lists from every org
+(#40), and a list is never made the active org. After a real join ("Continue";
+never after "Already joined?", which writes nothing at all) the action reads the
+joiner's own memberships under RLS, earliest first, and resolves the active org
+exactly as `requireSession()` does (`ORG_COOKIE` if it names one of them, else
+the earliest). The rule (`lib/join-space.ts`, `planJoinSpace`):
+- active org is `general` → the cookie is left as it is; the tool is added there;
+- active org is not `general` (a `shopping_list` cookie left by the first
+  version of the join, which made the list active) and the joiner HAS a
+  `general` org → back to their first `general` org: the cookie is cleared when
+  that org is already the default (the earliest membership), else pointed at
+  it; the tool is added there, never in a list;
+- no `general` org at all → nothing is changed and nothing is installed; the
+  list just opens (it is then the active org only because it is all they have).
+
+"Added" is `installAppFor` (`lib/installed-apps-core.ts`, server-only — it
+takes user and org as parameters, so it is never a server action): per person,
+idempotent, so the list can be found again from the joiner's own space. The
+whole step is best effort — the join already succeeded — but Next's own
+redirect / notFound errors are re-thrown (`unstable_rethrow`) before anything
+is logged.
+
+A
+dead link — unknown, cancelled, expired, used, or its inviter no longer
+allowed to invite — gets ONE line, "no longer valid", on the page and on
+"Continue" alike, so a non-member learns nothing about why (a member never sees
+these refusals: `join_invite_link` lets a member through first). Only "you were
+the last manager" and "cannot join this list right now" have their own lines.
+The raw message is never shown, and the code is never logged. The page lives in `(auth)`, not
+`(public)`, because it reads who is signed in.
+
+"Already joined? Open the list" (offered only to a signed-in visitor of a link
+that reads as dead) sends `mode=memberOnly`. The server then calls only
+`open_invite_as_member` (migration `20261215000006`): READ-ONLY, it answers
+where the link leads for an active member of its org and nothing else, so that
+button can never join anyone or use a link up, even if the link is valid. It
+checks exactly what `join_invite_link` checks before its "already a member"
+answer: org alive, standalone, of kind `shopping_list`, tool installed, target
+there.
+Every non-member gets the one "no longer valid" line, whatever the reason
+(cancelled, expired, used, inviter without the right, unknown).
+
+Where the code can and cannot end up: the service worker (`public/sw.js`)
+never caches `/i/…` or any address with a `next` (`/login?next=/i/<code>`,
+`/set-password?…&next=…`), so no code sits in the device's offline cache. The
+address IS written to Vercel's request logs (path and query of every request),
+and the app cannot prevent that; the code's protection there is that it is
+single-use and expires after 7 days, and those logs are visible only to the
+project's members.
+
+**An installed app that is already open.** On Android a link tapped in another
+app (WhatsApp) goes to the installed app; when that app was already open, the
+phone brought it forward without moving to the link, so the invite never showed.
+The manifest asks for `launch_handler: { client_mode: "navigate-existing" }` (the
+open app moves to the link). Not every phone honours it, so the invite message
+also says: if the app opened without the invite, long-press the link → Open in
+Chrome.
+
+**Reasoning:** A link opened by a bot must not be spent, and a link meant for a
+newcomer must work before they belong anywhere. Keeping every rule in the one
+database function leaves the page with nothing to get wrong but wording. Joining
+a friend's list must not move someone out of their own (or their business's)
+space: the list is a thing they now see, not a place they now work in.
+
+---
+
+## 57. Sharing a List: the Server Takes a List, Never an Org
+
+**Decision:** The shopping tool's sharing intents (`shopping.list_sharing`,
+`create_invite`, `list_open_invites`, `revoke_invite`, `remove_member`,
+`leave_list`) take a LIST id only (cancel takes a LINK id). The server reads the
+list's `org_id` under RLS as the user (`share-core.ts`); a list they cannot read
+has no org, and nothing runs. What blocks what:
+
+- **Rename / delete a list.** Two locks, each enough alone. (1) The SERVER:
+  `shopping.rename_list` and `shopping.delete_list` first run
+  `requireListManager` — `members.manage` in the list's org, through
+  `@platform/auth`'s `hasPermission`; it needs no new migration. (2) The
+  DATABASE: #40's migration `20261215000002` (a separate PR, applied; not in this
+  branch) makes the `shopping_lists` update / delete policies require
+  `members.manage`, so a direct write by a plain member changes 0 rows. Until
+  #40 is applied, (1) is the lock — and only for the app: **#40's migration
+  must reach the database BEFORE any migration that lets people join
+  (`20261215000004` onward)**, or a joined member could rename / delete a list
+  by calling the database directly. `verify:shopping-share` runs this branch's
+  migrations together with #40's (`scripts/local-pg-with-pr40.sh`) and proves
+  both. Items stay writable by every member.
+- **Invite / open links / cancel / remove** — the database functions, as the
+  user: #41's `create_invite_link` (also refuses an org that is not a
+  `shopping_list`) and `remove_org_member`; migration `20261215000007`'s
+  `list_open_invite_links` (ids and times, never the code) and
+  `revoke_invite_link_by_id` (unknown id and not-a-manager give the same
+  refusal). All need `members.manage` in that org. Only the code of a NEW
+  link is `redactInLog`; no other intent carries a code.
+- **Leave** — `leave_list_org` (`20261215000007`): only a `shopping_list` org,
+  only a member WITHOUT `members.manage`, and only while another member stays.
+  It is allowed even when it is the person's only org (someone who came by a
+  link). A manager is told to remove the others, then delete the list; the
+  general `leaveOrganizationForCurrentUser` is not used (it refuses a last org).
+- **The member list** — `get_org_member_names` (any active member; display
+  name, manager or not, "me"; never an email). A plain member can read their
+  co-members through RLS anyway; the menu simply shows the list to managers.
+- **The ☰ menu** only hides what the server and database refuse anyway: a
+  manager gets rename, invite / open links (only when `canShare`, i.e. kind
+  `shopping_list`), members and delete, never "leave"; a plain member gets
+  "leave" only when someone else is on the list. While loading: clear / type
+  and a dimmed, never-usable "loading sharing options…" row where "invite"
+  would be (not hidden, not a live button). When the read FAILS (network,
+  server): only clear / type — never rename / delete on a guess. Only when the sharing function is truly MISSING in the database
+  (PostgREST `PGRST202`, Postgres `42883`: `20261215000007` not applied yet)
+  is the menu the one from before sharing (rename, clear, delete), with no
+  error. A list that is not readable shows "You no longer have access".
+  `leave_list_org` checks "a member" before it locks the org's memberships.
+
+**Reasoning:** An org id from the browser is a claim; a list id read back through
+RLS is a fact about what this person may see. The server check keeps rename /
+delete safe before #40 reaches the database, and the database keeps them safe
+from a direct call. New functions were needed because `invite_links` has no
+grants at all, "is a manager" must be asked about other people, and a list must
+be leavable even when it is someone's only org.
+
+---
+
+## 60. A Member's Email (and Phone) Is Readable by the Org's Admin Only
+
+**Decision:** `authenticated` no longer has table-wide SELECT on `public.users`
+— only `id, display_name, avatar_path, created_at` (migration
+`20261215000001`). The row policy "users can read self and co-members" is
+unchanged, so co-members still see each other's name and photo, never the
+email. The one client path to emails is `public.get_org_member_contacts(org)`
+(SECURITY DEFINER): it returns the org's active members' emails only when the
+caller holds an `is_admin` role in an active membership of that exact org, and
+an empty result for anyone else. In the app, `lib/org-members.ts`
+(`listOrgMembersWithContacts`) replaces `@platform/auth`'s
+`getOrganizationMembers` for `staff.list_members` and `shifts.list_org_members`,
+and both handlers refuse a caller whose `ctx.isAdmin` is false ("denied"). Until
+the migration is applied the RPC is missing (`PGRST202`) and the admin's emails
+are read the old way, so deploy order does not matter. A user's own email comes
+from the auth session, as before. Platform admins read emails through the
+service client in their own tool. `getOrganizationMembers` itself is unchanged
+(packages untouched); after the migration it fails for a user client, which
+affects only the manual scripts `verify-platform-owner.ts` and
+`verify-soft-delete.ts`.
+
+**Reasoning:** Table-wide SELECT let every co-member — including a stranger who
+joined a shared list — read every member's email straight from PostgREST, and a
+phone worker's internal address is their phone. Column privileges close it in
+the database, where a worker cannot bypass it; the server check makes the two
+member lists admin-only even before that.
+
+**Businesses only (migration `20261215000008`):** a shopping list's or training
+plan's owner is "admin" of its own org, and since invite links (#52) strangers
+can join a list. So `get_org_member_contacts` now also returns nothing unless the
+org is an ordinary business: `kind = 'general'` AND no `workout_plans` row AND no
+`shopping_lists` row in it. Training plans are created as `general` (the kind is
+fixed forever), but a plan's org always holds exactly its one plan, so the plan
+row marks it; a future `training_plan` kind is excluded by the kind check
+anyway. Failing closed: a list or plan row inside a business would only hide that
+business's emails from its manager. No app change — staff and shifts read the
+same RPC, and a business manager's result is unchanged.
+
+## 66. Every User Always Has One Personal Space, Which They Cannot Leave
+
+**Decision:** Every account has exactly one personal space — a root org of the
+new kind `personal`, owned by the user (`organizations.personal_owner_id`,
+unique, set once, `on delete cascade` from `users`). Migration
+`20261215000009` (its comments say "#64": they were written before the invite
+sections took #64/#65; this section is the one they mean). It is made by ONE function, `ensurePersonalOrganization`
+(@platform/auth, service client, idempotent; a concurrent second call hits the
+unique index and returns the existing space), called from every path:
+- **signup** (incl. signup through an invite link `/i/<code>`):
+  `signUpWithNewOrganization(..., { personal: true })` — the signup org IS the
+  space (owner filled in right after the user exists, before the membership);
+- **an employee added by a manager** (staff tool, incl. a phone worker):
+  `addMemberToOrg` calls it AFTER the business membership, for a new account and
+  for an existing one that lacks a space;
+- **Google**: `provisionNewAccountIfNeeded` now asks "has no personal space"
+  (not "never in any org"), so a removed employee or an older account gets one;
+- **every app entry**: `requireSession` calls it when none of the user's
+  memberships is `personal` (a safety net; on failure it backs off for 5 minutes
+  for that user only, per server, and never blocks the app). A first entry
+  fires several requests at once (the page and prefetches): one creates the
+  space, the others must see it. Next memoizes identical GET fetches within a
+  render, so their "look again" reads would return the first, empty answer and
+  send the user to /no-organization — so those re-reads carry their own
+  AbortSignal (never memoized; nothing aborts it), found in testing after
+  the migration.
+
+The space cannot be hidden or left: `hideOrganizationForCurrentUser` /
+`leaveOrganizationForCurrentUser` return `personalOrg`, the organizations
+screen shows it as "המרחב האישי" with no remove control, and the database refuses
+it for every caller (triggers `organizations_personal_guard`,
+`memberships_personal_guard`): no `deleted_at` on the org or on the owner's
+membership, and nobody but the owner may join it. Only deleting the account
+removes it (cascade).
+
+Landing: with no valid org cookie, `requireSession` now picks the earliest org
+that is NOT the personal space, so a new employee or an invited user lands in the
+business they were invited to. After that, which space opens is the shell's
+"last space" (not this decision).
+
+A personal space is not a business: `get_org_member_contacts` already answers
+only for `kind = 'general'` (#60), so it never returns member emails, and the
+admin tool's businesses list / counts leave it out.
+
+No backfill: the migration changes no existing org (no kind, no owner). A signup
+org may be a real business today (a solo owner's restaurant, e.g. the pilot's),
+and the data cannot tell them apart safely. Every existing user gets a NEW
+personal space at their next sign-in (the safety net), and their existing orgs
+stay exactly as they are — the new one is labelled "המרחב האישי", even when an
+old org carries the same name.
+
+Before the migration is applied the code degrades to today's behaviour: signup
+falls back to an ordinary org, `ensurePersonalOrganization` fails softly, and
+the org's `kind` (which exists since #64) is read as before.
+
+**Reasoning:** One marked space per user gives the shell a stable "home" that
+cannot disappear, and keeps businesses and personal data apart. Doing it in one
+function plus a safety net means every path — including ones added later — ends
+in the same state, and the database guards make "cannot leave" true even for a
+server bug or the service key.
+
+**Open point:** a personal space cannot take other members (the DB refuses), so
+the staff tool there cannot add employees: a new owner creates a business from
+the organizations screen. No current business is affected (nothing existing is
+marked personal).
+
+## 67. One Server Gate for "May This User Act" — Email Confirmation Enforced Everywhere
+
+**Decision:** `lib/acting-user.ts` is the one place the server decides who is
+acting and whether they may: `getActingUser(supabase)` (the fresh
+`getCurrentUser` read, then `assertMayAct`) and `assertMayAct(user)`, which
+`requireSession()` calls too. Today it enforces #59: with
+`NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, a self-signup past its 7 days without
+confirming is redirected to `/verify-email` by EVERY page, server action and
+route that acts for a user — `runIntentAction` and every other action already
+went through `requireSession()`; the identity-only paths now go through
+`getActingUser`: joining through an invite link (`/i/<code>` page and its join
+action), set-password's action, the platform-owner check, and the account /
+profile reads. Open to such a user: the `/confirm` link, "send the link again"
+(`verify-email/actions.ts`), signing out, and signing in itself (login,
+`/join`, Google) — signing in is not acting; whatever they reach next comes
+through the gate. Flag off: `emailConfirmOverdue` is always false, nothing
+changes.
+
+ESLint (`apps/cortex/eslint.config.mjs`) forbids importing `getCurrentUser`
+from `@platform/auth` anywhere in the app except the gate, the open flows above,
+and the two framework-free cores that run behind `requireSession()` — so a new
+action cannot skip the gate by accident.
+
+**Reasoning:** The proxy refreshes tokens and is explicitly not a security
+boundary (its header); the pages and actions are. One function those all call,
+plus a lint rule, is the closest thing to a single choke point the App Router
+has, and it keeps "who may act" in one file for the next rule (e.g. blocked
+accounts).
+
+**Not covered:** a call straight to the database (PostgREST) with the user's own
+token. Closing that needs the same rule in RLS (a migration reading
+`app_metadata` from the JWT) — a separate decision.
+
+---
+
+## 68. Joining a Business by Link Is a Request; Only Its Manager Approves
+
+**Decision:** A business (an org of kind `general` that holds no training plan
+and no shopping list — the same test as #60's contacts rule; a personal space is
+kind `personal`, so never one) gets ONE open join link, kept in the same
+`invite_links` table and opened on the same `/i/<code>` page as #64 / #65. No
+second mechanism: a new column `invite_links.purpose` (`tool` | `org_join`); an
+`org_join` row names no tool and no target (`definition_id` is now nullable;
+a CHECK fixes each purpose's shape), never expires on its own
+(`expires_at = 'infinity'`), never counts uses, and lives until a manager
+cancels it. A partial unique index allows one open `org_join` link per org;
+"new link" cancels the old one in the same call. Every #64 / #65 function
+already refuses an `org_join` link (its tool key is null), so none was changed.
+
+Opening the link and tapping "Continue" creates a PENDING REQUEST in
+`org_join_requests` (RLS on, no policies, no grants), never a membership. A
+request gives nothing: no membership, no role, no read under RLS. One row per
+(org, person): a second tap changes nothing. After a rejection the same link
+answers `declined` and writes nothing; only a NEW link (the manager's choice)
+lets that person ask again, so a refused person cannot keep pushing to the top
+of the list. At most 100 waiting requests per org (people already in do not
+count). A tap and an approval of the same person are serialized (an advisory
+lock per org + person), and a request left pending by someone added by hand
+meanwhile is closed on their next tap. An active
+member's tap answers `member` and writes nothing (the app opens the business).
+A phone-only staff account (internal address `@staff.binael.co`, #48) is
+refused (`join_staff_account`) and asked to have the manager add them; anyone
+else may ask, including someone already in another business.
+
+Only a holder of `members.manage` in THAT org reads the requests
+(`list_org_join_requests`) and approves or rejects them; anyone else gets
+"not found". Email and phone are returned only under #60's rule (an `is_admin`
+role in a business); a non-admin manager sees the name only. The phone is the
+one the app keeps on the account (`app_metadata.cortex_staff_phone`); nobody
+signs up by phone. Approval adds the person exactly as the staff tool's manual
+add does (`addMemberToOrg`): a membership plus the org's non-admin role
+("Member" exactly — never an admin role, and no fallback to another role the
+manager cannot see; without it nothing is added), the role written
+AS THE MANAGER, so the role guard (20260717000003) decides it against the
+manager's own rights. No ticket and no new guard branch: a manager who could
+not add the person by hand cannot approve them either. Someone who left comes
+back with every old role wiped (a returning last admin is refused, as in #64).
+No tool is installed, as with a manual add. Functions:
+`create_org_join_link`, `get_org_join_link` (the code itself, for the
+manager's screen and QR), `revoke_org_join_link`, `get_public_org_invite`
+(anon: business name, inviter's display name, valid or not — unknown and
+invalid look the same), `request_org_join`, `list_org_join_requests`,
+`approve_org_join_request`, `reject_org_join_request`. Migration
+`20261216000001`. Docker harness: `pnpm --filter @platform/db
+verify:org-join-sql`.
+
+**The page** is #65's `/i/<code>`: when the code is not a valid list invite it
+asks `get_public_org_invite` and shows "<inviter> invited you to join
+'<business>'", sign in / sign up (coming back with `next`), or "Continue".
+Rendering never writes; "Continue" is a server action (`requestOrgJoinAction`,
+the same identity-only door as the list join: `getActingUser`, the RLS client,
+the form sends only the code; the rules are all in `request_org_join`). A
+waiting request shows "Request sent — waiting for the manager's approval". An
+active member goes straight into the business (the org switcher's cookie). A
+phone account gets "Ask the manager to add you". Any dead link gets #65's one
+line. The joiner's active space is never touched: after approval the business
+just appears in their org switcher. Pure logic in `lib/org-join.ts`
+(`smoke:org-join`).
+
+**The manager's screen** is the staff tool's "Join by link" section
+(`?view=join`, from ☰; a banner on the employees screen when requests wait):
+the link with WhatsApp / copy / QR (`components/QrCode`), "new link" and
+"cancel link" (each after a confirmation), and the waiting requests with name,
+phone, email and Approve / Reject. Five intents (`staff.get_join_link`,
+`create_join_link`, `revoke_join_link`, `list_join_requests`,
+`decide_join_request`), always on `ctx.orgId` (a decision only for a request of the active org) and the RLS client, each one
+database function (`tools/staff/join-requests-core.ts`, `smoke:staff-join`);
+expected refusals come back as results the screen explains. The code and the
+requests (names, emails, phones) are redacted from `ai_log` (`redactInLog`).
+The staff tool stays admin-only, so a plain member never sees this screen; the
+database rule (`members.manage` in that org) is the boundary underneath.
+
+**Reasoning:** A business link is passed around (WhatsApp groups, a QR on the
+wall), so whoever holds it must not get in: the manager is the gate, every
+time. Reusing the table, the code generator, the page and the "only on a tap"
+rule keeps one mechanism to secure; writing the role as the manager reuses the
+guard that already protects manual adds, instead of opening a second door.

@@ -57,7 +57,18 @@ export function ItemForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-sm rounded-lg bg-card p-md">
+    <form
+      onSubmit={submit}
+      // Escape cancels, like the dialogs (not while saving).
+      onKeyDown={(e) => {
+        // Not while an IME is composing: there Escape cancels the composition.
+        if (e.key === "Escape" && !submitting && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+      className="flex flex-col gap-sm rounded-lg bg-card p-md"
+    >
       <WriteErrorBanner code={writeError} />
       <TextField
         label={t("shopping.itemName")}

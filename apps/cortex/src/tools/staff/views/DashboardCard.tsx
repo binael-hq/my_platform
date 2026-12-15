@@ -21,6 +21,7 @@ import { useI18n } from "@/i18n";
 import { UserIcon } from "@/components/icons";
 import { useStaffMembers } from "@/lib/query/useStaffMembers";
 import type { Member } from "../logic";
+import { fallbackName } from "@/lib/staff-email";
 
 /** Cap on preview rows so the Home card stays a fixed height (matching the other
  * preview cards) — the header count still shows the real total. */
@@ -30,9 +31,10 @@ const MAX_PREVIEW_ROWS = 4;
  * so reduced-motion users get a static (still visible) skeleton, not a pulse. */
 const SKELETON = "rounded-md bg-hairline motion-safe:animate-pulse";
 
-/** A member's display name, falling back to the email's local part when unset. */
+/** A member's display name, falling back to the email's local part (or the phone,
+ * for an internal address — #48) when unset. */
 function memberName(m: Member): string {
-  return m.displayName ?? m.email.split("@")[0] ?? "";
+  return m.displayName ?? fallbackName(m.email);
 }
 
 // The page passes userId/orgId (it called requireSession()), but this view does

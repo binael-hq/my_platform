@@ -1,8 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
+import { PasswordInput } from "@/components/PasswordInput";
+import { PasswordRules } from "@/components/PasswordRules";
+import { isPasswordStrong } from "@/lib/password-rules";
 import { signupAction, type SignupState } from "./actions";
 
 const initialState: SignupState = { error: null };
@@ -19,17 +22,23 @@ const initialState: SignupState = { error: null };
  *
  * The password field uses `autoComplete="new-password"` (not `current-password`)
  * so the browser offers to generate/store a fresh credential rather than
- * autofilling an existing one.
+ * autofilling an existing one. It is controlled so the shared password rule
+ * (lib/password-rules.ts) can show a live checklist and gate the submit; the
+ * action re-checks the same rule on the server.
  */
-export function SignupForm() {
+export function SignupForm({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(signupAction, initialState);
+  const [password, setPassword] = useState("");
+  const rulesId = useId();
 
   const fieldClass =
     "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
 
   return (
     <form action={formAction} className="flex w-full flex-col gap-md">
+      {/* Where to land after signup (#53). The action re-sanitises it. */}
+      <input type="hidden" name="next" value={next} />
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.email")}</span>
         <input
@@ -44,15 +53,17 @@ export function SignupForm() {
 
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("login.password")}</span>
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
           autoComplete="new-password"
-          dir="ltr"
+          aria-describedby={rulesId}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
           className={`${fieldClass} text-start`}
         />
       </label>
+      <PasswordRules id={rulesId} password={password} />
 
       <label className="flex flex-col gap-2xs">
         <span className="type-label text-muted">{t("signup.displayName")}</span>
@@ -71,7 +82,7 @@ export function SignupForm() {
 
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || !isPasswordStrong(password)}
         className="min-h-11 w-full rounded-md bg-accent px-md py-xs type-heading text-on-fill interactive touch-manipulation motion-safe:active:scale-[0.97]"
       >
         {pending ? t("signup.signingUp") : t("signup.submit")}

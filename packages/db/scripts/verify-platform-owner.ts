@@ -45,7 +45,11 @@ const ANON = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const SECRET = process.env.SUPABASE_SECRET_KEY;
 if (!URL || !ANON || !SECRET) throw new Error("Missing Supabase env in root .env");
 
-const PW = "123456";
+// Seeded users (seed.ts) were created before the password rule and keep
+// "123456" — signing in with it still works. Users THIS harness creates must meet
+// the platform rule (@platform/auth isPasswordStrong: 8+, upper, lower, digit).
+const SEED_PASSWORD = "123456";
+const NEW_USER_PASSWORD = "Test1234";
 const OWNER_EMAIL = "owner@platform.test";
 const NEW_ORG_NAME = "Verify Test Restaurant";
 const NEW_ADMIN_EMAIL = "firstadmin@verifyrestaurant.test";
@@ -64,11 +68,11 @@ function check(label: string, ok: boolean, detail = ""): void {
   }
 }
 
-async function signIn(email: string): Promise<{ client: SupabaseClient; userId: string }> {
+async function signIn(email: string, password: string = SEED_PASSWORD): Promise<{ client: SupabaseClient; userId: string }> {
   const client = createClient(URL!, ANON!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data, error } = await client.auth.signInWithPassword({ email, password: PW });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error || !data.user) throw new Error(`sign in ${email}: ${error?.message ?? "no user"}`);
   return { client, userId: data.user.id };
 }
@@ -105,7 +109,7 @@ async function main(): Promise<void> {
     organizationName: NEW_ORG_NAME,
     adminEmail: NEW_ADMIN_EMAIL,
     adminDisplayName: "First Admin",
-    adminPassword: PW,
+    adminPassword: NEW_USER_PASSWORD,
   });
   check(
     "owner created org + first admin",
@@ -115,7 +119,7 @@ async function main(): Promise<void> {
   const newOrgId = result.organizationId!;
 
   // The first admin can log in and only sees/manages their new org.
-  const newAdmin = await signIn(NEW_ADMIN_EMAIL);
+  const newAdmin = await signIn(NEW_ADMIN_EMAIL, NEW_USER_PASSWORD);
   check("new first-admin can log in with temp password", !!newAdmin.userId);
 
   const newAdminOrgs = await getUserOrganizations(newAdmin.client, newAdmin.userId);
@@ -146,7 +150,7 @@ async function main(): Promise<void> {
     organizationName: FORBIDDEN_ORG_NAME,
     adminEmail: FORBIDDEN_ADMIN_EMAIL,
     adminDisplayName: "Nope",
-    adminPassword: PW,
+    adminPassword: NEW_USER_PASSWORD,
   });
   check("non-owner org creation rejected (notAllowed)", denied.error === "notAllowed");
   const leakage = await admin

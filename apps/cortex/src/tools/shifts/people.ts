@@ -8,15 +8,17 @@
  * at all, so their row is hidden — never deleted (agreed).
  */
 import type { Employee, EmployeePosition, OrgMember } from "./logic";
+import { fallbackName } from "@/lib/staff-email";
 
 export interface VisibleEmployee extends Employee {
   member: OrgMember;
 }
 
-/** The member's display name, falling back to the email's local part. */
+/** The member's display name, falling back to the email's local part (or the
+ * phone, for an internal address — #48). */
 export function memberName(m: OrgMember): string {
   const name = m.displayName?.trim();
-  return name ? name : (m.email.split("@")[0] ?? m.email);
+  return name ? name : fallbackName(m.email) || m.email;
 }
 
 /** Employees still in the org, joined to their member record, A–Z by name. */
