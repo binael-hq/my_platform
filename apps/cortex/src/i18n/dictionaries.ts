@@ -628,6 +628,13 @@ const he = {
     errorNotAllowed: "רק מנהל העסק יכול לשנות את השם.",
     errorFailed: "משהו השתבש. נסה שוב.",
   },
+  // A long-press on a tool word (#75): which spaces it appears in.
+  toolSpaces: {
+    appearsIn: "{tool} מופיע ב:",
+    lockedHint: "רק מנהל יכול לשנות כאן",
+    failed: "לא הצלחנו לשנות. נסה שוב.",
+    loading: "טוען…",
+  },
   inventory: inventoryHe,
   tasks: tasksHe,
   staff: staffHe,
@@ -1194,6 +1201,12 @@ const en: Messages = {
     errorNameExists: "You already have a space with this name.",
     errorNotAllowed: "Only the business's admin can rename it.",
     errorFailed: "Something went wrong. Try again.",
+  },
+  toolSpaces: {
+    appearsIn: "{tool} appears in:",
+    lockedHint: "Only an admin can change it here",
+    failed: "Couldn't change that. Try again.",
+    loading: "Loading…",
   },
   inventory: inventoryEn,
   tasks: tasksEn,
