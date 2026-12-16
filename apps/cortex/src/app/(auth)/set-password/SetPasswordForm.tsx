@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -39,6 +38,14 @@ export function SetPasswordForm({
 }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(setPasswordAction, initialState);
+  // Saved: leave with a FULL page load (ARCHITECTURE.md #81, as login's #78) —
+  // a landing that redirects again on the server crashed Next's client router.
+  // `to` is the server-sanitised `next`. `replace`: this screen does not stay in
+  // history.
+  const leaving = Boolean(state.to);
+  useEffect(() => {
+    if (state.to) window.location.replace(state.to);
+  }, [state.to]);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -105,10 +112,10 @@ export function SetPasswordForm({
 
         <button
           type="submit"
-          disabled={pending || invalid}
+          disabled={pending || leaving || invalid}
           className="min-h-11 w-full rounded-md bg-accent px-md py-xs type-heading text-on-fill interactive touch-manipulation motion-safe:active:scale-[0.97]"
         >
-          {pending ? t("setPassword.saving") : t("setPassword.submit")}
+          {pending || leaving ? t("setPassword.saving") : t("setPassword.submit")}
         </button>
       </form>
 
@@ -137,12 +144,14 @@ export function SetPasswordForm({
           </button>
         </form>
       ) : (
-        <Link
+        // A plain <a>: skipping is also a FULL page load (#81), for the same
+        // reason as saving — `next` may redirect again on the server.
+        <a
           href={next}
           className="text-center type-label text-muted underline-offset-4 hover:text-ink hover:underline"
         >
           {t("setPassword.skipToAccount")}
-        </Link>
+        </a>
       )}
     </div>
   );
