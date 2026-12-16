@@ -17,7 +17,6 @@ import { ORG_COOKIE } from "@/lib/cookies";
 import { isReservedSpaceName, normalizeSpaceName, type SpaceNameError } from "@/lib/spaces";
 import { readMySpaces, type MySpace } from "@/lib/spaces-core";
 
-export type { MySpace };
 
 export interface MySpaces {
   /** The personal space first, then the rest earliest-joined first. */

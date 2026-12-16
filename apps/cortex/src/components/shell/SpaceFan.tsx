@@ -24,7 +24,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "@/components/icons";
 import { useI18n, type MessageKey } from "@/i18n";
 import { fanLayout, FAN_DEFAULTS } from "@/lib/space-fan";
-import { listMySpaces, renameSpace, switchSpace, type MySpace } from "@/lib/spaces.actions";
+import { listMySpaces, renameSpace, switchSpace } from "@/lib/spaces.actions";
+import type { MySpace } from "@/lib/spaces-core";
 import { useLongPress } from "@/lib/use-long-press";
 import { CreateSpacePanel, NamePanel } from "./SpacePanel";
 
