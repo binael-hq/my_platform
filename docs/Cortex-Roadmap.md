@@ -68,6 +68,7 @@ a member of a child reads nothing of the parent's.
 | 7b | auth + active-org resolution; per-page `requireSession()` guards | — | DONE, pushed |
 | 7b'' | a list is never the active org nor shown in the switcher (spaces = `personal`/`general`) | — | in progress — ARCHITECTURE.md #70, no migration |
 | 7b''' | "no organization" screen: create personal space + sign out | — | in progress — ARCHITECTURE.md #71, no migration |
+| 7f | shell spaces (plan: `docs/shell-spaces-plan.md`) — 1: the floating bar never grows past the screen | — | in progress — ARCHITECTURE.md #73, no migration |
 | 7f-2 | shell spaces 2/5: long-press Home opens the spaces fan (switch, create, rename) | — | in progress — ARCHITECTURE.md #74, no migration |
 | 7f-3 | shell spaces 3/5: long-press a tool word to pick the spaces it appears in | — | in progress — ARCHITECTURE.md #75, no migration |
 | 7f-5 | shell spaces 5/5: the store — "+" opens a list that adds tools to a chosen space | — | in progress — ARCHITECTURE.md #77, no migration ("talk to us" = soon) |
