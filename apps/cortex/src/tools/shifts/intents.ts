@@ -530,6 +530,32 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       handler: (input, ctx) => logic.addOneOffShift(input, ctx),
     }),
     defineIntent({
+      name: "shifts.assign",
+      description:
+        "Manager: put an employee on a dated shift in a position they hold (one position per shift per employee)",
+      input: z.object({
+        scheduleShiftId: z.string().min(1),
+        employeeId: z.string().min(1),
+        positionId: z.string().min(1),
+      }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.assign(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.unassign",
+      description: "Manager: take an employee off a dated shift (by the assignment id)",
+      input: z.object({ id: z.string().min(1) }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.unassign(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.change_assignment_position",
+      description: "Manager: move an assignment to another position the employee holds",
+      input: z.object({ id: z.string().min(1), positionId: z.string().min(1) }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.changeAssignmentPosition(input, ctx),
+    }),
+    defineIntent({
       name: "shifts.positions_in_schedules",
       description:
         "Manager: the positions some weekly schedule still uses (they cannot be deleted)",

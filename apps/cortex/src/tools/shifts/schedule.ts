@@ -209,3 +209,39 @@ export function shiftStaffing(
       return { positionId, required: req, assigned: got, missing: Math.max(0, req - got) };
     });
 }
+
+/** What an employee said about a dated shift (stage 2 marks are per REGULAR
+ * shift, so the dated shift's template decides):
+ *   prefer / can / cannot — they submitted (no mark = can);
+ *   none    — they did not submit for the week;
+ *   unknown — the shift has no regular shift (one-off, or its regular shift
+ *             was deleted): there is nothing to have marked. */
+export type Availability = "prefer" | "can" | "none" | "cannot" | "unknown";
+
+/** The assign sheet's group order: best first, "can't" last (still allowed). */
+export const AVAILABILITY_ORDER: readonly Availability[] = ["prefer", "can", "unknown", "none", "cannot"];
+
+export function availabilityFor(
+  employeeId: string,
+  templateId: string | null,
+  submissions: ReadonlyArray<{ id: string; employeeId: string; submittedAt: string | null }>,
+  marks: ReadonlyArray<{ submissionId: string; templateId: string; mark: "cannot" | "prefer" }>,
+): Availability {
+  if (templateId === null) return "unknown";
+  const submission = submissions.find((s) => s.employeeId === employeeId);
+  if (!submission || submission.submittedAt === null) return "none";
+  const mark = marks.find((m) => m.submissionId === submission.id && m.templateId === templateId)?.mark;
+  return mark ?? "can";
+}
+
+/** How many dated shifts each employee is assigned to this week (info only —
+ * no max alert in the pilot). */
+export function shiftsPerEmployee(assignments: readonly Assignment[]): Map<string, number> {
+  const shiftsOf = new Map<string, Set<string>>();
+  for (const a of assignments) {
+    const set = shiftsOf.get(a.employeeId) ?? new Set<string>();
+    set.add(a.scheduleShiftId);
+    shiftsOf.set(a.employeeId, set);
+  }
+  return new Map([...shiftsOf].map(([id, set]) => [id, set.size]));
+}

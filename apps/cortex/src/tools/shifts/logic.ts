@@ -380,6 +380,18 @@ export interface AddOneOffShiftInput {
   endTime: string;
 }
 
+/** Assign one employee to one position on a dated shift. */
+export interface AssignInput {
+  scheduleShiftId: string;
+  employeeId: string;
+  positionId: string;
+}
+/** Move an assignment to another position the employee holds. */
+export interface ChangeAssignmentPositionInput {
+  id: string;
+  positionId: string;
+}
+
 export interface ShiftsLogic {
   myAccess(input: ListInput, ctx: Ctx): Promise<MyAccess>;
 
@@ -432,6 +444,9 @@ export interface ShiftsLogic {
   setScheduleRequirement(input: SetScheduleRequirementInput, ctx: Ctx): Promise<ScheduleBundle>;
   deleteScheduleShift(input: IdInput, ctx: Ctx): Promise<ScheduleBundle>;
   addOneOffShift(input: AddOneOffShiftInput, ctx: Ctx): Promise<ScheduleBundle & { createdId: string }>;
+  assign(input: AssignInput, ctx: Ctx): Promise<ScheduleBundle>;
+  unassign(input: IdInput, ctx: Ctx): Promise<ScheduleBundle>;
+  changeAssignmentPosition(input: ChangeAssignmentPositionInput, ctx: Ctx): Promise<ScheduleBundle>;
 }
 
 /** The event-bus surface the logic needs (from `@platform/cortex-core`). */
@@ -718,6 +733,21 @@ export function createShiftsLogic({
       { updated_at: new Date().toISOString() },
     );
     if (rows.length === 0) throw new Error("shifts: denied");
+  }
+
+  /** The rules an assignment must keep, checked in CODE (plan §2ד: not in the
+   * DB, so taking a position away later doesn't delete old assignments):
+   * the employee is in this org's tool, has not left, and holds the position. */
+  async function assertAssignable(employeeId: string, positionId: string, ctx: Ctx) {
+    const [employee] = await db.select(EMPLOYEES_TABLE, { id: employeeId, org_id: ctx.orgId });
+    if (!employee) throw new Error("shifts: denied");
+    if (employee.left_at != null) throw new Error("shifts: employeeLeft");
+    const [link] = await db.select(EMPLOYEE_POSITIONS_TABLE, {
+      org_id: ctx.orgId,
+      employee_id: employeeId,
+      position_id: positionId,
+    });
+    if (!link) throw new Error("shifts: noSuchPosition");
   }
 
   return {
@@ -1425,6 +1455,83 @@ export function createShiftsLogic({
         end_time: input.endTime,
       });
       return { ...(await loadSchedule(weekStart, ctx)), createdId };
+    },
+
+    async assign(input, ctx) {
+      // One employee = one position per dated shift (unique in the DB). Asking
+      // again for the same pair is a no-op (a double tap); a different
+      // position for someone already on the shift is "change position".
+      const shift = await scheduleShiftRow(input.scheduleShiftId, ctx);
+      const weekStart = isoDay(shift.week_start);
+      await assertAssignable(input.employeeId, input.positionId, ctx);
+      const [already] = await db.select(ASSIGNMENTS_TABLE, {
+        org_id: ctx.orgId,
+        schedule_shift_id: input.scheduleShiftId,
+        employee_id: input.employeeId,
+      });
+      if (already) {
+        if (String(already.position_id) === input.positionId) return loadSchedule(weekStart, ctx);
+        throw new Error("shifts: alreadyOnShift");
+      }
+      const now = new Date().toISOString();
+      try {
+        await db.insert(ASSIGNMENTS_TABLE, {
+          id: safeRandomUUID(),
+          ...ownership(ctx, now),
+          schedule_id: String(shift.schedule_id),
+          schedule_shift_id: input.scheduleShiftId,
+          employee_id: input.employeeId,
+          position_id: input.positionId,
+          // RLS pins assigned_by to the caller; stamped explicitly too.
+          assigned_by: ctx.userId,
+          assigned_at: now,
+          source: "manual",
+        });
+      } catch (err) {
+        // Another device assigned the same person a moment ago (unique).
+        const [raced] = await db.select(ASSIGNMENTS_TABLE, {
+          org_id: ctx.orgId,
+          schedule_shift_id: input.scheduleShiftId,
+          employee_id: input.employeeId,
+        });
+        if (!raced) throw err;
+        // The other device put them in a different position — say so.
+        if (String(raced.position_id) !== input.positionId) throw new Error("shifts: alreadyOnShift");
+      }
+      return loadSchedule(weekStart, ctx);
+    },
+
+    async unassign(input, ctx) {
+      // A delete RLS refuses is silent — read back: still there = denied.
+      const [row] = await db.select(ASSIGNMENTS_TABLE, { id: input.id, org_id: ctx.orgId });
+      if (!row) throw new Error("shifts: denied");
+      const [shift] = await db.select(SCHEDULE_SHIFTS_TABLE, {
+        id: String(row.schedule_shift_id),
+        org_id: ctx.orgId,
+      });
+      await db.delete(ASSIGNMENTS_TABLE, { id: input.id, org_id: ctx.orgId });
+      const [still] = await db.select(ASSIGNMENTS_TABLE, { id: input.id, org_id: ctx.orgId });
+      if (still) throw new Error("shifts: denied");
+      if (!shift) throw new Error("shifts: denied");
+      return loadSchedule(isoDay(shift.week_start), ctx);
+    },
+
+    async changeAssignmentPosition(input, ctx) {
+      const [row] = await db.select(ASSIGNMENTS_TABLE, { id: input.id, org_id: ctx.orgId });
+      if (!row) throw new Error("shifts: denied");
+      await assertAssignable(String(row.employee_id), input.positionId, ctx);
+      const [updated] = await db.update(
+        ASSIGNMENTS_TABLE,
+        { id: input.id, org_id: ctx.orgId },
+        { position_id: input.positionId, updated_at: new Date().toISOString() },
+      );
+      if (!updated) throw new Error("shifts: denied");
+      const [shift] = await db.select(SCHEDULE_SHIFTS_TABLE, {
+        id: String(updated.schedule_shift_id),
+        org_id: ctx.orgId,
+      });
+      if (!shift) throw new Error("shifts: denied");
+      return loadSchedule(isoDay(shift.week_start), ctx);
     },
 
     async createSchedule(input, ctx) {

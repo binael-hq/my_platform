@@ -15,7 +15,9 @@
  *
  * Part 3: ✎ on a card opens its sheet (this week only: how many of each
  * position, name and hours, delete), and "+ One-off shift for this day".
- * Parts 4–5 add assigning, the alerts and publishing on top of this.
+ * Part 4: every position row shows who is on it (★ prefer, ✕ can't in red)
+ * and "+ Assign" (AssignSheet); a tap on a chip opens AssignmentSheet.
+ * Part 5 adds the alerts and publishing on top of this.
  * Manager only (FullScreen); RLS needs shifts.manage for every write, and a
  * draft is unreadable to anyone else.
  */
@@ -36,7 +38,15 @@ import {
   type Schedule,
   type ScheduleShift,
 } from "../schedule";
-import { visibleEmployees } from "../people";
+import { memberName, visibleEmployees } from "../people";
+import { availabilityFor } from "../schedule";
+import { useShiftEmployeePositions } from "@/lib/query/useShiftsStaff";
+import {
+  AssignSheet,
+  AssignmentSheet,
+  AvailabilityMark,
+  type PeopleIndex,
+} from "./ScheduleAssignSheets";
 import { useClockFormat } from "../clockFormat";
 import { SCHEDULE_POSITIONS_KEY, scheduleKey, useShiftSchedule } from "@/lib/query/useShiftSchedule";
 import { SHIFT_TEMPLATES_KEY, useShiftTemplates } from "@/lib/query/useShiftTemplates";
@@ -75,9 +85,12 @@ export function ScheduleScreen({
   const positionsQ = useShiftPositions();
 
   const loading = weekKey === null || scheduleQ.isLoading || templatesQ.isLoading || positionsQ.isLoading;
-  const failed = openWeeksError || scheduleQ.isError || templatesQ.isError || positionsQ.isError;
-
   const bundle = scheduleQ.bundle;
+  // A failed background refetch (e.g. after a failed write) keeps the week on
+  // screen; the error card is only for "nothing to show".
+  const failed =
+    openWeeksError || (scheduleQ.isError && !bundle) || templatesQ.isError || positionsQ.isError;
+
   const status = bundle?.schedule?.status ?? null;
 
   return (
@@ -271,6 +284,16 @@ function ScheduleDays({
   const dayLabel = `${weekdayLong(selected, locale)} ${formatDayMonth(dateOf(selectedDate), locale)}`;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addingOneOff, setAddingOneOff] = useState(false);
+  const [assigning, setAssigning] = useState<{ shiftId: string; positionId: string } | null>(null);
+  const [openAssignmentId, setOpenAssignmentId] = useState<string | null>(null);
+  const { people, failed: peopleFailed, retry: retryPeople } = usePeopleIndex(weekKey);
+  const assigningShift = assigning ? bundle.shifts.find((s) => s.id === assigning.shiftId) : undefined;
+  const openAssignment = openAssignmentId
+    ? bundle.assignments.find((a) => a.id === openAssignmentId)
+    : undefined;
+  const openAssignmentShift = openAssignment
+    ? bundle.shifts.find((s) => s.id === openAssignment.scheduleShiftId)
+    : undefined;
   // The sheet follows the cache: a shift deleted elsewhere closes it.
   const editing = editingId ? (bundle.shifts.find((s) => s.id === editingId) ?? null) : null;
 
@@ -309,6 +332,18 @@ function ScheduleDays({
         <EmptyCard titleKey="shifts.scheduleDayEmpty" />
       ) : (
         <ul className="flex flex-col gap-sm">
+          {peopleFailed ? (
+            <li role="alert" className="flex items-center gap-sm rounded-md bg-danger/10 px-sm py-xs">
+              <span className="min-w-0 flex-1 type-label text-danger">{t("shifts.peopleLoadFailed")}</span>
+              <button
+                type="button"
+                onClick={retryPeople}
+                className="min-h-9 shrink-0 rounded-pill bg-card px-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
+              >
+                {t("shifts.retry")}
+              </button>
+            </li>
+          ) : null}
           {dayShifts.map((s) => (
             <ScheduleShiftCard
               key={s.id}
@@ -318,7 +353,10 @@ function ScheduleDays({
               changed={isChangedThisWeek(s, schedule)}
               order={order}
               nameOf={nameOf}
+              people={people}
               onEdit={() => setEditingId(s.id)}
+              onAssign={(positionId) => setAssigning({ shiftId: s.id, positionId })}
+              onOpenAssignment={(id) => setOpenAssignmentId(id)}
             />
           ))}
         </ul>
@@ -342,6 +380,30 @@ function ScheduleDays({
           dayShifts={dayShifts}
           positions={sorted}
           onClose={() => setEditingId(null)}
+        />
+      ) : null}
+      {assigning && assigningShift && people ? (
+        <AssignSheet
+          key={`${assigning.shiftId}|${assigning.positionId}`}
+          weekKey={weekKey}
+          shift={assigningShift}
+          positionId={assigning.positionId}
+          positionName={nameOf.get(assigning.positionId) ?? t("shifts.unknownPosition")}
+          dayLabel={dayLabel}
+          bundle={bundle}
+          people={people}
+          onClose={() => setAssigning(null)}
+        />
+      ) : null}
+      {openAssignment && openAssignmentShift && people ? (
+        <AssignmentSheet
+          key={openAssignment.id}
+          weekKey={weekKey}
+          assignment={openAssignment}
+          shift={openAssignmentShift}
+          positions={sorted}
+          people={people}
+          onClose={() => setOpenAssignmentId(null)}
         />
       ) : null}
       {addingOneOff ? (
@@ -369,7 +431,10 @@ function ScheduleShiftCard({
   changed,
   order,
   nameOf,
+  people,
   onEdit,
+  onAssign,
+  onOpenAssignment,
 }: {
   shift: ScheduleShift;
   bundle: ScheduleBundle;
@@ -377,7 +442,11 @@ function ScheduleShiftCard({
   changed: boolean;
   order: string[];
   nameOf: Map<string, string>;
+  /** null while the employees / availability are still loading. */
+  people: PeopleIndex | null;
   onEdit: () => void;
+  onAssign: (positionId: string) => void;
+  onOpenAssignment: (assignmentId: string) => void;
 }) {
   const { t, locale } = useI18n();
   const [clockFormat] = useClockFormat(locale);
@@ -437,27 +506,110 @@ function ScheduleShiftCard({
 
       {staffing.length > 0 ? (
         <ul className="flex flex-col divide-y divide-hairline">
-          {staffing.map((p) => (
-            <li key={p.positionId} className="flex items-center justify-between gap-sm py-xs">
-              <span className="min-w-0 truncate type-body text-ink">
-                {nameOf.get(p.positionId) ?? t("shifts.unknownPosition")}
-              </span>
-              <span className={`shrink-0 type-label ${p.missing > 0 ? "text-danger" : "text-muted"}`}>
-                {t("shifts.assignedOfNeeded")
-                  .replace("{x}", String(p.assigned))
-                  .replace("{y}", String(p.required))}
-                {p.missing > 0
-                  ? ` · ${
-                      p.missing === 1
-                        ? t("shifts.missingOne")
-                        : t("shifts.missingMany").replace("{n}", String(p.missing))
-                    }`
-                  : ""}
-              </span>
-            </li>
-          ))}
+          {staffing.map((p) => {
+            const positionName = nameOf.get(p.positionId) ?? t("shifts.unknownPosition");
+            const here = bundle.assignments.filter(
+              (a) => a.scheduleShiftId === shift.id && a.positionId === p.positionId,
+            );
+            return (
+              <li key={p.positionId} className="flex flex-col gap-xs py-xs">
+                <div className="flex items-center gap-sm">
+                  <span className="min-w-0 flex-1 truncate type-body text-ink">{positionName}</span>
+                  <span className={`shrink-0 type-label ${p.missing > 0 ? "text-danger" : "text-muted"}`}>
+                    {t("shifts.assignedOfNeeded")
+                      .replace("{x}", String(p.assigned))
+                      .replace("{y}", String(p.required))}
+                    {p.missing > 0
+                      ? ` · ${
+                          p.missing === 1
+                            ? t("shifts.missingOne")
+                            : t("shifts.missingMany").replace("{n}", String(p.missing))
+                        }`
+                      : ""}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-xs">
+                  {here.map((a) => {
+                    const name = people?.name(a.employeeId) ?? "…";
+                    const availability = people?.availability(a.employeeId, shift.templateId) ?? "unknown";
+                    const left = people?.left(a.employeeId) ?? false;
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => onOpenAssignment(a.id)}
+                        className={`flex min-h-9 max-w-full items-center gap-2xs rounded-pill px-sm type-label interactive motion-safe:active:scale-[0.97] ${
+                          availability === "cannot" ? "bg-danger/10 text-danger" : "bg-hairline text-ink"
+                        }`}
+                      >
+                        <AvailabilityMark value={availability} />
+                        <span className="truncate">{name}</span>
+                        {left ? <span className="type-caption text-muted">{t("shifts.leftMark")}</span> : null}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={t("shifts.assignTo").replace("{position}", positionName)}
+                    onClick={() => onAssign(p.positionId)}
+                    disabled={people === null}
+                    className="flex min-h-9 items-center gap-2xs rounded-pill border border-dashed border-app-coral/50 px-sm type-label text-app-coral interactive motion-safe:active:scale-[0.97] disabled:opacity-60"
+                  >
+                    <PlusIcon width={14} height={14} aria-hidden />
+                    {t("shifts.assign")}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
-      ) : null}
+      ) : (
+        <p className="type-caption text-muted">{t("shifts.setNeedsToAssign")}</p>
+      )}
     </li>
   );
+}
+
+/** Names, availability and positions for the chips and the assign sheet.
+ * Names come from the manager's member list (memberName); someone who left the
+ * org is "former employee". people is null until everything has loaded;
+ * failed says one of the loads gave up (retry refetches them). */
+function usePeopleIndex(weekKey: string): { people: PeopleIndex | null; failed: boolean; retry: () => void } {
+  const { t, locale } = useI18n();
+  const employeesQ = useShiftEmployees();
+  const membersQ = useOrgMembers();
+  const linksQ = useShiftEmployeePositions();
+  const overviewQ = useWeekOverview(weekKey);
+  const overview = overviewQ.overview;
+  const failed = employeesQ.isError || membersQ.isError || linksQ.isError || overviewQ.isError;
+  const retry = () => {
+    for (const q of [employeesQ, membersQ, linksQ, overviewQ]) if (q.isError) void q.refetch();
+  };
+  if (!employeesQ.isSuccess || !membersQ.isSuccess || !linksQ.isSuccess || !overview)
+    return { people: null, failed, retry };
+
+  const memberOf = new Map(membersQ.members.map((m) => [m.userId, m]));
+  const employeeOf = new Map(employeesQ.employees.map((e) => [e.id, e]));
+  const positionsOf = new Map<string, Set<string>>();
+  for (const l of linksQ.links) {
+    const set = positionsOf.get(l.employeeId) ?? new Set<string>();
+    set.add(l.positionId);
+    positionsOf.set(l.employeeId, set);
+  }
+  const empty: ReadonlySet<string> = new Set();
+  const people: PeopleIndex = {
+    name: (id) => {
+      const employee = employeeOf.get(id);
+      const member = employee ? memberOf.get(employee.userId) : undefined;
+      return member ? memberName(member) : t("shifts.formerEmployee");
+    },
+    left: (id) => employeeOf.get(id)?.leftAt != null,
+    availability: (id, templateId) =>
+      availabilityFor(id, templateId, overview.submissions, overview.marks),
+    active: visibleEmployees(employeesQ.employees, membersQ.members, locale),
+    positionsOf: (id) => positionsOf.get(id) ?? empty,
+  };
+  return { people, failed, retry };
 }

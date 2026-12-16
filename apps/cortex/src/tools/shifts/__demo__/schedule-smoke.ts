@@ -6,6 +6,8 @@
 import { strict as assert } from "node:assert";
 import {
   addIsoDays,
+  availabilityFor,
+  shiftsPerEmployee,
   isChangedThisWeek,
   isInWeek,
   isOneOff,
@@ -113,6 +115,34 @@ check("staffing: required vs assigned per position, missing never negative", () 
     { positionId: "waiter", required: 2, assigned: 1, missing: 1 },
     { positionId: "bar", required: 0, assigned: 1, missing: 0 },
   ]);
+});
+
+check("availability: prefer / can / cannot / not submitted / one-off", () => {
+  const subs = [
+    { id: "sub1", employeeId: "e1", submittedAt: "2026-12-10T10:00:00Z" },
+    { id: "sub2", employeeId: "e2", submittedAt: "2026-12-10T10:00:00Z" },
+    { id: "sub3", employeeId: "e3", submittedAt: null }, // saved, never submitted
+  ];
+  const marks = [
+    { submissionId: "sub1", templateId: "t1", mark: "prefer" as const },
+    { submissionId: "sub2", templateId: "t1", mark: "cannot" as const },
+    { submissionId: "sub2", templateId: "t2", mark: "prefer" as const },
+  ];
+  assert.equal(availabilityFor("e1", "t1", subs, marks), "prefer");
+  assert.equal(availabilityFor("e1", "t2", subs, marks), "can", "submitted, no mark = can");
+  assert.equal(availabilityFor("e2", "t1", subs, marks), "cannot");
+  assert.equal(availabilityFor("e3", "t1", subs, marks), "none", "not submitted");
+  assert.equal(availabilityFor("e4", "t1", subs, marks), "none", "no submission at all");
+  assert.equal(availabilityFor("e1", null, subs, marks), "unknown", "one-off");
+});
+
+check("shifts per employee: distinct dated shifts", () => {
+  const a = (id: string, shift: string, emp: string) =>
+    ({ id, scheduleShiftId: shift, employeeId: emp, positionId: "p", isShiftLead: false, source: "manual" as const });
+  const m = shiftsPerEmployee([a("1", "s1", "e1"), a("2", "s2", "e1"), a("3", "s1", "e2")]);
+  assert.equal(m.get("e1"), 2);
+  assert.equal(m.get("e2"), 1);
+  assert.equal(m.get("e3"), undefined);
 });
 
 console.log(`\n${passed} checks passed`);
