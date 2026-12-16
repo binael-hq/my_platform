@@ -37,6 +37,7 @@ import { ADMIN_ONLY_DENIED, listOrgMembersWithContacts } from "@/lib/org-members
 import { safeRandomUUID, type Ctx, type CortexDb, type DbRow } from "@platform/cortex-core";
 import { isWeekOpenFor, openWeeks } from "./deadline";
 import {
+  isInWeek,
   planFromTemplates,
   type Assignment,
   type Schedule,
@@ -357,6 +358,28 @@ export interface ScheduleBundle {
   assignments: Assignment[];
 }
 
+/** Edit a dated shift for this week only (not its regular shift). */
+export interface UpdateScheduleShiftInput {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+}
+/** How many of a position a dated shift needs. 0 = not needed (no row). */
+export interface SetScheduleRequirementInput {
+  scheduleShiftId: string;
+  positionId: string;
+  count: number;
+}
+/** A one-off shift on a date of the schedule's week. */
+export interface AddOneOffShiftInput {
+  scheduleId: string;
+  date: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+}
+
 export interface ShiftsLogic {
   myAccess(input: ListInput, ctx: Ctx): Promise<MyAccess>;
 
@@ -405,6 +428,10 @@ export interface ShiftsLogic {
   getSchedule(input: WeekInput, ctx: Ctx): Promise<ScheduleBundle>;
   positionsInSchedules(input: ListInput, ctx: Ctx): Promise<{ positionIds: string[] }>;
   createSchedule(input: WeekInput, ctx: Ctx): Promise<ScheduleBundle>;
+  updateScheduleShift(input: UpdateScheduleShiftInput, ctx: Ctx): Promise<ScheduleBundle>;
+  setScheduleRequirement(input: SetScheduleRequirementInput, ctx: Ctx): Promise<ScheduleBundle>;
+  deleteScheduleShift(input: IdInput, ctx: Ctx): Promise<ScheduleBundle>;
+  addOneOffShift(input: AddOneOffShiftInput, ctx: Ctx): Promise<ScheduleBundle & { createdId: string }>;
 }
 
 /** The event-bus surface the logic needs (from `@platform/cortex-core`). */
@@ -517,6 +544,7 @@ function toSchedule(row: DbRow): Schedule {
     firstPublishedAt: row.first_published_at == null ? null : String(row.first_published_at),
     lastPublishedAt: row.last_published_at == null ? null : String(row.last_published_at),
     createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
   };
 }
 
@@ -670,6 +698,26 @@ export function createShiftsLogic({
       requirements: requirements.map(toScheduleRequirement),
       assignments: assignments.map(toAssignment),
     };
+  }
+
+  /** A dated shift of the ACTIVE org (ids come from the caller), or "denied". */
+  async function scheduleShiftRow(id: string, ctx: Ctx): Promise<DbRow> {
+    const [row] = await db.select(SCHEDULE_SHIFTS_TABLE, { id, org_id: ctx.orgId });
+    if (!row) throw new Error("shifts: denied");
+    return row;
+  }
+
+  /** Bumps a dated shift's updated_at = "changed this week" (isChangedThisWeek).
+   * Also THE write gate for the shift's requirement edits: `update` returns
+   * only rows RLS let it change, so a caller without shifts.manage stops here,
+   * before any other write. */
+  async function touchScheduleShift(id: string, ctx: Ctx) {
+    const rows = await db.update(
+      SCHEDULE_SHIFTS_TABLE,
+      { id, org_id: ctx.orgId },
+      { updated_at: new Date().toISOString() },
+    );
+    if (rows.length === 0) throw new Error("shifts: denied");
   }
 
   return {
@@ -1263,6 +1311,122 @@ export function createShiftsLogic({
       return { positionIds: flags.filter((id): id is string => id !== null) };
     },
 
+    async updateScheduleShift(input, ctx) {
+      // This week only: the regular shift (template) is never touched.
+      const rows = await db.update(
+        SCHEDULE_SHIFTS_TABLE,
+        { id: input.id, org_id: ctx.orgId },
+        {
+          name: input.name,
+          start_time: input.startTime,
+          end_time: input.endTime,
+          updated_at: new Date().toISOString(),
+        },
+      );
+      const [row] = rows;
+      if (!row) throw new Error("shifts: denied");
+      return loadSchedule(isoDay(row.week_start), ctx);
+    },
+
+    async setScheduleRequirement(input, ctx) {
+      // One call per (dated shift, position), like the regular shifts'
+      // setRequirement: 0 removes the row, else update-or-insert.
+      const shift = await scheduleShiftRow(input.scheduleShiftId, ctx);
+      const match = {
+        org_id: ctx.orgId,
+        schedule_shift_id: input.scheduleShiftId,
+        position_id: input.positionId,
+      };
+      // Asked for what is already there → no write (and no "changed" mark).
+      const [current] = await db.select(SCHEDULE_REQUIREMENTS_TABLE, match);
+      if ((current ? Number(current.required_count) : 0) === input.count) {
+        return loadSchedule(isoDay(shift.week_start), ctx);
+      }
+      await touchScheduleShift(input.scheduleShiftId, ctx);
+      const now = new Date().toISOString();
+      const updateExisting = async (id: string) =>
+        db.update(
+          SCHEDULE_REQUIREMENTS_TABLE,
+          { id, org_id: ctx.orgId },
+          { required_count: input.count, updated_at: now },
+        );
+      try {
+        const [existing] = await db.select(SCHEDULE_REQUIREMENTS_TABLE, match);
+        if (input.count === 0) {
+          if (existing) await db.delete(SCHEDULE_REQUIREMENTS_TABLE, { id: String(existing.id), org_id: ctx.orgId });
+        } else if (existing) {
+          await updateExisting(String(existing.id));
+        } else {
+          try {
+            await db.insert(SCHEDULE_REQUIREMENTS_TABLE, {
+              id: safeRandomUUID(),
+              ...ownership(ctx, now),
+              schedule_id: String(shift.schedule_id),
+              schedule_shift_id: input.scheduleShiftId,
+              position_id: input.positionId,
+              required_count: input.count,
+            });
+          } catch (err) {
+            // Another device inserted the same (shift, position) a moment ago
+            // (unique) → update that row instead.
+            const [raced] = await db.select(SCHEDULE_REQUIREMENTS_TABLE, match);
+            if (!raced) throw err;
+            await updateExisting(String(raced.id));
+          }
+        }
+      } catch (err) {
+        // Nothing changed → the shift must not stay marked "changed".
+        await db
+          .update(SCHEDULE_SHIFTS_TABLE, { id: input.scheduleShiftId, org_id: ctx.orgId }, { updated_at: shift.updated_at })
+          .catch(() => undefined);
+        throw err;
+      }
+      return loadSchedule(isoDay(shift.week_start), ctx);
+    },
+
+    async deleteScheduleShift(input, ctx) {
+      // This week only. Its requirements and assignments cascade (the screen
+      // warns how many assignments go). A delete RLS refuses removes nothing
+      // and raises nothing, so the row is read back: still there = denied.
+      const shift = await scheduleShiftRow(input.id, ctx);
+      await db.delete(SCHEDULE_SHIFTS_TABLE, { id: input.id, org_id: ctx.orgId });
+      const [still] = await db.select(SCHEDULE_SHIFTS_TABLE, { id: input.id, org_id: ctx.orgId });
+      if (still) throw new Error("shifts: denied");
+      // Marks the schedule as edited — an emptied schedule may be refilled
+      // from the regular shifts at once (createSchedule). The shift is already
+      // gone: a failure here must not report the delete as failed.
+      await db
+        .update(
+          SCHEDULES_TABLE,
+          { id: String(shift.schedule_id), org_id: ctx.orgId },
+          { updated_at: new Date().toISOString() },
+        )
+        .catch((err: unknown) => console.error("[shifts] schedule touch after delete failed", err));
+      return loadSchedule(isoDay(shift.week_start), ctx);
+    },
+
+    async addOneOffShift(input, ctx) {
+      // A shift that exists only this week (no regular shift). Its created_at
+      // is later than the schedule's, which is what marks it "one-off".
+      const [schedule] = await db.select(SCHEDULES_TABLE, { id: input.scheduleId, org_id: ctx.orgId });
+      if (!schedule) throw new Error("shifts: denied");
+      const weekStart = isoDay(schedule.week_start);
+      if (!isInWeek(input.date, weekStart)) throw new Error("shifts: dateOutsideWeek");
+      const createdId = safeRandomUUID();
+      await db.insert(SCHEDULE_SHIFTS_TABLE, {
+        id: createdId,
+        ...ownership(ctx, new Date().toISOString()),
+        schedule_id: input.scheduleId,
+        week_start: weekStart,
+        shift_date: input.date,
+        template_id: null,
+        name: input.name,
+        start_time: input.startTime,
+        end_time: input.endTime,
+      });
+      return { ...(await loadSchedule(weekStart, ctx)), createdId };
+    },
+
     async createSchedule(input, ctx) {
       // "Create the schedule from the regular shifts": a DRAFT for the week,
       // one dated shift per template, each template's requirements copied. A
@@ -1284,7 +1448,10 @@ export function createShiftsLogic({
       const existing = await loadSchedule(input.weekStart, ctx);
       if (existing.schedule) {
         const age = Date.now() - Date.parse(existing.schedule.createdAt);
-        if (existing.shifts.length > 0 || !(age > STALE_EMPTY_MS)) return existing;
+        // Emptied by the manager (a shift was deleted → updated_at moved) = a
+        // deliberate "fill from the regular shifts", allowed at once.
+        const emptied = Date.parse(existing.schedule.updatedAt) > Date.parse(existing.schedule.createdAt);
+        if (existing.shifts.length > 0 || !(age > STALE_EMPTY_MS || emptied)) return existing;
       }
 
       const templates = (await db.select(TEMPLATES_TABLE, { org_id: ctx.orgId })).map(toTemplate);
@@ -1301,6 +1468,17 @@ export function createShiftsLogic({
       if (existing.schedule) {
         scheduleId = existing.schedule.id;
         stamp = existing.schedule.createdAt;
+        // CLAIM the fill (compare-and-swap on updated_at): of two calls filling
+        // the same empty schedule at once, only the one whose update still
+        // matches the updated_at it read gets a row back; the other returns
+        // the schedule as it is (the screen refetches) instead of copying
+        // every shift a second time.
+        const claimed = await db.update(
+          SCHEDULES_TABLE,
+          { id: scheduleId, org_id: ctx.orgId, updated_at: existing.schedule.updatedAt },
+          { updated_at: new Date().toISOString() },
+        );
+        if (claimed.length === 0) return loadSchedule(input.weekStart, ctx);
       } else {
         scheduleId = safeRandomUUID();
         stamp = new Date().toISOString();

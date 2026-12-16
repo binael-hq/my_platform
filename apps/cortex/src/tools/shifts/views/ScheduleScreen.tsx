@@ -13,7 +13,9 @@
  *                    "changed this week" / "one-off", assigned/needed, and a
  *                    row per position ("0/2 · missing 2").
  *
- * Parts 3–5 add editing, assigning, the alerts and publishing on top of this.
+ * Part 3: ✎ on a card opens its sheet (this week only: how many of each
+ * position, name and hours, delete), and "+ One-off shift for this day".
+ * Parts 4–5 add assigning, the alerts and publishing on top of this.
  * Manager only (FullScreen); RLS needs shifts.manage for every write, and a
  * draft is unreadable to anyone else.
  */
@@ -45,6 +47,8 @@ import { StatusLine } from "./WeekSettingsSheet";
 import { WeekSwitch, chosenWeek, useThisWeek, weekOptions } from "./WeekSwitch";
 import { JoinBanner } from "./JoinBanner";
 import { EmptyCard, SKELETON, ToolHeader, WriteErrorBanner, useMounted, type WriteErrorCode } from "./shared";
+import { AddOneOffSheet, EditScheduleShiftSheet } from "./ScheduleShiftSheets";
+import { ComposeIcon, PlusIcon } from "@/components/icons";
 
 export function ScheduleScreen({
   orgId,
@@ -104,11 +108,22 @@ export function ScheduleScreen({
             <li key={i} className={`h-28 ${SKELETON}`} />
           ))}
         </ul>
-      ) : bundle.schedule === null || bundle.shifts.length === 0 ? (
-        // No schedule — or an EMPTY one (a create that failed half-way): the
-        // server fills an empty schedule on "create". Keyed by week: a "creating…" or an error never carries to another week.
+      ) : bundle.schedule === null ? (
+        // Keyed by week: a "creating…" or an error never carries to another week.
         <NoSchedule key={weekKey} weekKey={weekKey} hasTemplates={templatesQ.templates.length > 0} />
       ) : (
+        <>
+          {/* A schedule with NO shifts (emptied by the manager, or a create
+              that failed half-way): still a schedule — the days and "+ one-off"
+              stay — with an explicit "fill from the regular shifts". */}
+          {bundle.shifts.length === 0 ? (
+            <NoSchedule
+              key={`${weekKey}|empty`}
+              weekKey={weekKey}
+              hasTemplates={templatesQ.templates.length > 0}
+              empty
+            />
+          ) : null}
         <ScheduleDays
           weekKey={weekKey}
           thisWeek={thisWeek}
@@ -118,13 +133,23 @@ export function ScheduleScreen({
           onDayChange={onDayChange}
           positions={positionsQ.positions}
         />
+        </>
       )}
     </>
   );
 }
 
 /** No schedule for the week yet: the submission status + "create". */
-function NoSchedule({ weekKey, hasTemplates }: { weekKey: string; hasTemplates: boolean }) {
+function NoSchedule({
+  weekKey,
+  hasTemplates,
+  empty = false,
+}: {
+  weekKey: string;
+  hasTemplates: boolean;
+  /** The schedule exists but has no shifts → "fill", not "create". */
+  empty?: boolean;
+}) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const mounted = useMounted();
@@ -174,7 +199,7 @@ function NoSchedule({ weekKey, hasTemplates }: { weekKey: string; hasTemplates: 
 
   return (
     <>
-      {status && submitted !== null ? (
+      {!empty && status && submitted !== null ? (
         <div className="flex items-center justify-between gap-sm rounded-lg bg-card px-md py-sm">
           <StatusLine status={status} fmtTime={fmtTime} />
           {people.length > 0 ? (
@@ -189,14 +214,22 @@ function NoSchedule({ weekKey, hasTemplates }: { weekKey: string; hasTemplates: 
       <WriteErrorBanner code={error} />
       {hasTemplates ? (
         <div className="flex flex-col items-center gap-sm rounded-lg bg-card px-lg py-xl text-center">
-          <p className="type-heading text-ink">{t("shifts.noScheduleTitle")}</p>
+          <p className="type-heading text-ink">
+            {t(empty ? "shifts.emptyScheduleTitle" : "shifts.noScheduleTitle")}
+          </p>
           <button
             type="button"
             disabled={creating}
             onClick={() => void create()}
             className="min-h-11 rounded-pill bg-app-coral px-lg type-label text-on-fill interactive motion-safe:active:scale-[0.97] disabled:opacity-60"
           >
-            {t(creating ? "shifts.creatingSchedule" : "shifts.createSchedule")}
+            {t(
+              creating
+                ? "shifts.creatingSchedule"
+                : empty
+                  ? "shifts.fillFromTemplates"
+                  : "shifts.createSchedule",
+            )}
           </button>
           <p className="max-w-[32ch] type-caption text-muted">{t("shifts.scheduleCopyNote")}</p>
         </div>
@@ -235,6 +268,11 @@ function ScheduleDays({
   const nameOf = new Map(sorted.map((p) => [p.id, p.name]));
 
   const dayShifts = bundle.shifts.filter((s) => s.date === selectedDate).sort(compareShifts);
+  const dayLabel = `${weekdayLong(selected, locale)} ${formatDayMonth(dateOf(selectedDate), locale)}`;
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [addingOneOff, setAddingOneOff] = useState(false);
+  // The sheet follows the cache: a shift deleted elsewhere closes it.
+  const editing = editingId ? (bundle.shifts.find((s) => s.id === editingId) ?? null) : null;
 
   return (
     <>
@@ -248,7 +286,10 @@ function ScheduleDays({
               role="tab"
               aria-selected={active}
               aria-label={`${weekdayLong(wd, locale)} ${formatDayMonth(dateOf(iso), locale)}`}
-              onClick={() => onDayChange(wd)}
+              onClick={() => {
+                setEditingId(null);
+                onDayChange(wd);
+              }}
               className={`flex h-12 flex-col items-center justify-center rounded-lg interactive motion-safe:active:scale-[0.97] ${
                 active ? "bg-app-coral text-on-fill" : "bg-card text-ink"
               }`}
@@ -262,9 +303,7 @@ function ScheduleDays({
         })}
       </div>
 
-      <h2 className="type-label text-ink">
-        {weekdayLong(selected, locale)} {formatDayMonth(dateOf(selectedDate), locale)}
-      </h2>
+      <h2 className="type-label text-ink">{dayLabel}</h2>
 
       {dayShifts.length === 0 ? (
         <EmptyCard titleKey="shifts.scheduleDayEmpty" />
@@ -279,10 +318,46 @@ function ScheduleDays({
               changed={isChangedThisWeek(s, schedule)}
               order={order}
               nameOf={nameOf}
+              onEdit={() => setEditingId(s.id)}
             />
           ))}
         </ul>
       )}
+
+      <button
+        type="button"
+        onClick={() => setAddingOneOff(true)}
+        className="flex min-h-11 items-center justify-center gap-xs rounded-lg border border-dashed border-hairline type-label text-app-coral interactive motion-safe:active:scale-[0.97]"
+      >
+        <PlusIcon width={16} height={16} aria-hidden />
+        {t("shifts.addOneOff")}
+      </button>
+
+      {editing ? (
+        <EditScheduleShiftSheet
+          key={editing.id}
+          weekKey={weekKey}
+          shift={editing}
+          bundle={bundle}
+          dayShifts={dayShifts}
+          positions={sorted}
+          onClose={() => setEditingId(null)}
+        />
+      ) : null}
+      {addingOneOff ? (
+        <AddOneOffSheet
+          weekKey={weekKey}
+          scheduleId={schedule.id}
+          date={selectedDate}
+          dateLabel={dayLabel}
+          dayShifts={dayShifts}
+          onAdded={(id) => {
+            setAddingOneOff(false);
+            setEditingId(id);
+          }}
+          onClose={() => setAddingOneOff(false)}
+        />
+      ) : null}
     </>
   );
 }
@@ -294,6 +369,7 @@ function ScheduleShiftCard({
   changed,
   order,
   nameOf,
+  onEdit,
 }: {
   shift: ScheduleShift;
   bundle: ScheduleBundle;
@@ -301,6 +377,7 @@ function ScheduleShiftCard({
   changed: boolean;
   order: string[];
   nameOf: Map<string, string>;
+  onEdit: () => void;
 }) {
   const { t, locale } = useI18n();
   const [clockFormat] = useClockFormat(locale);
@@ -332,6 +409,7 @@ function ScheduleShiftCard({
             </span>
           ) : null}
         </div>
+        <div className="flex shrink-0 items-center gap-xs">
         {needed > 0 ? (
           <span
             className={`shrink-0 rounded-pill px-sm py-2xs type-caption ${
@@ -345,6 +423,16 @@ function ScheduleShiftCard({
         ) : (
           <span className="shrink-0 type-caption text-muted">{t("shifts.needNotSet")}</span>
         )}
+          <button
+            type="button"
+            aria-label={t("shifts.editForThisWeek").replace("{name}", shift.name)}
+            aria-haspopup="dialog"
+            onClick={onEdit}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-hairline text-muted interactive motion-safe:active:scale-[0.97]"
+          >
+            <ComposeIcon width={16} height={16} />
+          </button>
+        </div>
       </div>
 
       {staffing.length > 0 ? (

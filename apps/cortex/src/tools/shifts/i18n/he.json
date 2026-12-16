@@ -223,5 +223,22 @@
   "unknownPosition": "תפקיד שנמחק",
   "missingOne": "חסר 1",
   "missingMany": "חסרים {n}",
-  "positionInSchedule": "לא ניתן למחוק: התפקיד משמש בסידור עבודה."
+  "positionInSchedule": "לא ניתן למחוק: התפקיד משמש בסידור עבודה.",
+  "editForThisWeek": "{name} — לשבוע הזה",
+  "thisWeekOnlyNote": "השינויים כאן לשבוע הזה בלבד. המשמרת הקבועה לא משתנה.",
+  "peopleNeededTitle": "כמה צריך מכל תפקיד",
+  "nameAndHoursTitle": "שם ושעות",
+  "decreaseFor": "פחות {name}",
+  "increaseFor": "עוד {name}",
+  "deleteForThisWeek": "מחק לשבוע הזה",
+  "confirmDeleteForWeek": "למחוק את {name} מהסידור של השבוע הזה?",
+  "confirmDeleteForWeekYes": "כן, מחק",
+  "assignmentsGoOne": "שיבוץ אחד יימחק.",
+  "assignmentsGoMany": "{n} שיבוצים יימחקו.",
+  "addOneOff": "משמרת חד-פעמית ליום הזה",
+  "addOneOffTitle": "משמרת חד-פעמית · {date}",
+  "oneOffNote": "המשמרת תהיה רק ביום הזה, ולא תתווסף למשמרות הקבועות.",
+  "deleting": "מוחק…",
+  "emptyScheduleTitle": "אין משמרות בסידור הזה",
+  "fillFromTemplates": "מלא מהמשמרות הקבועות"
 }

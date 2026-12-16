@@ -68,6 +68,7 @@ const schedule = z.object({
   firstPublishedAt: z.string().nullable(),
   lastPublishedAt: z.string().nullable(),
   createdAt: z.string(),
+  updatedAt: z.string(),
 });
 const scheduleShift = z.object({
   id: z.string(),
@@ -480,6 +481,53 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       input: scheduleWeekInput,
       output: scheduleBundle,
       handler: (input, ctx) => logic.getSchedule(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.update_schedule_shift",
+      description:
+        "Manager: change a dated shift's name and hours for THIS WEEK only (the regular shift is not changed)",
+      input: z.object({ id: z.string().min(1), name: shiftName, startTime: hhmm, endTime: hhmm }).refine(
+        (v) => v.startTime !== v.endTime,
+        { message: "start and end must differ" },
+      ),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.updateScheduleShift(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.set_schedule_requirement",
+      description:
+        "Manager: how many people of a position a dated shift needs, this week only (0 = not needed)",
+      input: z.object({
+        scheduleShiftId: z.string().min(1),
+        positionId: z.string().min(1),
+        count: z.number().int().min(0).max(REQUIRED_MAX),
+      }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.setScheduleRequirement(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.delete_schedule_shift",
+      description:
+        "Manager: remove a dated shift from this week's schedule (its requirements and assignments go with it)",
+      input: z.object({ id: z.string().min(1) }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.deleteScheduleShift(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.add_one_off_shift",
+      description:
+        "Manager: add a one-off shift on a date (YYYY-MM-DD) of a schedule's week, with a name and hours",
+      input: z
+        .object({
+          scheduleId: z.string().min(1),
+          date: isoDay.refine(isRealIsoDay, { message: "not a date" }),
+          name: shiftName,
+          startTime: hhmm,
+          endTime: hhmm,
+        })
+        .refine((v) => v.startTime !== v.endTime, { message: "start and end must differ" }),
+      output: scheduleBundle.extend({ createdId: z.string() }),
+      handler: (input, ctx) => logic.addOneOffShift(input, ctx),
     }),
     defineIntent({
       name: "shifts.positions_in_schedules",

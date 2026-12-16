@@ -223,5 +223,22 @@
   "unknownPosition": "Deleted position",
   "missingOne": "1 missing",
   "missingMany": "{n} missing",
-  "positionInSchedule": "Can't delete: a work schedule uses this position."
+  "positionInSchedule": "Can't delete: a work schedule uses this position.",
+  "editForThisWeek": "{name} — this week",
+  "thisWeekOnlyNote": "Changes here are for this week only. The regular shift stays as it is.",
+  "peopleNeededTitle": "People needed per position",
+  "nameAndHoursTitle": "Name and hours",
+  "decreaseFor": "One less {name}",
+  "increaseFor": "One more {name}",
+  "deleteForThisWeek": "Delete for this week",
+  "confirmDeleteForWeek": "Delete {name} from this week's schedule?",
+  "confirmDeleteForWeekYes": "Yes, delete",
+  "assignmentsGoOne": "1 assignment will be removed.",
+  "assignmentsGoMany": "{n} assignments will be removed.",
+  "addOneOff": "One-off shift for this day",
+  "addOneOffTitle": "One-off shift · {date}",
+  "oneOffNote": "It exists only on this day and is not added to the regular shifts.",
+  "deleting": "Deleting…",
+  "emptyScheduleTitle": "This schedule has no shifts",
+  "fillFromTemplates": "Fill from the regular shifts"
 }

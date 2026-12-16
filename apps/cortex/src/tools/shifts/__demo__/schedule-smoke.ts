@@ -66,6 +66,7 @@ check("plan: one dated shift per template, in date/start order, requirements cop
 const schedule: Schedule = {
   id: "sch", weekStart: WEEK, status: "draft", firstPublishedAt: null, lastPublishedAt: null,
   createdAt: "2026-12-15T21:00:00.000Z",
+  updatedAt: "2026-12-15T21:00:00.000Z",
 };
 const shift: ScheduleShift = {
   id: "s1", scheduleId: "sch", date: WEEK, templateId: "t-morn-sun",

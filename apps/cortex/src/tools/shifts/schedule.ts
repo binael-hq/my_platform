@@ -28,6 +28,9 @@ export interface Schedule {
   /** ISO instant. The shifts copied from the regular shifts carry this exact
    * created_at too — that is how a later (one-off) shift is told apart. */
   createdAt: string;
+  /** ISO instant — bumped when a shift is deleted from it (an EMPTY schedule
+   * the manager emptied is told apart from a create still filling it). */
+  updatedAt: string;
 }
 
 /** A shift on a real date in a schedule (a shift_schedule_shifts row). */
