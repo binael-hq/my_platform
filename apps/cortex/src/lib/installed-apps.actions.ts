@@ -2,8 +2,7 @@
 
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createCortexAdminClient } from "@/lib/supabase/admin";
-import { installAppFor } from "@/lib/installed-apps-core";
+import { installAppFor, uninstallAppFor } from "@/lib/installed-apps-core";
 
 // SECURITY: identity ALWAYS comes from requireSession() (the session cookie),
 // NEVER from the caller. Reads go through the RLS-scoped client; writes go through
@@ -50,24 +49,5 @@ export async function installApp(appKey: string): Promise<void> {
 /** Uninstall an app for the current user in their active org. No-op if absent. */
 export async function uninstallApp(appKey: string): Promise<void> {
   const { userId, orgId } = await requireSession();
-  const admin = createCortexAdminClient();
-
-  const defRes = await admin
-    .from("app_definitions")
-    .select("id")
-    .eq("key", appKey)
-    .maybeSingle();
-  if (defRes.error) throw new Error(`uninstallApp (definition): ${defRes.error.message}`);
-  if (!defRes.data) return; // unknown app: nothing to remove
-  const definitionId = (defRes.data as { id: string }).id;
-
-  // Service bypasses RLS: the owner_id + org_id filters confine the delete to the
-  // caller's own row. Never delete by a client-supplied owner.
-  const del = await admin
-    .from("app_instances")
-    .delete()
-    .eq("owner_id", userId)
-    .eq("org_id", orgId)
-    .eq("definition_id", definitionId);
-  if (del.error) throw new Error(`uninstallApp (delete): ${del.error.message}`);
+  await uninstallAppFor(userId, orgId, appKey);
 }

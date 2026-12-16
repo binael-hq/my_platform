@@ -34,3 +34,32 @@ export async function installAppFor(userId: string, orgId: string, appKey: strin
   );
   if (ins.error) throw new Error(`installApp (insert): ${ins.error.message}`);
 }
+
+/**
+ * Remove a tool for one user in one org — the delete behind `uninstallApp`
+ * and the tool-spaces panel (#75). Deletes ONLY that user's install row
+ * (`app_instances`); the tool's data stays, exactly as before. Same rules as
+ * installAppFor: server-only, identity derived by the caller. No-op if absent.
+ */
+export async function uninstallAppFor(userId: string, orgId: string, appKey: string): Promise<void> {
+  const admin = createCortexAdminClient();
+
+  const defRes = await admin
+    .from("app_definitions")
+    .select("id")
+    .eq("key", appKey)
+    .maybeSingle();
+  if (defRes.error) throw new Error(`uninstallApp (definition): ${defRes.error.message}`);
+  if (!defRes.data) return; // unknown app: nothing to remove
+  const definitionId = (defRes.data as { id: string }).id;
+
+  // Service bypasses RLS: the owner_id + org_id filters confine the delete to the
+  // caller's own row. Never delete by a client-supplied owner.
+  const del = await admin
+    .from("app_instances")
+    .delete()
+    .eq("owner_id", userId)
+    .eq("org_id", orgId)
+    .eq("definition_id", definitionId);
+  if (del.error) throw new Error(`uninstallApp (delete): ${del.error.message}`);
+}

@@ -213,10 +213,30 @@ body {
   animation: ds-panel-down 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Edit mode (#75): the tool words wiggle while their spaces are being set,
+ * like home-screen icons. Two phases so neighbours don't move in step. */
+@keyframes ds-wiggle {
+  0%,
+  100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.5deg);
+  }
+}
+
+.ds-wiggle {
+  animation: ds-wiggle 0.28s ease-in-out infinite;
+}
+.ds-wiggle:nth-child(even) {
+  animation-delay: -0.14s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ds-backdrop,
   .ds-sheet,
-  .ds-panel {
+  .ds-panel,
+  .ds-wiggle {
     animation: none;
   }
 }

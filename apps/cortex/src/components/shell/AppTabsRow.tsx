@@ -6,16 +6,19 @@
  * the INSTALLED apps (passed in, already resolved from the registry): "הכל" →
  * Home, one chip per installed app → its page, and a trailing "+" → the catalog.
  * The selected (dark) chip is derived from the current route. Long-pressing (or
- * right-clicking / pressing Delete on) an installed chip opens a small menu,
- * anchored to that chip, to uninstall it. The row scrolls horizontally (RTL)
- * with the scrollbar hidden.
+ * right-clicking / pressing Delete on) an installed chip makes every tool word
+ * wiggle and opens a small floating panel under it, "<tool> appears in:", with
+ * a word per space of the user to turn it on or off there (#75) — removing it
+ * from the current space is unchecking that space. No backdrop: a tap outside
+ * the panel or Escape closes it. The row scrolls horizontally (RTL) with the
+ * scrollbar hidden.
  */
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { PinIcon, PlusIcon } from "@/components/icons";
+import { usePathname } from "next/navigation";
+import { PlusIcon } from "@/components/icons";
 import { useI18n } from "@/i18n";
-import { isPinned, togglePin, useAppInstaller } from "@/lib/installed-apps";
+import { ToolSpacesPanel } from "./ToolSpacesPanel";
 
 export interface ToolTab {
   id: string;
@@ -31,10 +34,10 @@ const CHIP_BASE =
   "inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md px-lg py-2xs touch-manipulation interactive motion-safe:active:scale-[0.97]";
 
 const LONG_PRESS_MS = 500;
-/** Gap between a chip and its popover, and a rough popover height for the
+/** Gap between a chip and its panel, and a rough panel height for the
  * below/above flip decision. */
 const MENU_GAP = 6;
-const MENU_EST_HEIGHT = 44;
+const MENU_EST_HEIGHT = 170;
 
 /** Where the open menu is anchored — the target chip's viewport geometry. */
 interface MenuAnchor {
@@ -49,8 +52,6 @@ interface MenuAnchor {
 export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
   const { t } = useI18n();
   const pathname = usePathname();
-  const router = useRouter();
-  const { uninstall } = useAppInstaller();
 
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -78,15 +79,32 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     }
   };
 
-  // Close the popover on Escape.
+  // Close the panel on Escape, and on a press anywhere outside it (a document
+  // listener, not a full-screen catcher: nothing covers the page).
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMenu(null);
     };
+    const onDown = (e: PointerEvent) => {
+      if (!panelRef.current?.contains(e.target as Node)) setMenu(null);
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
   }, [menu]);
+
+  // A route change (e.g. removing the tool from the space you are on sends you
+  // home) closes the panel.
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (pathname !== menuPath) {
+    setMenuPath(pathname);
+    setMenu(null);
+  }
 
   // Cancel a pending long-press timer if the row unmounts mid-press (e.g. a chip
   // held while the shell navigates to a full-bleed route) so it can't fire
@@ -144,8 +162,8 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
             role="tab"
             aria-selected={active}
             className={`${CHIP_BASE} ${active ? "bg-accent text-on-fill type-heading" : "bg-hairline text-ink type-heading"} ${
-              menuOpen ? "ring-2 ring-danger" : ""
-            }`}
+              menuOpen ? "ring-2 ring-accent" : ""
+            } ${menu && !tab.system ? "ds-wiggle" : ""} select-none [-webkit-touch-callout:none]`}
             onClick={(e) => {
               if (suppressClick.current) {
                 e.preventDefault();
@@ -197,70 +215,28 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
       </Link>
 
       {menu ? (
-        <>
-          {/* Outside-press catcher — closes the menu. */}
-          <button
-            type="button"
-            aria-label={t("common.close")}
-            className="fixed inset-0 z-40 cursor-default touch-manipulation"
-            onClick={() => setMenu(null)}
+        // The panel, anchored to (and centered on) the target chip. Fixed
+        // position so the row's horizontal overflow never clips it and the row
+        // layout never shifts. The centering `translateX(-50%)` lives on this
+        // OUTER wrapper, which is NOT animated, while the `ds-panel` entrance
+        // (which animates `transform`) lives on the inner panel — split, they
+        // compose: centered from the first frame. Kept inside the screen.
+        <div
+          ref={panelRef}
+          className="fixed z-50"
+          style={{
+            left: Math.min(Math.max(menu.centerX, 136), (typeof window === "undefined" ? 0 : window.innerWidth) - 136),
+            top: placeAbove ? menu.top - MENU_GAP : menu.bottom + MENU_GAP,
+            transform: placeAbove ? "translate(-50%, -100%)" : "translateX(-50%)",
+          }}
+        >
+          <ToolSpacesPanel
+            appKey={menu.id}
+            label={menu.label}
+            route={menu.route}
+            onDone={() => setMenu(null)}
           />
-          {/* Small popover anchored to (and centered on) the target chip. Fixed
-              position so the row's horizontal overflow never clips it and the
-              row layout never shifts.
-
-              The centering `translateX(-50%)` lives on this OUTER wrapper, which
-              is NOT animated — while the `ds-panel` entrance animation (which
-              animates `transform`) lives on the INNER element. If both were on
-              one element, the keyframes would override the inline centering for
-              the animation's duration, so it would paint off-center and then snap
-              into place. Split, they compose: centered from the very first frame,
-              with only the vertical drop-in animating. */}
-          <div
-            className="fixed z-50"
-            style={{
-              left: menu.centerX,
-              top: placeAbove ? menu.top - MENU_GAP : menu.bottom + MENU_GAP,
-              transform: placeAbove ? "translate(-50%, -100%)" : "translateX(-50%)",
-            }}
-          >
-            <div
-              role="menu"
-              aria-label={menu.label}
-              className="ds-panel flex flex-col rounded-lg bg-card p-2xs shadow-lifted"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  togglePin(menu.id);
-                  setMenu(null);
-                }}
-                className="inline-flex items-center gap-2xs whitespace-nowrap rounded-md px-sm py-2xs type-label text-ink touch-manipulation interactive"
-              >
-                <PinIcon width={16} height={16} />
-                {t(isPinned(menu.id) ? "apps.unpin" : "apps.pin")}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  // Capture the removed tool's route BEFORE clearing the menu, so we
-                  // can tell whether we're currently ON that tool's page. If we are,
-                  // its page is about to lose its chip and context — go home. If not,
-                  // stay put; only the chip disappears.
-                  const removedRoute = menu.route;
-                  uninstall(menu.id);
-                  setMenu(null);
-                  if (pathname === removedRoute) router.push("/");
-                }}
-                className="whitespace-nowrap rounded-md px-sm py-2xs type-label text-danger touch-manipulation interactive"
-              >
-                {t("apps.remove")}
-              </button>
-            </div>
-          </div>
-        </>
+        </div>
       ) : null}
       </div>
     </div>
