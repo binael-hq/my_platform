@@ -463,10 +463,6 @@ const he = {
     platformAdmin: "ניהול מערכת",
     // Create a new organization (next to the org switcher). Error keys map 1:1 from
     // createOrganizationForCurrentUser in @platform/auth; same never-render-raw rule.
-    createOrgTitle: "צור ארגון חדש",
-    createOrgPlaceholder: "שם הארגון החדש",
-    createOrgSubmit: "צור ארגון",
-    createOrgSubmitting: "יוצר…",
     createOrgInvalidName: "יש להזין שם ארגון",
     createOrgNotAllowed: "אינך מורשה ליצור ארגון",
     createOrgNameExists: "כבר יש לך ארגון בשם הזה",
@@ -624,6 +620,8 @@ const he = {
     save: "שמור",
     saving: "שומר…",
     switchFailed: "לא הצלחנו לעבור למרחב הזה. נסה שוב.",
+    loading: "טוען…",
+    loadFailed: "לא הצלחנו לטעון את המרחבים",
     errorEmpty: "צריך לכתוב שם.",
     errorTooLong: "השם ארוך מדי.",
     errorNameExists: "כבר יש לך מרחב בשם הזה.",
@@ -1041,10 +1039,6 @@ const en: Messages = {
     platformAdmin: "Platform admin",
     // Create a new organization (next to the org switcher). Error keys map 1:1 from
     // createOrganizationForCurrentUser in @platform/auth; same never-render-raw rule.
-    createOrgTitle: "Create a new organization",
-    createOrgPlaceholder: "New organization name",
-    createOrgSubmit: "Create organization",
-    createOrgSubmitting: "Creating…",
     createOrgInvalidName: "Please enter an organization name",
     createOrgNotAllowed: "You're not allowed to create an organization",
     createOrgNameExists: "You already have an organization with this name",
@@ -1200,6 +1194,8 @@ const en: Messages = {
     save: "Save",
     saving: "Saving…",
     switchFailed: "Couldn't switch to this space. Try again.",
+    loading: "Loading…",
+    loadFailed: "Couldn't load your spaces",
     errorEmpty: "Enter a name.",
     errorTooLong: "That name is too long.",
     errorNameExists: "You already have a space with this name.",

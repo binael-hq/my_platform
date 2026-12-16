@@ -6,7 +6,7 @@
  * No network, no database — lib/spaces.ts is pure.
  */
 import assert from "node:assert/strict";
-import { isSpaceKind, normalizeSpaceName, pickActiveOrg, SPACE_NAME_MAX, type ActiveOrgCandidate } from "../spaces";
+import { isReservedSpaceName, isSpaceKind, normalizeSpaceName, pickActiveOrg, SPACE_NAME_MAX, type ActiveOrgCandidate } from "../spaces";
 
 let passed = 0;
 function check(name: string, fn: () => void): void {
@@ -76,6 +76,12 @@ check("a space name is trimmed, never empty, at most the database's length (#74)
   assert.deepEqual(normalizeSpaceName(42), { ok: false, error: "empty" });
   assert.equal(normalizeSpaceName("א".repeat(SPACE_NAME_MAX)).ok, true);
   assert.deepEqual(normalizeSpaceName("א".repeat(SPACE_NAME_MAX + 1)), { ok: false, error: "tooLong" });
+});
+
+check("'כללי' / 'General' are reserved for the personal space", () => {
+  assert.equal(isReservedSpaceName(" כללי "), true);
+  assert.equal(isReservedSpaceName("GENERAL"), true);
+  assert.equal(isReservedSpaceName("כללי 2"), false);
 });
 
 console.log(`\n${passed} checks passed`);

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, useTransition, type CSSProperties } from "
 import { useI18n, type MessageKey } from "@/i18n";
 import { createOrgAction } from "@/app/(app)/profile/s/[key]/create-org.actions";
 import { switchSpace } from "@/lib/spaces.actions";
+import { ORG_COOKIE, setPreferenceCookie } from "@/lib/cookies";
 
 export const PANEL_CLASS =
   "ds-panel flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-xs rounded-lg border border-hairline bg-card p-sm shadow-lifted";
@@ -110,11 +111,22 @@ export function NamePanel({
 export async function createSpaceAndEnter(name: string): Promise<MessageKey | null> {
   const fd = new FormData();
   fd.set("organizationName", name);
-  const res = await createOrgAction({ error: null, createdOrgId: null }, fd);
-  if (res.error) return res.error;
-  if (!res.createdOrgId) return "spaces.errorFailed";
-  const sw = await switchSpace(res.createdOrgId);
-  if (!sw.ok) return "spaces.switchFailed";
+  // Never throws: a failed request (offline, server error) becomes one
+  // translated line in the panel, not the error screen.
+  let createdOrgId: string | null;
+  try {
+    const res = await createOrgAction({ error: null, createdOrgId: null }, fd);
+    if (res.error) return res.error;
+    createdOrgId = res.createdOrgId;
+  } catch {
+    return "spaces.errorFailed";
+  }
+  if (!createdOrgId) return "spaces.errorFailed";
+  // The business now exists. If the checked switch fails, still enter it the
+  // way the Organizations screen always has (client cookie + full load):
+  // requireSession() re-checks the cookie against the memberships anyway (#70).
+  const sw = await switchSpace(createdOrgId).catch(() => ({ ok: false as const }));
+  if (!sw.ok) setPreferenceCookie(ORG_COOKIE, createdOrgId);
   window.location.assign("/");
   return null;
 }

@@ -2119,7 +2119,8 @@ around Home. "כללי" (the personal space, always under that name) is straight
 above Home, the rest go down the arc earliest-joined first, and "+" is last.
 At most five share an arc; more open a wider arc above. Words are placed by
 their measured widths (`lib/space-fan.ts`, pure, `smoke:space-fan`), so none
-touch. The active space is in the accent color. There is no backdrop and no
+touch (on a very narrow screen, a word pushed in from the edge may).
+The active space is in the accent color. There is no backdrop and no
 screen-covering layer: the fan is a zero-size fixed root in a portal with each
 word `fixed`, and a tap anywhere else or Escape closes it. A normal tap on
 Home is unchanged.
@@ -2127,18 +2128,20 @@ Home is unchanged.
 - **Switch:** `switchSpace` (`lib/spaces.actions.ts`) re-reads the caller's
   memberships under RLS, writes `ORG_COOKIE` only if the id is one of their
   spaces, and the page does a full load of `/` — the Organizations screen's
-  mechanism (#30). `requireSession()` is untouched and still re-checks the
+  mechanism. `requireSession()` is untouched and still re-checks the
   cookie on every request (#70).
 - **Create:** "+" opens a small floating panel (name, "Create", "Cancel") that
   calls the existing `createOrgAction` (the caller becomes the admin), then
-  `switchSpace` to the new space. The Organizations screen's create form is now
+  `switchSpace` to the new space (if that check fails, the client cookie, as
+  the Organizations screen always did; `requireSession()` re-checks it). The Organizations screen's create form is now
   an "Open a business" word that opens the same panel.
 - **Rename:** a long-press on a business the caller manages opens the same
   panel with its name. `renameSpace` checks membership, `general` kind and an
   admin role under RLS, then writes with the service client (there is no
   UPDATE policy on `organizations`), filtered by id and `kind = 'general'`.
   Same name rules as creating: trimmed, not empty, at most 200, not the name of
-  another of the caller's spaces. "כללי" is never renamed. A long-press never
+  another of the caller's spaces, and not "כללי"/"General". "כללי" is never
+  renamed. A long-press never
   counts as a tap.
 - **Not done:** deleting and reordering spaces in the fan.
 

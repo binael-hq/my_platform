@@ -88,6 +88,7 @@ export function TabBar({
   // The spaces fan (#74), anchored at Home's icon. It closes on any route
   // change, like the other overlays.
   const [fan, setFan] = useState<FanAnchor | null>(null);
+  const [fanByKeyboard, setFanByKeyboard] = useState(false);
   const [fanPath, setFanPath] = useState(pathname);
   if (pathname !== fanPath) {
     setFanPath(pathname);
@@ -97,6 +98,7 @@ export function TabBar({
   const homePress = useLongPress<HTMLAnchorElement>((el) => {
     const icon = el.querySelector("span") ?? el;
     const r = icon.getBoundingClientRect();
+    setFanByKeyboard(false);
     setFan({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
   });
   const onHomeClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -143,12 +145,13 @@ export function TabBar({
             if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
               e.preventDefault();
               const r = (e.currentTarget.querySelector("span") ?? e.currentTarget).getBoundingClientRect();
+              setFanByKeyboard(true);
               setFan({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
             }
           },
         }}
       />
-      {fan ? <SpaceFan anchor={fan} onClose={closeFan} /> : null}
+      {fan ? <SpaceFan anchor={fan} onClose={closeFan} focusFirst={fanByKeyboard} /> : null}
       <TabLink
         href="/catalog"
         label={t("tabs.catalog")}

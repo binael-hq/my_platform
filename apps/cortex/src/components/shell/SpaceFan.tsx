@@ -50,11 +50,20 @@ const RENAME_ERRORS: Record<string, MessageKey> = {
   failed: "spaces.errorFailed",
 };
 
-export function SpaceFan({ anchor, onClose }: { anchor: FanAnchor; onClose: () => void }) {
+export function SpaceFan({
+  anchor,
+  onClose,
+  focusFirst = false,
+}: {
+  anchor: FanAnchor;
+  onClose: () => void;
+  /** Opened from the keyboard: move the focus into the fan once it is placed. */
+  focusFirst?: boolean;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: MY_SPACES_KEY, queryFn: listMySpaces, staleTime: 30_000 });
+  const query = useQuery({ queryKey: MY_SPACES_KEY, queryFn: listMySpaces, staleTime: 30_000, retry: 1 });
   const spaces = query.data?.spaces ?? [];
   const activeOrgId = query.data?.activeOrgId;
 
@@ -75,6 +84,33 @@ export function SpaceFan({ anchor, onClose }: { anchor: FanAnchor; onClose: () =
     setWidths(itemRefs.current.slice(0, labels.length).map((el) => el?.offsetWidth ?? 40));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labelsKey stands for labels
   }, [labelsKey, query.data]);
+
+  // From the keyboard: once placed, focus the active space (else the first).
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusFirst || !widths || focused.current) return;
+    focused.current = true;
+    const list = query.data?.spaces ?? [];
+    const i = Math.max(0, list.findIndex((s) => s.id === query.data?.activeOrgId));
+    itemRefs.current[i]?.focus();
+  }, [focusFirst, widths, query.data]);
+
+  // The on-screen keyboard (a name panel's field is focused) shrinks the
+  // visual viewport without moving `fixed` elements: track how much of the
+  // bottom it covers, so the panel stays above it.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const measure = () => setKeyboard(Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)));
+    measure();
+    vv.addEventListener("resize", measure);
+    vv.addEventListener("scroll", measure);
+    return () => {
+      vv.removeEventListener("resize", measure);
+      vv.removeEventListener("scroll", measure);
+    };
+  }, []);
 
   // Close on a tap outside the fan and its panel, and on Escape.
   useEffect(() => {
@@ -142,13 +178,30 @@ export function SpaceFan({ anchor, onClose }: { anchor: FanAnchor; onClose: () =
   const topSlot = slots ? Math.min(...slots.map((s) => s.dy)) : -FAN_DEFAULTS.radius;
   const panelStyle: CSSProperties = {
     position: "fixed",
-    bottom: Math.max(vh - (anchor.y + topSlot - FAN_DEFAULTS.itemHeight / 2) + EDGE, EDGE),
+    bottom: Math.max(vh - (anchor.y + topSlot - FAN_DEFAULTS.itemHeight / 2) + EDGE, keyboard + EDGE),
     [toward < 0 ? "right" : "left"]: EDGE * 2,
   };
 
   if (typeof document === "undefined") return null;
   return createPortal(
     <div ref={rootRef} role="menu" aria-label={t("spaces.fanLabel")} className="fixed left-0 top-0 z-[60] h-0 w-0">
+      {!query.data ? (
+        // Still loading, or the read failed: one small word where "כללי"
+        // will be, so the long-press visibly did something.
+        <p
+          role="status"
+          style={{
+            position: "fixed",
+            top: anchor.y - FAN_DEFAULTS.radius - FAN_DEFAULTS.itemHeight / 2,
+            [toward < 0 ? "right" : "left"]: EDGE,
+          }}
+          className={`rounded-pill border border-hairline bg-card px-md py-2xs type-label shadow-lifted ${
+            query.isError ? "text-danger" : "text-muted"
+          }`}
+        >
+          {t(query.isError ? "spaces.loadFailed" : "spaces.loading")}
+        </p>
+      ) : null}
       {query.data
         ? spaces.map((space, i) => (
             <FanWord
