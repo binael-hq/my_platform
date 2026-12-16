@@ -4,7 +4,7 @@
  * Shifts dashboard card — the final stage-1 card: TODAY's shifts.
  *
  * Header: the tool's name with today's weekday under it, and a "+" that opens
- * the tool straight on "Add shift" for today (`?day=<today>&add=1`, see nav.ts).
+ * the tool straight on "Add shift" for today (`?view=regular&day=<today>&add=1`, see nav.ts).
  * Body: today's shifts in the day view's order — name, hours in the device's
  * 24-hour / AM-PM choice ("+1" when it crosses midnight) and how many people it
  * needs in total ("Not set" with no requirements). Tapping a shift opens its

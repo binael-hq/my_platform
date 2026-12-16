@@ -39,6 +39,7 @@ import { PersonalSpaceScreen } from "./PersonalSpaceScreen";
 import { AvailabilityScreen } from "./AvailabilityScreen";
 import { ScheduleScreen } from "./ScheduleScreen";
 import { MyScheduleScreen } from "./MyScheduleScreen";
+import { WeekBoardScreen } from "./WeekBoardScreen";
 
 // userId/orgId arrive as props but are NOT sent to the action — the server
 // derives identity from the session cookie. The two flags are widened LOCALLY
@@ -64,6 +65,9 @@ export function FullScreen({
     setWeek,
     openShift,
     clearAdd,
+    focus,
+    edit,
+    openScheduleDay,
   } = useShiftsNav();
   // The manager's bottom dock: a slot right above the bar for a screen's main
   // action ("Publish to employees") — orders' dock pattern. The schedule
@@ -112,9 +116,10 @@ export function FullScreen({
         <ScheduleScreen
           orgId={orgId}
           week={week}
-          onWeekChange={setWeek}
           day={day}
           onDayChange={setDayKeep}
+          focus={focus}
+          edit={edit}
           dock={dock}
         />
       );
@@ -123,6 +128,11 @@ export function FullScreen({
       screen = <AvailabilityScreen week={week} onWeekChange={setWeek} />;
       break;
     case "shifts":
+      screen = (
+        <WeekBoardScreen orgId={orgId} week={week} onWeekChange={setWeek} onOpenDay={openScheduleDay} dock={dock} />
+      );
+      break;
+    case "regular":
       screen = shiftId ? (
         <ShiftEditScreen shiftId={shiftId} onGoToPositions={() => go("positions")} />
       ) : (
@@ -150,7 +160,8 @@ export function FullScreen({
           screen's action slot (empty unless a screen fills it) and the bar. */}
       <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
         <div ref={setDock} className="flex w-full flex-col items-center gap-xs empty:hidden" />
-        <ShiftsBar section={current} onChange={go} showMine={isEmployee} docked />
+        {/* The day view belongs to "Shifts" (it is opened from its board). */}
+        <ShiftsBar section={current === "schedule" ? "shifts" : current} onChange={go} showMine={isEmployee} docked />
       </div>
     </>
   );

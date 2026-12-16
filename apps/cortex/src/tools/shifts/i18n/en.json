@@ -210,7 +210,7 @@
   "scheduleTitle": "Work schedule",
   "scheduleDraft": "Draft",
   "schedulePublished": "Published",
-  "noScheduleTitle": "No schedule for this week yet",
+  "noScheduleTitle": "No schedule set up for this week",
   "createSchedule": "Create from the regular shifts",
   "creatingSchedule": "Creating…",
   "scheduleCopyNote": "The schedule is a copy. Changing the regular shifts won't affect it.",
@@ -300,5 +300,12 @@
   "myShiftsTitle": "My shifts",
   "wholeSchedule": "The whole schedule",
   "submissionChangedFor": "Changes not submitted for {week} (open until {time})",
+  "regularShifts": "Regular shifts",
+  "lastWeek": "Last week",
+  "prevWeek": "Previous week",
+  "nextWeekAria": "Next week",
+  "backToThisWeek": "Back to this week",
+  "assignedOfNeededAria": "{x} of {y} assigned",
+  "noRequirementForShift": "People needed not set",
   "setNeedsToAssign": "To assign, set how many of each position are needed (✎)."
 }

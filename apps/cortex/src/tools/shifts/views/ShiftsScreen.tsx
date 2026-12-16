@@ -120,7 +120,8 @@ export function ShiftsScreen({
   return (
     <>
       <ToolHeader
-        title={t("shifts.name")}
+        title={t("shifts.regularShifts")}
+        subtitle={t("shifts.name")}
         action={<AddButton label={t("shifts.addShift")} onClick={() => setAdding(true)} />}
       />
       <JoinBanner orgId={orgId} />

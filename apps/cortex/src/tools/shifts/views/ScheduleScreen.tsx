@@ -29,16 +29,27 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { useI18n } from "@/i18n";
+import { useI18n, type MessageKey } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
 import type { ScheduleBundle } from "../logic";
 import type { WeekChoice } from "../nav";
-import { dateOf, formatDayMonth, formatHours, isOvernight, weekdayLong, weekdayNarrow } from "../time";
+import {
+  addDays,
+  dateOf,
+  formatDayMonth,
+  formatHours,
+  formatWeekRange,
+  isOvernight,
+  isoDate,
+  weekdayLong,
+  weekdayNarrow,
+} from "../time";
 import { weekStatus } from "../deadline";
 import {
   compareShifts,
   isChangedThisWeek,
   isOneOff,
+  isRealIsoDay,
   scheduleAlerts,
   shiftStaffing,
   weekDates,
@@ -61,9 +72,9 @@ import { SCHEDULE_POSITIONS_KEY, scheduleKey, useShiftSchedule } from "@/lib/que
 import { SHIFT_TEMPLATES_KEY, useShiftTemplates } from "@/lib/query/useShiftTemplates";
 import { sortPositions, useShiftPositions } from "@/lib/query/useShiftPositions";
 import { useOrgMembers, useShiftEmployees } from "@/lib/query/useShiftsStaff";
-import { useOpenWeeks, useWeekOverview } from "@/lib/query/useShiftAvailability";
+import { useWeekOverview } from "@/lib/query/useShiftAvailability";
 import { StatusLine } from "./WeekSettingsSheet";
-import { WeekSwitch, chosenWeek, useThisWeek, weekOptions } from "./WeekSwitch";
+import { useThisWeek } from "./WeekSwitch";
 import { JoinBanner } from "./JoinBanner";
 import {
   BottomSheet,
@@ -81,25 +92,27 @@ import { ComposeIcon, PlusIcon } from "@/components/icons";
 export function ScheduleScreen({
   orgId,
   week,
-  onWeekChange,
   day,
   onDayChange,
+  focus,
+  edit,
   dock,
 }: {
   orgId: string;
+  /** Any week (its Sunday) — opened from the board, which does the paging. */
   week: WeekChoice;
-  onWeekChange: (next: WeekChoice) => void;
   /** The weekday shown (0 = Sunday) from the URL; null = today / Sunday. */
   day: number | null;
   onDayChange: (weekday: number) => void;
+  /** A shift to scroll to (a board cell); with `edit`, its ✎ sheet opens. */
+  focus: string | null;
+  edit: boolean;
   /** FullScreen's slot above the bar ("Publish to employees"). */
   dock: HTMLElement | null;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const thisWeek = useThisWeek();
-  const { openWeeks, isError: openWeeksError } = useOpenWeeks();
-  const options = weekOptions(thisWeek, openWeeks, true);
-  const weekKey = chosenWeek(thisWeek, options, week);
+  const weekKey = resolveWeek(week, thisWeek);
 
   const scheduleQ = useShiftSchedule(weekKey);
   const templatesQ = useShiftTemplates();
@@ -110,7 +123,7 @@ export function ScheduleScreen({
   // A failed background refetch (e.g. after a failed write) keeps the week on
   // screen; the error card is only for "nothing to show".
   const failed =
-    openWeeksError || (scheduleQ.isError && !bundle) || templatesQ.isError || positionsQ.isError;
+    (scheduleQ.isError && !bundle) || templatesQ.isError || positionsQ.isError;
 
   const status = bundle?.schedule?.status ?? null;
 
@@ -132,7 +145,11 @@ export function ScheduleScreen({
         }
       />
       <JoinBanner orgId={orgId} />
-      <WeekSwitch thisWeek={thisWeek} options={options} selected={weekKey} onChange={onWeekChange} />
+      {weekKey ? (
+        <p className="type-label text-muted">
+          {weekName(weekKey, thisWeek, t, locale)} · {formatWeekRange(dateOf(weekKey), locale)}
+        </p>
+      ) : null}
 
       {failed ? (
         <EmptyCard titleKey="shifts.loadFailed" />
@@ -160,6 +177,8 @@ export function ScheduleScreen({
           ) : null}
         <ScheduleDays
           key={weekKey}
+          focus={focus}
+          edit={edit}
           weekKey={weekKey}
           thisWeek={thisWeek}
           schedule={bundle.schedule}
@@ -175,8 +194,32 @@ export function ScheduleScreen({
   );
 }
 
+/** The week in the URL if it is a real Sunday, else this week (null before
+ * hydration). Any week — past ones too: the board pages through them. */
+export function resolveWeek(week: WeekChoice, thisWeek: string | null): string | null {
+  if (thisWeek === null) return null;
+  if (week === "next") return isoDate(addDays(dateOf(thisWeek), 7));
+  if (week && isRealIsoDay(week) && weekdayOfIso(week) === 0) return week;
+  return thisWeek;
+}
+
+/** "This week" / "Next week" / "Last week" / "Week of 3.1". */
+export function weekName(
+  weekKey: string,
+  thisWeek: string | null,
+  t: (key: MessageKey) => string,
+  locale: string,
+): string {
+  if (thisWeek) {
+    if (weekKey === thisWeek) return t("shifts.thisWeek");
+    if (weekKey === isoDate(addDays(dateOf(thisWeek), 7))) return t("shifts.nextWeek");
+    if (weekKey === isoDate(addDays(dateOf(thisWeek), -7))) return t("shifts.lastWeek");
+  }
+  return t("shifts.weekFrom").replace("{date}", formatDayMonth(dateOf(weekKey), locale));
+}
+
 /** No schedule for the week yet: the submission status + "create". */
-function NoSchedule({
+export function NoSchedule({
   weekKey,
   hasTemplates,
   empty = false,
@@ -278,6 +321,8 @@ function NoSchedule({
 
 /** A schedule: the day strip + the chosen day's shift cards. */
 function ScheduleDays({
+  focus,
+  edit,
   weekKey,
   thisWeek,
   schedule,
@@ -295,6 +340,8 @@ function ScheduleDays({
   onDayChange: (weekday: number) => void;
   positions: Parameters<typeof sortPositions>[0];
   dock: HTMLElement | null;
+  focus: string | null;
+  edit: boolean;
 }) {
   const { t, locale } = useI18n();
   const dates = weekDates(weekKey);
@@ -307,7 +354,8 @@ function ScheduleDays({
 
   const dayShifts = bundle.shifts.filter((s) => s.date === selectedDate).sort(compareShifts);
   const dayLabel = `${weekdayLong(selected, locale)} ${formatDayMonth(dateOf(selectedDate), locale)}`;
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // Opened from a board cell: scroll to that shift; "set the need" opens its ✎.
+  const [editingId, setEditingId] = useState<string | null>(edit ? focus : null);
   const [addingOneOff, setAddingOneOff] = useState(false);
   const [assigning, setAssigning] = useState<{ shiftId: string; positionId: string } | null>(null);
   const [openAssignmentId, setOpenAssignmentId] = useState<string | null>(null);
@@ -342,7 +390,7 @@ function ScheduleDays({
   // A tap on an alert: show its day, then bring its card into view.
   // (A ref, checked after every render: the day switch goes through the URL,
   // so the card appears a render or two later.)
-  const jumpTo = useRef<string | null>(null);
+  const jumpTo = useRef<string | null>(focus);
   useEffect(() => {
     const id = jumpTo.current;
     if (!id) return;
@@ -548,7 +596,7 @@ function scrollCardIntoView(card: HTMLElement) {
 }
 
 /** "⚠ X alerts": each one names the day and shift; a tap jumps there. */
-function AlertsSheet({
+export function AlertsSheet({
   alerts,
   bundle,
   nameOf,
@@ -607,7 +655,7 @@ function AlertsSheet({
 }
 
 /** "Publish to employees" — above the bar. With alerts it asks first. */
-function PublishButton({
+export function PublishButton({
   weekKey,
   alertCount,
   ready,
@@ -854,7 +902,7 @@ function ScheduleShiftCard({
  * Names come from the manager's member list (memberName); someone who left the
  * org is "former employee". people is null until everything has loaded;
  * failed says one of the loads gave up (retry refetches them). */
-function usePeopleIndex(weekKey: string): { people: PeopleIndex | null; failed: boolean; retry: () => void } {
+export function usePeopleIndex(weekKey: string | null): { people: PeopleIndex | null; failed: boolean; retry: () => void } {
   const { t, locale } = useI18n();
   const employeesQ = useShiftEmployees();
   const membersQ = useOrgMembers();

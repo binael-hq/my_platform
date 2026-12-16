@@ -46,6 +46,7 @@ import { useMySchedule } from "@/lib/query/useShiftSchedule";
 import { useMyWeek, useOpenWeeks } from "@/lib/query/useShiftAvailability";
 import { useThisWeek } from "./WeekSwitch";
 import { EmptyCard, SKELETON, ToolHeader } from "./shared";
+import { WeekTable, weekRows } from "./WeekTable";
 
 type ViewMode = "grid" | "list";
 type Shift = MySchedule["shifts"][number];
@@ -274,14 +275,7 @@ function useWeekModel(data: MySchedule): WeekModel {
   const { t, locale } = useI18n();
   const dates = weekDates(data.weekStart);
   const sorted = [...data.shifts].sort(compareShifts);
-  const earliest = new Map<string, string>();
-  for (const s of sorted) {
-    const cur = earliest.get(s.name);
-    if (cur === undefined || s.startTime < cur) earliest.set(s.name, s.startTime);
-  }
-  const rows = [...earliest.keys()].sort(
-    (a, b) => earliest.get(a)!.localeCompare(earliest.get(b)!) || a.localeCompare(b, locale),
-  );
+  const rows = weekRows(sorted, locale);
   const positions = [...data.positions].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, locale));
   const positionName = new Map(positions.map((p) => [p.id, p.name]));
   const people = new Map(data.people.map((p) => [p.employeeId, p]));
@@ -364,93 +358,52 @@ function WeekGrid({ model }: { model: WeekModel }) {
 
   return (
     <>
-      <div className="rounded-lg bg-card p-xs">
-        <table className="w-full table-fixed border-separate border-spacing-0.5">
-          <caption className="sr-only">{t("shifts.mySchedule")}</caption>
-          <thead>
-            <tr>
-              <th scope="col" className="w-12">
-                <span className="sr-only">{t("shifts.shiftColumn")}</span>
-              </th>
-              {model.dates.map((iso, wd) => (
-                <th
-                  key={iso}
-                  scope="col"
-                  abbr={weekdayLong(wd, locale)}
-                  className="pb-2xs text-center type-caption font-normal text-muted"
-                >
-                  <span className="block type-label text-ink">{weekdayNarrow(wd, locale)}</span>
-                  {dateOf(iso).getDate()}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {model.rows.map((name) => (
-              <tr key={name}>
-                <th scope="row" title={name} className="truncate text-start type-caption font-normal text-ink">
-                  {name}
-                </th>
-                {model.dates.map((iso, wd) => {
-                  const here = model.shiftsAt(iso, name);
-                  if (here.length === 0)
-                    return (
-                      <td key={iso} className="h-12 text-center type-caption text-muted">
-                        <span aria-hidden="true">—</span>
-                        <span className="sr-only">{t("shifts.noShiftThatDay")}</span>
-                      </td>
-                    );
-                  const mineShift = here.find((s) => model.mine(s.id) !== null);
-                  const count = here.reduce((n, s) => n + model.crew(s.id).reduce((m, c) => m + c.employeeIds.length, 0), 0);
-                  const isOpen = open?.date === iso && open.name === name;
-                  const label = `${weekdayLong(wd, locale)} ${formatDayMonth(dateOf(iso), locale)} · ${name} · ${
-                    mineShift
-                      ? `${t("shifts.youAreOnShift")} · ${formatTime(mineShift.startTime, clockFormat, locale)}`
-                      : count === 0
-                        ? t("shifts.nobodyOnShift")
-                        : count === 1
-                        ? t("shifts.peopleOnShiftOne")
-                        : t("shifts.peopleOnShift").replace("{n}", String(count))
-                  }`;
-                  return (
-                    <td key={iso} className="h-12 p-0">
-                      <button
-                        type="button"
-                        aria-label={label}
-                        aria-expanded={isOpen}
-                        aria-controls="my-schedule-crew"
-                        onClick={() => setOpen(isOpen ? null : { date: iso, name })}
-                        className={`flex h-12 w-full flex-col items-center justify-center overflow-hidden rounded-md px-px interactive ${
-                          mineShift
-                            ? "bg-app-coral text-on-fill"
-                            : isOpen
-                              ? "bg-hairline text-ink"
-                              : "bg-screen text-ink"
-                        } ${isOpen ? "ring-2 ring-app-coral" : ""}`}
-                      >
-                        {mineShift ? (
-                          <>
-                            {/* Hour:minute only — "7:45 AM" does not fit ~35px at
-                                360; the full hours are in the crew card. */}
-                            <span dir="ltr" className="type-caption leading-tight">
-                              {compactTime(mineShift.startTime, clockFormat)}
-                            </span>
-                            <span className="w-full truncate text-center type-caption leading-tight">
-                              {model.mine(mineShift.id)}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="type-label">{count}</span>
-                        )}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <WeekTable
+        weekStart={model.data.weekStart}
+        shifts={model.data.shifts}
+        caption={t("shifts.mySchedule")}
+        renderCell={({ shifts: here, date: iso, weekday: wd, name }) => {
+          const mineShift = here.find((s) => model.mine(s.id) !== null);
+          const count = here.reduce((n, s) => n + model.crew(s.id).reduce((m, c) => m + c.employeeIds.length, 0), 0);
+          const isOpen = open?.date === iso && open.name === name;
+          const label = `${weekdayLong(wd, locale)} ${formatDayMonth(dateOf(iso), locale)} · ${name} · ${
+            mineShift
+              ? `${t("shifts.youAreOnShift")} · ${formatTime(mineShift.startTime, clockFormat, locale)}`
+              : count === 0
+                ? t("shifts.nobodyOnShift")
+                : count === 1
+                  ? t("shifts.peopleOnShiftOne")
+                  : t("shifts.peopleOnShift").replace("{n}", String(count))
+          }`;
+          return (
+            <button
+              type="button"
+              aria-label={label}
+              aria-expanded={isOpen}
+              aria-controls="my-schedule-crew"
+              onClick={() => setOpen(isOpen ? null : { date: iso, name })}
+              className={`flex h-12 w-full flex-col items-center justify-center overflow-hidden rounded-md px-px interactive ${
+                mineShift ? "bg-app-coral text-on-fill" : isOpen ? "bg-hairline text-ink" : "bg-screen text-ink"
+              } ${isOpen ? "ring-2 ring-app-coral" : ""}`}
+            >
+              {mineShift ? (
+                <>
+                  {/* Hour:minute only — "7:45 AM" does not fit ~35px at 360;
+                      the full hours are in the crew card. */}
+                  <span dir="ltr" className="type-caption leading-tight">
+                    {compactTime(mineShift.startTime, clockFormat)}
+                  </span>
+                  <span className="w-full truncate text-center type-caption leading-tight">
+                    {model.mine(mineShift.id)}
+                  </span>
+                </>
+              ) : (
+                <span className="type-label">{count}</span>
+              )}
+            </button>
+          );
+        }}
+      />
 
       {/* Always rendered (empty = hidden) so screen readers announce what fills it. */}
       <section

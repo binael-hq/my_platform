@@ -210,7 +210,7 @@
   "scheduleTitle": "סידור עבודה",
   "scheduleDraft": "טיוטה",
   "schedulePublished": "פורסם",
-  "noScheduleTitle": "אין עדיין סידור לשבוע הזה",
+  "noScheduleTitle": "הסידור לשבוע הזה לא הוגדר",
   "createSchedule": "צור סידור מהמשמרות הקבועות",
   "creatingSchedule": "יוצר סידור…",
   "scheduleCopyNote": "הסידור הוא העתק. שינוי במשמרות הקבועות לא ישפיע עליו.",
@@ -300,5 +300,12 @@
   "myShiftsTitle": "המשמרות שלי",
   "wholeSchedule": "כל הסידור",
   "submissionChangedFor": "יש שינויים שלא הוגשו בהגשה לשבוע {week} (פתוחה עד {time})",
+  "regularShifts": "משמרות קבועות",
+  "lastWeek": "שבוע שעבר",
+  "prevWeek": "שבוע קודם",
+  "nextWeekAria": "שבוע הבא",
+  "backToThisWeek": "חזרה לשבוע הזה",
+  "assignedOfNeededAria": "שובצו {x} מתוך {y}",
+  "noRequirementForShift": "לא הוגדר כמה צריך",
   "setNeedsToAssign": "כדי לשבץ, קבע כמה צריך מכל תפקיד (✎)."
 }

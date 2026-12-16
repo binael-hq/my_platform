@@ -6,10 +6,11 @@
  * why sticky, not fixed): the hamburger at the edge, a hairline divider, then
  * the sections as segments. ONE bar (`SectionBar`), two configurations:
  *
- *   ShiftsBar    (manager)  Shifts / Employees / Availability / Schedule, plus
- *                           "Mine" for a manager who is also in the tool.
- *                           Menu: "Positions" (stage 3 moved it here, to make
- *                           room for Schedule), "Submission questions" (?view=questions)
+ *   ShiftsBar    (manager)  Shifts (= the schedule by weeks) / Employees /
+ *                           Availability, plus "Mine" for a manager who is also
+ *                           in the tool. Menu: "Regular shifts" (the weekly
+ *                           definitions, ?view=regular), "Positions",
+ *                           "Submission questions" (?view=questions)
  *                           and "Manage org members" → the staff tool
  *                           (employees are added to shifts only FROM the org's
  *                           members; a plain link, staff itself is not touched).
@@ -46,7 +47,6 @@ const MANAGER_SECTIONS: BarSection<ShiftsSection>[] = [
   { key: "shifts", labelKey: "shifts.tabShifts" },
   { key: "employees", labelKey: "shifts.tabEmployees" },
   { key: "availability", labelKey: "shifts.tabAvailability" },
-  { key: "schedule", labelKey: "shifts.tabSchedule" },
   // Short on screen ("Mine") so five segments fit a 360px phone; the full name
   // is what a screen reader hears.
   { key: "mine", labelKey: "shifts.tabMine", ariaKey: "shifts.mySubmission" },
@@ -80,6 +80,7 @@ export function ShiftsBar({
       active={section}
       onChange={onChange}
       menu={[
+        { labelKey: "shifts.regularShifts", onSelect: () => onChange("regular") },
         { labelKey: "shifts.tabPositions", onSelect: () => onChange("positions") },
         { labelKey: "shifts.menuQuestions", onSelect: () => onChange("questions") },
         { labelKey: "shifts.manageMembers", onSelect: () => router.push(STAFF_ROUTE) },
