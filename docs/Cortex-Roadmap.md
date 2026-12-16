@@ -506,6 +506,37 @@ availability.
 - Open after stage 2: a grid view of the table (people × shifts); cancelling a
   personal reopen (only "move the until" today); a close-then-reopen before the
   default deadline reads as "open", not "reopened" (would need a column).
+- **Stage 3 (manual scheduling + publishing): built, in review** (DB: PR #68,
+  migrations applied; screens: PR #70, plan `docs/shifts-stage3-plan.md`).
+  Parts: 1 personal space screen, "left" / "return" (the tool leaves / returns
+  to the employee's home, ARCHITECTURE.md #72), the new-members banner; 2 the
+  "Schedule" tab ("Positions" moved to ☰), "create from the regular shifts" (a
+  copy, decision 8), the day view; 3 changes for this week only (people needed,
+  name and hours, delete, one-off shift); 4 assigning by position with each
+  person's availability (★ prefer, ✕ can't — allowed) and shift count, change
+  position, remove; 5 two non-blocking alerts (missing people, assigned despite
+  "can't") with a summary, a list that jumps to the shift and a dot on the day,
+  and "Publish to employees" (asks first when there are alerts; no back to
+  draft in the pilot); 6 the employee's "My schedule" (their default): only
+  published weeks, a weekly grid or a list, who is on a shift (names only, from
+  `users(id, display_name)`), and the submission strip. After the preview
+  check (8 fixes): "Shifts" became the weekly board (assigned/needed per cell,
+  paging, a cell opens the day; the "Schedule" tab folded into it), the regular
+  shifts moved to ☰, a "no need set" warning with a direct fix, the employee's
+  request in the assign sheet, quieter "+ assign" on a full position, an
+  outlined "+" for "can't", empty cells (not "0") in "My schedule", and
+  "Send to employees on WhatsApp" after publishing.
+- Open after stage 3: a unique index on `shift_schedule_shifts (schedule_id,
+  template_id)` so the DB itself prevents a double copy (needs a migration);
+  specific error texts for "left" / "already on the shift" (new codes in the
+  shared `cortex/actions.ts`); the after-pilot list in the plan (copy from last
+  week, min/max and double-shift alerts, "by employee" view, "updated" mark
+  after publishing, shift lead). Notifying the employee in the app (published /
+  changed after publishing; bell, Home-card dot, later push) is OUT of stage 3:
+  it depends on a shared notifications layer for all tools (a `notifications`
+  table + the shell's bell — today demo data only), its own topic. For the
+  pilot: "Send to employees on WhatsApp" on a published week (a ready text +
+  a link to "My schedule" on that week).
 
 ### Shopping lists
 

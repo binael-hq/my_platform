@@ -6,13 +6,16 @@
  * why sticky, not fixed): the hamburger at the edge, a hairline divider, then
  * the sections as segments. ONE bar (`SectionBar`), two configurations:
  *
- *   ShiftsBar    (manager)  Shifts / Employees / Positions / Availability, plus
- *                           "Mine" for a manager who is also in the tool.
- *                           Menu: "Submission questions" (?view=questions)
+ *   ShiftsBar    (manager)  Shifts (= the schedule by weeks) / Employees /
+ *                           Availability, plus "Mine" for a manager who is also
+ *                           in the tool. Menu: "Regular shifts" (the weekly
+ *                           definitions, ?view=regular), "Positions",
+ *                           "Submission questions" (?view=questions)
  *                           and "Manage org members" → the staff tool
  *                           (employees are added to shifts only FROM the org's
  *                           members; a plain link, staff itself is not touched).
- *   EmployeeBar  (employee) My submission / Shifts (read-only). Future sections
+ *   EmployeeBar  (employee) My schedule (the default, stage 3) / My
+ *                           submission / Shifts (read-only). Future sections
  *                           (my schedule, hours, pay, history) are one entry
  *                           each in EMPLOYEE_SECTIONS + a case in FullScreen.
  *                           Menu: empty for now (staff is admin-only).
@@ -43,7 +46,6 @@ interface MenuItem {
 const MANAGER_SECTIONS: BarSection<ShiftsSection>[] = [
   { key: "shifts", labelKey: "shifts.tabShifts" },
   { key: "employees", labelKey: "shifts.tabEmployees" },
-  { key: "positions", labelKey: "shifts.tabPositions" },
   { key: "availability", labelKey: "shifts.tabAvailability" },
   // Short on screen ("Mine") so five segments fit a 360px phone; the full name
   // is what a screen reader hears.
@@ -52,6 +54,7 @@ const MANAGER_SECTIONS: BarSection<ShiftsSection>[] = [
 
 /** The employee's sections, in bar order. Add future ones here. */
 const EMPLOYEE_SECTIONS: BarSection<EmployeeSection>[] = [
+  { key: "schedule", labelKey: "shifts.mySchedule" },
   { key: "mine", labelKey: "shifts.mySubmission" },
   { key: "week", labelKey: "shifts.tabShifts" },
 ];
@@ -60,19 +63,25 @@ export function ShiftsBar({
   section,
   onChange,
   showMine,
+  docked = false,
 }: {
   section: ShiftsSection;
   onChange: (next: ShiftsSection) => void;
   /** The manager is also an employee in the tool → offer their own week. */
   showMine: boolean;
+  /** Inside FullScreen's bottom dock (which is the sticky element). */
+  docked?: boolean;
 }) {
   const router = useRouter();
   return (
     <SectionBar
+      docked={docked}
       sections={MANAGER_SECTIONS.filter((s) => s.key !== "mine" || showMine)}
       active={section}
       onChange={onChange}
       menu={[
+        { labelKey: "shifts.regularShifts", onSelect: () => onChange("regular") },
+        { labelKey: "shifts.tabPositions", onSelect: () => onChange("positions") },
         { labelKey: "shifts.menuQuestions", onSelect: () => onChange("questions") },
         { labelKey: "shifts.manageMembers", onSelect: () => router.push(STAFF_ROUTE) },
       ]}
@@ -95,7 +104,9 @@ function SectionBar<K extends string>({
   active,
   onChange,
   menu,
+  docked = false,
 }: {
+  docked?: boolean;
   sections: BarSection<K>[];
   active: K;
   onChange: (next: K) => void;
@@ -103,8 +114,8 @@ function SectionBar<K extends string>({
   menu: MenuItem[];
 }) {
   const { t } = useI18n();
-  return (
-    <FloatingBar label={t("shifts.sectionsLabel")}>
+  const content = (
+    <>
       <BarMenu
         label={t("shifts.menu")}
         accent="coral"
@@ -122,6 +133,14 @@ function SectionBar<K extends string>({
           ariaLabel: s.ariaKey ? t(s.ariaKey) : undefined,
         }))}
       />
-    </FloatingBar>
+    </>
   );
+  // Docked: the dock is the sticky element; the bar keeps its <nav> landmark.
+  if (docked)
+    return (
+      <nav aria-label={t("shifts.sectionsLabel")}>
+        <FloatingBar docked>{content}</FloatingBar>
+      </nav>
+    );
+  return <FloatingBar label={t("shifts.sectionsLabel")}>{content}</FloatingBar>;
 }

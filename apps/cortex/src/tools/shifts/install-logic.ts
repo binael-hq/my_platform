@@ -28,16 +28,35 @@ import type { Ctx } from "@platform/cortex-core";
 /** The shifts tool's seeded `app_definitions.key` (manifest id). */
 const SHIFTS_APP_KEY = "shifts";
 
-export type InstallShiftsFor = (userIds: string[], ctx: Ctx) => Promise<void>;
+/**
+ * "install" (the default — adding to the tool, and "return" after "left") or
+ * "uninstall" ("left", stage 3: the tool leaves the employee's home screen in
+ * this org, symmetric to #51). The SAME safety rule for both: the caller passes
+ * only user ids whose shift_employees write just succeeded on the ACTOR's RLS
+ * client, and the org is always ctx.orgId. Uninstall deletes only the shifts
+ * instance of that user in that org — nothing else.
+ */
+export type InstallAction = "install" | "uninstall";
+export type InstallShiftsFor = (userIds: string[], ctx: Ctx, action?: InstallAction) => Promise<void>;
 
 export function createInstallShiftsFor(service: SupabaseClient): InstallShiftsFor {
-  return async (userIds, ctx) => {
+  return async (userIds, ctx, action = "install") => {
     if (userIds.length === 0) return;
     try {
       const defRes = await service.from("app_definitions").select("id").eq("key", SHIFTS_APP_KEY).maybeSingle();
       const definitionId = (defRes.data as { id: string } | null)?.id;
       if (defRes.error || !definitionId) {
-        console.error("shifts: auto-install skipped (definition missing)");
+        console.error(`shifts: auto-${action} skipped (definition missing)`);
+        return;
+      }
+      if (action === "uninstall") {
+        const del = await service
+          .from("app_instances")
+          .delete()
+          .eq("definition_id", definitionId)
+          .eq("org_id", ctx.orgId)
+          .in("owner_id", userIds);
+        if (del.error) console.error("shifts: auto-uninstall failed", del.error.message);
         return;
       }
       const rows = userIds.map((userId) => ({ definition_id: definitionId, owner_id: userId, org_id: ctx.orgId }));
@@ -46,7 +65,7 @@ export function createInstallShiftsFor(service: SupabaseClient): InstallShiftsFo
         .upsert(rows, { onConflict: "owner_id,org_id,definition_id", ignoreDuplicates: true });
       if (ins.error) console.error("shifts: auto-install failed", ins.error.message);
     } catch (error) {
-      console.error("shifts: auto-install failed", error);
+      console.error(`shifts: auto-${action} failed`, error);
     }
   };
 }

@@ -280,10 +280,13 @@ export function FormActions({
   submitLabel,
   onCancel,
   submitting,
+  cancelLabel,
 }: {
   submitLabel: string;
   onCancel: () => void;
   submitting: boolean;
+  /** Default "Cancel"; "Close" where other parts of the sheet already saved. */
+  cancelLabel?: string;
 }) {
   const { t } = useI18n();
   return (
@@ -301,7 +304,7 @@ export function FormActions({
         disabled={submitting}
         className="flex-1 rounded-md bg-hairline py-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
       >
-        {t("shifts.cancel")}
+        {cancelLabel ?? t("shifts.cancel")}
       </button>
     </div>
   );

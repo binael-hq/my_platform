@@ -168,7 +168,15 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   weeks, with their own bar (My submission / Shifts), the manager sees the availability
   table by shift and sets each week's deadline, closes / reopens it for everyone
   or one employee, and adds own submission questions; deadline default Thursday
-  18:00 before the week).
+  18:00 before the week; stage 3 in review, PR #70: the weekly schedule — the
+  manager's "Shifts" tab is a weekly board (days × shifts, assigned/needed per
+  cell, paging back and forward; the regular shifts moved to ☰), creates a week as a copy of the regular shifts, changes it for that week
+  only, assigns people by position with their availability shown, sees two
+  non-blocking alerts (missing people, assigned despite "can't"), publishes and
+  sends the employees a WhatsApp message with a link;
+  employees see only published weeks in "My schedule", their new default — a
+  weekly grid with their shifts, who is on each shift (names only) and a
+  submission strip; "left" / "return" replaces deleting an employee).
   shopping lists, stage 1 (personal lists: create, items, check off, rename,
   delete, Home card; each list in its own small root org; migrations
   `20261028000001` and `20261028000002` applied) — stage 2 in progress: "My

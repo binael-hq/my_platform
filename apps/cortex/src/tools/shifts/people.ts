@@ -21,8 +21,7 @@ export function memberName(m: OrgMember): string {
   return name ? name : fallbackName(m.email) || m.email;
 }
 
-/** Employees still in the org, joined to their member record, A–Z by name. */
-export function visibleEmployees(
+function joinMembers(
   employees: readonly Employee[],
   members: readonly OrgMember[],
   locale: string,
@@ -36,6 +35,44 @@ export function visibleEmployees(
     .sort((a, b) =>
       memberName(a.member).localeCompare(memberName(b.member), locale, { sensitivity: "base" }),
     );
+}
+
+/** ACTIVE employees: still in the org AND not marked "left" (stage 3), joined
+ * to their member record, A–Z by name. Every list, count and picker uses this. */
+export function visibleEmployees(
+  employees: readonly Employee[],
+  members: readonly OrgMember[],
+  locale: string,
+): VisibleEmployee[] {
+  return joinMembers(
+    employees.filter((e) => e.leftAt === null),
+    members,
+    locale,
+  );
+}
+
+/** Employees the manager marked "left" (still in the org) — the Employees
+ * screen lists them apart, each with "Return". */
+export function leftEmployees(
+  employees: readonly Employee[],
+  members: readonly OrgMember[],
+  locale: string,
+): VisibleEmployee[] {
+  return joinMembers(
+    employees.filter((e) => e.leftAt !== null),
+    members,
+    locale,
+  );
+}
+
+/** The "joined the business but not in the shifts tool" banner: members not in
+ * the tool, WITHOUT managers (an owner or accountant needn't be on the rota). */
+export function newMembersForBanner(
+  members: readonly OrgMember[],
+  employees: readonly Employee[],
+  locale: string,
+): OrgMember[] {
+  return membersNotInTool(members, employees, locale).filter((m) => !m.isAdmin);
 }
 
 /** Active org members who are NOT in the tool yet, A–Z by name. */
