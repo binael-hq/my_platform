@@ -2328,3 +2328,44 @@ next render has a different number of hooks and React crashes with error #310
 ("This page couldn't load"). A full page load makes every server redirect a
 plain HTTP one, needs no change to `requireSession()` or the proxy, and also
 starts the signed-in app with a fresh client cache.
+
+## 79. "All Tools" Opens the Store: One Place to Add a Tool
+
+**Decision:** "All tools" in the bottom bar now goes to `/store` (#77), the
+same page as "+" at the end of the tool row, and is marked there. Non-admins
+sent away from an admin-only tool page (orders, candidates, staff) also land on
+the store instead of the catalog. (The redirect checks the ACTIVE space; the
+store's lock checks the space it is adding to, which starts at "כללי", so the
+tool is not necessarily shown locked there.) The offline app shell
+(`public/sw.js`) caches `/store` in place of `/catalog`. The old catalog (`/catalog`, #28) is
+no longer linked from anywhere but is NOT deleted yet. What it does that the
+store does not, to decide before removing it:
+
+- Tapping a tool in the catalog OPENS it (installing it first if needed). The
+  store only added or removed; #80 gives it an "Open" button for an installed
+  tool, so this gap is closed (installing and opening are still two taps).
+- The catalog adds to the ACTIVE space; the store starts at "כללי" (#77). This
+  one is on purpose.
+
+No migration.
+
+**Reasoning:** Two pages that both add tools, with different rules about where,
+confuse. The store says where it adds; the catalog stays reachable by its
+address until removing it is approved.
+
+## 80. "Open" in the Store: Opens the Tool in the Chosen Space
+
+**Decision:** In the store, a tool installed in the chosen space ("Adding to")
+has an "Open" button: next to "Installed ✓" in All, and next to "Remove" in
+Installed. It always calls `switchSpace` first (#74: the server re-reads the
+caller's spaces and writes the cookie only for one of them; this also covers a
+switch made in another tab). If the chosen space was already the active one it
+then navigates to the tool; otherwise it does a full page load of the tool, so
+the whole app reads the new space. If the switch is refused it shows the
+store's usual "action failed" line and stays. A tool not installed there has no
+"Open" (add it first), nor does an admin-only tool where the user is not an
+admin (its page would send them back to the store). No migration.
+
+**Reasoning:** The store is now the one list of tools (#79); opening a tool
+from it was the one thing the old catalog did that it did not. Reusing the
+fan's checked switch adds no new way into a space.

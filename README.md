@@ -31,6 +31,11 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   category, one line per tool, "Add" into a space you choose, and a floating
   bar to filter, show what is installed (and remove it) or search
   (ARCHITECTURE.md #77). No migration.
+- **"All tools" opens the store (in progress):** the bottom bar's "All tools"
+  goes to the same store as "+", so there is one place to add tools. The old
+  catalog page is no longer linked but not deleted yet (ARCHITECTURE.md #79).
+  A tool installed in the chosen space has "Open" in the store: it switches to
+  that space if needed and opens the tool (ARCHITECTURE.md #80).
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint

@@ -255,8 +255,8 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
       })}
 
       {/* Trailing "+" pill → the store (#77), opened like a tool: the row
-          stays and "+" is marked while it is open. "כל הכלים" (the catalog)
-          stays in the bottom bar. */}
+          stays and "+" is marked while it is open. "כל הכלים" in the bottom
+          bar opens the same store (#79). */}
       <Link
         href="/store"
         prefetch={true}

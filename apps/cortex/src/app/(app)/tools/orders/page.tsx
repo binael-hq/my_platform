@@ -6,7 +6,7 @@
  * first statement. Orders is ADMIN-ONLY today (manifest `requiresAdmin`, which
  * mirrors migration 20261005000001's `orders.access` gate that only admins
  * currently pass), so a non-admin is redirected away server-side, before
- * FullScreen can render. Defence-in-depth — the catalog already locks the card,
+ * FullScreen can render. Defence-in-depth — the store locks the tool where the user is not an admin,
  * and RLS still gates every row — but a route must never trust the UI lock alone.
  *
  * It also reads the active org's NAME — display only, for the WhatsApp order
@@ -21,7 +21,7 @@ import { FullScreen } from "@/tools/orders/views/FullScreen";
 
 export default async function OrdersToolPage() {
   const { userId, orgId, isAdmin } = await requireSession();
-  if (!isAdmin) redirect("/catalog");
+  if (!isAdmin) redirect("/store");
 
   let orgName = "";
   const supabase = await createSupabaseServerClient();
