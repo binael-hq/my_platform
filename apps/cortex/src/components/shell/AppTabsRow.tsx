@@ -135,33 +135,13 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
 
   // Drag to reorder (edit mode only). The system tab (platform admin) is not
   // part of the user's order; it stays last.
-  // Does the row scroll sideways? Then a finger on a word must still be able
-  // to scroll it, so words drag after a short hold; when it all fits, a word
-  // drags at once (#76).
-  const rowRef = useRef<HTMLDivElement>(null);
-  const [rowOverflows, setRowOverflows] = useState(false);
-  const toolCount = tools.length;
-  useEffect(() => {
-    const row = rowRef.current;
-    if (!row) return;
-    let frame = 0;
-    const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setRowOverflows(row.scrollWidth > row.clientWidth + 1));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(row);
-    return () => {
-      cancelAnimationFrame(frame);
-      ro.disconnect();
-    };
-  }, [toolCount]);
   const sortable = useSortable({
     ids: tools.filter((tab) => !tab.system).map((tab) => tab.id),
     axis: "x",
     enabled: editing,
-    touchNow: !rowOverflows,
+    // In edit mode the row wraps (all words visible, nothing to scroll), so
+    // a finger on a word drags it at once.
+    touchNow: true,
     onCommit: (next) => updateLayout((prev) => ({ ...prev, tabs: next })),
   });
   // Picking a word up closes its panel.
@@ -185,10 +165,12 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     // scrolls with the chips. Tools must NOT add their own rule.
     <div className="border-b border-hairline">
       <div
-        ref={rowRef}
         role="tablist"
         aria-label={t("home.appTabsLabel")}
-        className="no-scrollbar flex gap-xs overflow-x-auto pb-xs"
+        // Edit mode: the words WRAP onto more lines instead of scrolling
+        // sideways, so every word is in reach and a sideways drag never
+        // fights a sideways scroll (#76).
+        className={`no-scrollbar flex gap-xs pb-xs ${editing ? "flex-wrap" : "overflow-x-auto"}`}
       >
       {/* "הכל" — Home / the glance view. Not removable. */}
       <Link

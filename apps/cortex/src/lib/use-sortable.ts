@@ -7,8 +7,9 @@
  *
  * Only while `enabled` (edit mode):
  * - Mouse / pen: press and move more than a few px — the item is picked up.
- * - Touch, `touchNow` (the tool words): the same, at once — the items get
- *   `touch-action: none`, so a finger on an item drags it.
+ * - Touch, `touchNow` (the tool words, which wrap in edit mode): the same,
+ *   at once — the items get `touch-action: none`, so a finger on an item
+ *   drags it. A row ("x") may wrap onto several lines.
  * - Touch, otherwise (the Home windows, which fill the screen and must still
  *   let it scroll): a finger on the item's HANDLE (`handleProps`, the ⠿ grip)
  *   drags at once; a finger elsewhere on it is a scroll, unless it is HELD
@@ -139,7 +140,11 @@ export function useSortable({
         const r = el.getBoundingClientRect();
         if (axis === "y") {
           if (y > r.top + r.height / 2) index += 1;
-        } else {
+        } else if (y > r.bottom) {
+          // A row that wraps: every item on an earlier line comes before.
+          index += 1;
+        } else if (y >= r.top) {
+          // Same line: by the middle, in reading direction.
           const rtl = getComputedStyle(el).direction === "rtl";
           const mid = r.left + r.width / 2;
           if (rtl ? x < mid : x > mid) index += 1;
