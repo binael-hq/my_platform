@@ -18,6 +18,6 @@ import { FullScreen } from "@/tools/staff/views/FullScreen";
 
 export default async function StaffToolPage() {
   const { userId, orgId, isAdmin } = await requireSession();
-  if (!isAdmin) redirect("/catalog");
+  if (!isAdmin) redirect("/store");
   return <FullScreen userId={userId} orgId={orgId} />;
 }

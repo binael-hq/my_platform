@@ -20,6 +20,6 @@ import { FullScreen } from "@/tools/candidates/views/FullScreen";
 
 export default async function CandidatesToolPage() {
   const { userId, orgId, isAdmin } = await requireSession();
-  if (!isAdmin) redirect("/catalog");
+  if (!isAdmin) redirect("/store");
   return <FullScreen userId={userId} orgId={orgId} />;
 }

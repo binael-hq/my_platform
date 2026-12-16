@@ -152,11 +152,14 @@ export function TabBar({
         }}
       />
       {fan ? <SpaceFan anchor={fan} onClose={closeFan} focusFirst={fanByKeyboard} /> : null}
+      {/* "All tools" opens the store (#79), the one place to add a tool: the
+          same page as "+" at the end of the tool row. The old catalog page
+          (/catalog) is no longer linked; it stays until it is removed. */}
       <TabLink
-        href="/catalog"
+        href="/store"
         label={t("tabs.catalog")}
         icon={<GridIcon />}
-        active={isActive("/catalog")}
+        active={isActive("/store")}
       />
 
       {/* AI hero — larger, elevated above the bar. */}

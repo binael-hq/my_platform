@@ -21,7 +21,7 @@ import { FullScreen } from "@/tools/orders/views/FullScreen";
 
 export default async function OrdersToolPage() {
   const { userId, orgId, isAdmin } = await requireSession();
-  if (!isAdmin) redirect("/catalog");
+  if (!isAdmin) redirect("/store");
 
   let orgName = "";
   const supabase = await createSupabaseServerClient();
