@@ -2357,12 +2357,14 @@ address until removing it is approved.
 
 **Decision:** In the store, a tool installed in the chosen space ("Adding to")
 has an "Open" button: next to "Installed ✓" in All, and next to "Remove" in
-Installed. If the chosen space is the active one it just navigates to the
-tool. Otherwise it calls `switchSpace` (#74: the server re-reads the caller's
-spaces and writes the cookie only for one of them) and does a full page load
-of the tool, so the whole app reads the new space; if the switch is refused it
-shows the store's usual "action failed" line and stays. A tool not installed
-there has no "Open" (add it first). No migration.
+Installed. It always calls `switchSpace` first (#74: the server re-reads the
+caller's spaces and writes the cookie only for one of them; this also covers a
+switch made in another tab). If the chosen space was already the active one it
+then navigates to the tool; otherwise it does a full page load of the tool, so
+the whole app reads the new space. If the switch is refused it shows the
+store's usual "action failed" line and stays. A tool not installed there has no
+"Open" (add it first), nor does an admin-only tool where the user is not an
+admin (its page would send them back to the store). No migration.
 
 **Reasoning:** The store is now the one list of tools (#79); opening a tool
 from it was the one thing the old catalog did that it did not. Reusing the

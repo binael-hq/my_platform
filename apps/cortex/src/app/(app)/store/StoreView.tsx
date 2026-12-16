@@ -11,9 +11,9 @@
  *   switching to it.
  * - A plain list grouped by category: icon, name, one explaining line, and
  *   "הוסף" / "מותקן ✓" + "פתח". "פתח" opens a tool installed in the chosen
- *   space: straight away if it is the active space, else after `switchSpace`
- *   (#74's server-checked switch) with a full load of the tool's page, so the
- *   tool opens inside that space (#80). An admin-only tool, where the user is
+ *   space, after `switchSpace` (#74's server-checked switch); into another
+ *   space with a full load of the tool's page, so the tool opens inside that
+ *   space (#80). An admin-only tool, where the user is
  *   not an admin, is
  *   marked for admins; a tool that is not out yet is marked "בקרוב".
  * - At the end: "לא מוצא מה שצריך? דברו איתנו" — marked "בקרוב": there is no
@@ -121,22 +121,20 @@ export function StoreView() {
     setBusy(null);
   }
 
-  // "פתח": in the active space just navigate; in another space switch first
-  // (the server re-checks it is one of the caller's spaces) and do a full load,
-  // like the spaces fan, so the whole app reads the new space.
+  // "פתח": always set the chosen space first (the server re-checks it is one
+  // of the caller's spaces; it also covers a switch made in another tab since
+  // the store loaded). Already the active space: a client navigation. Another
+  // space: a full load, like the spaces fan, so the whole app reads it.
   async function openTool(m: AppManifest) {
     if (!space || busy) return;
     const to = appRoute(m.id);
-    if (space.active) {
-      router.push(to);
-      return;
-    }
     setBusy(m.id);
     setFailed(false);
     setAddedTo(null);
     const res = await switchSpace(space.id).catch(() => ({ ok: false as const }));
     if (res.ok) {
-      window.location.assign(to);
+      if (space.active) router.push(to);
+      else window.location.assign(to);
       return;
     }
     setFailed(true);
@@ -165,10 +163,13 @@ export function StoreView() {
       return <span className="shrink-0 type-caption text-muted">{t("apps.unavailable")}</span>;
     }
     if (installed.has(m.id)) {
+      // An admin-only tool where the caller is not an admin (left over from
+      // before a demotion): its page would send them straight back here.
+      const canOpen = !(m.requiresAdmin && !space?.isAdmin);
       if (filter === "installed") {
         return (
           <span className="flex shrink-0 items-center gap-xs">
-            {openButton(m)}
+            {canOpen ? openButton(m) : null}
             <button
               type="button"
               disabled={busy !== null || !space}
@@ -187,7 +188,7 @@ export function StoreView() {
             {t("store.installed")}
             <CheckIcon width={14} height={14} aria-hidden />
           </span>
-          {openButton(m)}
+          {canOpen ? openButton(m) : null}
         </span>
       );
     }
