@@ -108,8 +108,11 @@ export function FloatingBar({
   children: ReactNode;
 }) {
   if (docked) return <div className={PILL}>{children}</div>;
+  // `max-w-full` (#73): the capsule never grows past the screen's content
+  // column, so it keeps the same side margin as the content even on a narrow
+  // phone. When the sections don't fit, BarSegments scrolls inside it.
   return (
-    <nav aria-label={label} className={`sticky bottom-sm z-40 mt-auto self-center ${PILL}`}>
+    <nav aria-label={label} className={`sticky bottom-sm z-40 mt-auto max-w-full self-center ${PILL}`}>
       {children}
     </nav>
   );
@@ -299,8 +302,24 @@ export function BarSegments<K extends string>({
 }) {
   // Five segments only fit a phone with the tighter padding; labels never wrap.
   const pad = segments.length > 4 ? "px-xs" : "px-sm";
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  // On a narrow phone the row scrolls inside the capsule (#73): keep the active
+  // segment in view. Scrolls ONLY the row (never the page), and only if needed.
+  useEffect(() => {
+    const row = rowRef.current;
+    const btn = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !btn || row.scrollWidth <= row.clientWidth) return;
+    const r = row.getBoundingClientRect();
+    const b = btn.getBoundingClientRect();
+    if (b.left < r.left) row.scrollLeft -= r.left - b.left;
+    else if (b.right > r.right) row.scrollLeft += b.right - r.right;
+  }, [active]);
+
   return (
-    <>
+    // Its own scroll row, so ☰ (a sibling, outside it) never scrolls away and
+    // its menu is never clipped by the row's overflow.
+    <div ref={rowRef} className="no-scrollbar flex min-w-0 gap-2xs overflow-x-auto">
       {segments.map((s) => {
         const isActive = active === s.key;
         return (
@@ -310,7 +329,7 @@ export function BarSegments<K extends string>({
             aria-pressed={isActive}
             aria-label={s.ariaLabel}
             onClick={() => onChange(s.key)}
-            className={`whitespace-nowrap rounded-pill py-2xs type-label interactive motion-safe:active:scale-[0.97] ${pad} ${
+            className={`shrink-0 whitespace-nowrap rounded-pill py-2xs type-label interactive motion-safe:active:scale-[0.97] ${pad} ${
               isActive ? BAR_ACCENTS[accent].fill : "text-muted"
             }`}
           >
@@ -318,7 +337,7 @@ export function BarSegments<K extends string>({
           </button>
         );
       })}
-    </>
+    </div>
   );
 }
 
