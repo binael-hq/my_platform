@@ -2151,3 +2151,35 @@ No migration.
 reuses the existing create and switch paths, and the server checks the target
 again, so it adds no new way into an org.
 
+---
+
+## 75. A Tool Appears in the Spaces Its User Picks; Long-Press a Tool Word to Choose
+
+**Decision:** A long-press on a tool word in the top row (or right-click /
+Delete) makes all the tool words wiggle and opens a small floating panel under
+that word: "<tool> appears in:" with one word-button per space of the user
+(#70, #74). A lit word means the tool is installed there; tapping toggles it.
+This replaces the old long-press menu: removing a tool from the current space
+is unchecking that space, and pin / unpin moved into the panel as a small word.
+No backdrop: a tap outside the panel or Escape closes it.
+
+- **"Appears in" is the existing install** (#28): the user's own
+  `app_instances` row for that org. On = `installAppFor`; off =
+  `uninstallAppFor` (new, server-only, used by `uninstallApp` too), which
+  deletes only that row — the tool's data stays.
+- **Who may** (`lib/tool-spaces.actions.ts`, server-enforced): identity from
+  `requireSession()`; the target must be one of the caller's own spaces, re-read
+  under RLS (`lib/spaces-core.ts`, server-only, also used by #74's actions); a
+  tool marked `requiresAdmin` may be turned on or off only where the caller is
+  an admin — the catalog's rule, now enforced on the server for this path. Any
+  other tool: any member, for themselves, as today. Unknown or unavailable
+  tools are refused. A space where the caller may not change it is shown locked.
+- Removing it from the space you are in while on its page goes home.
+
+There is no separate "may install tools" permission in the schema, so the
+admin-only rule above is the whole business check. No migration.
+
+**Reasoning:** Choosing where a tool lives belongs next to the tool, not in
+each space's catalog. Reusing the install row keeps one meaning of "installed"
+and never touches data.
+

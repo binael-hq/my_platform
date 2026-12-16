@@ -18,6 +18,9 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   arc around it: tap to switch, "+" to create, long-press a business to rename
   it; "Open a business" in Organizations opens the same panel
   (ARCHITECTURE.md #74). No migration.
+- **Tool spaces (in progress):** long-press a tool word to choose which of your
+  spaces it appears in; removing keeps the data; admin-only tools only where
+  you are an admin (ARCHITECTURE.md #75). No migration.
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint
