@@ -135,12 +135,33 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
 
   // Drag to reorder (edit mode only). The system tab (platform admin) is not
   // part of the user's order; it stays last.
+  // Does the row scroll sideways? Then a finger on a word must still be able
+  // to scroll it, so words drag after a short hold; when it all fits, a word
+  // drags at once (#76).
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowOverflows, setRowOverflows] = useState(false);
+  const toolCount = tools.length;
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setRowOverflows(row.scrollWidth > row.clientWidth + 1));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(row);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, [toolCount]);
   const sortable = useSortable({
     ids: tools.filter((tab) => !tab.system).map((tab) => tab.id),
     axis: "x",
     enabled: editing,
-    // A word is small and the row short: a finger on it drags at once.
-    touchNow: true,
+    touchNow: !rowOverflows,
     onCommit: (next) => updateLayout((prev) => ({ ...prev, tabs: next })),
   });
   // Picking a word up closes its panel.
@@ -164,6 +185,7 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     // scrolls with the chips. Tools must NOT add their own rule.
     <div className="border-b border-hairline">
       <div
+        ref={rowRef}
         role="tablist"
         aria-label={t("home.appTabsLabel")}
         className="no-scrollbar flex gap-xs overflow-x-auto pb-xs"

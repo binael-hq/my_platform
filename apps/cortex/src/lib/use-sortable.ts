@@ -32,6 +32,8 @@ import {
 import { moveItem } from "./shell-layout-core";
 
 const PICK_UP_PX = 6;
+/** A finger drifts during a tap: a touch picks up only past this. */
+const PICK_UP_TOUCH_PX = 12;
 const TOUCH_HOLD_MS = 220;
 const EDGE_PX = 56;
 const EDGE_STEP = 14;
@@ -170,6 +172,7 @@ export function useSortable({
     // A fresh press: a stale "just dragged" flag must never eat this tap.
     justDragged.current = false;
     if (!enabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (press.current?.timer) clearTimeout(press.current.timer);
     press.current?.detach();
     const touch = e.pointerType === "touch";
     const armedNow = !touch || touchNow || fromHandle;
@@ -193,7 +196,7 @@ export function useSortable({
     const onMove = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== pointerId || press.current !== p || !enabledRef.current) return;
       if (!p.moved) {
-        if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < PICK_UP_PX) return;
+        if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < (p.touch ? PICK_UP_TOUCH_PX : PICK_UP_PX)) return;
         if (!p.armed) {
           // Touch moved before the hold: it is a scroll, not a drag.
           reset();
@@ -216,12 +219,15 @@ export function useSortable({
       const moved = p.moved;
       reset();
       if (!moved || !enabledRef.current) return;
-      // Swallow the click that may end this drag (mouse), but never a later
-      // tap: touch drags usually send no click at all.
+      // Swallow the click that may end this drag. Never a later tap: the next
+      // press on an item clears the flag (begin), and for a mouse — whose
+      // click comes right after the release — a timer clears it too.
       justDragged.current = true;
-      setTimeout(() => {
-        justDragged.current = false;
-      }, 0);
+      if (!p.touch) {
+        setTimeout(() => {
+          justDragged.current = false;
+        }, 0);
+      }
       if (final) onCommit(final);
     };
     const onCancel = (ev: globalThis.PointerEvent) => {

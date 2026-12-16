@@ -156,8 +156,8 @@ export function HomeView({
                 // scrolls (or drags after a short hold).
                 <span
                   {...sortable.handleProps(id)}
-                  role="img"
-                  aria-label={t("edit.dragHandle")}
+                  aria-hidden
+                  title={t("edit.dragHandle")}
                   className="flex h-9 w-9 cursor-grab items-center justify-center rounded-full bg-card text-muted shadow-lifted"
                 >
                   <GripIcon width={18} height={18} />

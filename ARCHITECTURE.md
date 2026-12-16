@@ -2210,8 +2210,11 @@ window does nothing, so nothing navigates by accident.
   library. Mouse: picks up after a few px. Touch: a tool word drags at once;
   a Home window drags at once from its ⠿ handle (next to the eye), and from
   anywhere else on it only after a short hold, so a swipe on a window still
-  scrolls Home in edit mode. Near the edge, the list's own scroll container
-  scrolls (never the page: that carried the whole shell off screen). The press is
+  scrolls Home in edit mode. When the tool row is longer than the screen, a
+  word too needs that short hold, so a swipe still scrolls the row. A touch
+  picks up only past ~12px, so a shaky tap stays a tap. Near the edge the
+  list's scroll container scrolls a step (on Home that is the shell's own
+  scroll area, so the header and row scroll with it, as in any scroll). The press is
   followed on the window (a live reorder moves the node and would drop
   pointer capture). RTL-aware; swallows only the click that ends a drag.
 - **Keyboard:** hide / show (the eye) and "Done" work by keyboard; reordering
