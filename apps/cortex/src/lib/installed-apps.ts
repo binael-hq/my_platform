@@ -30,6 +30,11 @@ import {
 /** The single queryKey every installed-apps consumer shares. */
 export const INSTALLED_APPS_KEY = ["installed-apps"] as const;
 
+/** Prefix of the store's per-space installed state (#77). Every install /
+ * uninstall invalidates it next to INSTALLED_APPS_KEY, so the store never
+ * shows a stale "installed". */
+export const STORE_KEY = ["store"] as const;
+
 // ---- Installed apps (server-backed) -----------------------------------------
 
 /**
@@ -81,6 +86,7 @@ export function useAppInstaller(): {
           // Success: adopt the server's authoritative list. Failure: the refetch
           // IS the revert.
           void qc.invalidateQueries({ queryKey: INSTALLED_APPS_KEY });
+          void qc.invalidateQueries({ queryKey: STORE_KEY });
         }
       })();
     },
@@ -97,6 +103,7 @@ export function useAppInstaller(): {
           await uninstallApp(appKey);
         } finally {
           void qc.invalidateQueries({ queryKey: INSTALLED_APPS_KEY });
+          void qc.invalidateQueries({ queryKey: STORE_KEY });
         }
       })();
     },

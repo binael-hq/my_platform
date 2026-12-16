@@ -17,6 +17,20 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **Shell spaces (in progress — plan in `docs/shell-spaces-plan.md`):** the
   tools' floating bar keeps its side margin on narrow phones; its sections
   scroll inside it when they don't fit (ARCHITECTURE.md #73). No migration.
+- **Spaces fan (in progress):** long-press Home opens the user's spaces on an
+  arc around it: tap to switch, "+" to create, long-press a business to rename
+  it; "Open a business" in Organizations opens the same panel
+  (ARCHITECTURE.md #74). No migration.
+- **Tool spaces (in progress):** long-press a tool word to choose which of your
+  spaces it appears in; removing keeps the data; admin-only tools only where
+  you are an admin (ARCHITECTURE.md #75). No migration.
+- **Edit mode (in progress):** long-press a tool word or a Home window to drag
+  the words and the windows into your own order, and hide windows with an eye;
+  saved per user and per space on the device (ARCHITECTURE.md #76). No migration.
+- **Store (in progress):** "+" in the tool row opens a simple store: grouped by
+  category, one line per tool, "Add" into a space you choose, and a floating
+  bar to filter, show what is installed (and remove it) or search
+  (ARCHITECTURE.md #77). No migration.
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint

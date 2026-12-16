@@ -15,13 +15,18 @@
  *
  * The bar sits at `z-50`, above every overlay (AI sheet, urgency inbox), so it is
  * always visible and tappable — the sheet opens above it, never over it.
+ *
+ * A LONG-PRESS on Home (or right-click / the context-menu key) opens the spaces
+ * fan (#74) around it; a normal tap on Home works exactly as before.
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { MouseEvent, ReactNode } from "react";
+import { useCallback, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { HomeIcon, GridIcon, ChatIcon, UserIcon, SparkIcon } from "@/components/icons";
 import { useI18n } from "@/i18n";
 import { canGoBackInApp } from "@/lib/navigation-history";
+import { useLongPress } from "@/lib/use-long-press";
+import { SpaceFan, type FanAnchor } from "./SpaceFan";
 
 function TabLink({
   href,
@@ -29,21 +34,25 @@ function TabLink({
   icon,
   active,
   onClick,
+  extra,
 }: {
   href: string;
   label: string;
   icon: ReactNode;
   active: boolean;
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
+  /** Extra props for the link (Home's long-press handlers). */
+  extra?: HTMLAttributes<HTMLAnchorElement>;
 }) {
   return (
     <Link
       href={href}
       prefetch={true}
+      {...extra}
       onClick={onClick}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-2xs touch-manipulation interactive motion-safe:active:scale-[0.97] ${
+      className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-2xs touch-manipulation interactive motion-safe:active:scale-[0.97] select-none [-webkit-touch-callout:none] ${
         active ? "text-accent" : "text-muted"
       }`}
     >
@@ -76,6 +85,27 @@ export function TabBar({
     onHomeReselect();
   };
 
+  // The spaces fan (#74), anchored at Home's icon. It closes on any route
+  // change, like the other overlays.
+  const [fan, setFan] = useState<FanAnchor | null>(null);
+  const [fanByKeyboard, setFanByKeyboard] = useState(false);
+  const [fanPath, setFanPath] = useState(pathname);
+  if (pathname !== fanPath) {
+    setFanPath(pathname);
+    setFan(null);
+  }
+  const closeFan = useCallback(() => setFan(null), []);
+  const homePress = useLongPress<HTMLAnchorElement>((el) => {
+    const icon = el.querySelector("span") ?? el;
+    const r = icon.getBoundingClientRect();
+    setFanByKeyboard(false);
+    setFan({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  });
+  const onHomeClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (homePress.guardClick(e)) return;
+    if (onHomeScreen) reselectHome(e);
+  };
+
   // Toggle the profile tab: when already ON the profile screen, tapping it closes
   // it exactly like the top-bar back chevron instead of a no-op re-navigation.
   // Scoped to the exact route — on sub-pages the tap still routes up to /profile
@@ -106,8 +136,22 @@ export function TabBar({
         label={t("tabs.home")}
         icon={<HomeIcon />}
         active={isActive("/")}
-        onClick={onHomeScreen ? reselectHome : undefined}
+        onClick={onHomeClick}
+        extra={{
+          ...homePress.handlers,
+          "aria-haspopup": "menu",
+          "aria-expanded": fan !== null,
+          onKeyDown: (e) => {
+            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+              e.preventDefault();
+              const r = (e.currentTarget.querySelector("span") ?? e.currentTarget).getBoundingClientRect();
+              setFanByKeyboard(true);
+              setFan({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            }
+          },
+        }}
       />
+      {fan ? <SpaceFan anchor={fan} onClose={closeFan} focusFirst={fanByKeyboard} /> : null}
       <TabLink
         href="/catalog"
         label={t("tabs.catalog")}

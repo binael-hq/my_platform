@@ -409,6 +409,20 @@ export function EyeIcon(props: IconProps) {
   );
 }
 
+/** Six dots — a drag handle (edit mode's Home windows, #76). */
+export function GripIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="9" cy="6" r="1" />
+      <circle cx="15" cy="6" r="1" />
+      <circle cx="9" cy="12" r="1" />
+      <circle cx="15" cy="12" r="1" />
+      <circle cx="9" cy="18" r="1" />
+      <circle cx="15" cy="18" r="1" />
+    </svg>
+  );
+}
+
 /** A struck-through eye — "hide the password" (PasswordInput's toggle while shown). */
 export function EyeOffIcon(props: IconProps) {
   return (
