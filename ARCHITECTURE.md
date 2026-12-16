@@ -2334,7 +2334,10 @@ starts the signed-in app with a fresh client cache.
 **Decision:** "All tools" in the bottom bar now goes to `/store` (#77), the
 same page as "+" at the end of the tool row, and is marked there. Non-admins
 sent away from an admin-only tool page (orders, candidates, staff) also land on
-the store, which shows that tool locked. The old catalog (`/catalog`, #28) is
+the store instead of the catalog. (The redirect checks the ACTIVE space; the
+store's lock checks the space it is adding to, which starts at "כללי", so the
+tool is not necessarily shown locked there.) The offline app shell
+(`public/sw.js`) caches `/store` in place of `/catalog`. The old catalog (`/catalog`, #28) is
 no longer linked from anywhere but is NOT deleted yet. What it does that the
 store does not, to decide before removing it:
 

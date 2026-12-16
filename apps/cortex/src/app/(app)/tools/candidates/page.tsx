@@ -7,8 +7,8 @@
  * which mirrors migration 20260726000001's `candidates.access` gate that only
  * admins currently pass), so this is ALSO the per-route admin gate that flag
  * documents: a non-admin is redirected away server-side, before FullScreen (and
- * its intent) can render. That is defence-in-depth — the catalog already
- * dims+locks the card, and RLS still gates the underlying read row-by-row — but a
+ * its intent) can render. That is defence-in-depth — the store locks
+ * the tool where the user is not an admin, and RLS still gates the underlying read row-by-row — but a
  * route must never trust the UI lock alone.
  *
  * It DOES need identity — FullScreen calls runIntent, which needs a Ctx — so the

@@ -64,7 +64,7 @@ Use one of these instead:
 - **Header** (`src/components/shell/Header.tsx`): brain+tech logo, a stub search
   button, and the urgency **bell** (opens the "מה דחוף היום" inbox — empty).
 - **Bottom tab bar** (`src/components/shell/TabBar.tsx`) — 5 slots, RTL order:
-  Home (right-most) · כל הכלים (catalog) · **AI hero** (center) · צ'אט (comms) ·
+  Home (right-most) · כל הכלים (the store, `/store`) · **AI hero** (center) · צ'אט (comms) ·
   Profile (left-most). The AI hero is a larger, elevated button that opens the
   **AI sheet** (`AiSheet.tsx`, empty shell — input + placeholder, no model call).
 - **Screens**: Home (`app/page.tsx`, app-tabs placeholder + "nothing pinned"),

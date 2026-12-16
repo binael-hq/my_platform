@@ -2,8 +2,8 @@
 
 /**
  * The store (ARCHITECTURE.md #77) — opened by "+" at the end of the tool row,
- * like a tool: the row stays and "+" is marked. Not the catalog: "כל הכלים"
- * in the bottom bar keeps working as before.
+ * like a tool: the row stays and "+" is marked. "כל הכלים" in the bottom bar
+ * opens it too (#79); the old catalog page is no longer linked.
  *
  * - Header: back, "חנות", and "מוסיף אל: <space> ▾". The store adds to that
  *   space; it always starts as "כללי" (the personal space — a new tool

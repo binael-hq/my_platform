@@ -15,10 +15,10 @@
  * localhost). Over a plain-http LAN address it never registers — that is
  * expected; the app still loads and installs as a home-screen app.
  */
-const CACHE_VERSION = "cortex-shell-v3";
+const CACHE_VERSION = "cortex-shell-v4";
 const APP_SHELL = [
   "/",
-  "/catalog",
+  "/store",
   "/comms",
   "/profile",
   "/settings",
