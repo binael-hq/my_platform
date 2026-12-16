@@ -12,12 +12,19 @@
  * from the current space is unchecking that space. No backdrop: a tap outside
  * the panel or Escape closes it. The row scrolls horizontally (RTL) with the
  * scrollbar hidden.
+ *
+ * EDIT MODE (#76): that long-press also turns edit mode on. While it is on the
+ * words wiggle, a tap on a word opens its panel instead of navigating, and a
+ * word can be dragged to a new place; the order is saved per user per space
+ * (lib/shell-layout.ts). "Done" in the small edit bar ends it.
  */
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PlusIcon } from "@/components/icons";
 import { useI18n } from "@/i18n";
+import { setEditMode, useEditMode, useShellLayout } from "@/lib/shell-layout";
+import { useSortable } from "@/lib/use-sortable";
 import { ToolSpacesPanel } from "./ToolSpacesPanel";
 
 export interface ToolTab {
@@ -52,6 +59,8 @@ interface MenuAnchor {
 export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const editing = useEditMode();
+  const [, updateLayout] = useShellLayout();
 
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +78,7 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     if (tab.system) return;
     const r = chip.getBoundingClientRect();
     suppressClick.current = true;
+    setEditMode(true);
     setMenu({ id: tab.id, label: tab.label, route: tab.route, centerX: r.left + r.width / 2, top: r.top, bottom: r.bottom });
   };
 
@@ -123,6 +133,25 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     activeRef.current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "auto" });
   }, [pathname]);
 
+  // Drag to reorder (edit mode only). The system tab (platform admin) is not
+  // part of the user's order; it stays last.
+  const sortable = useSortable({
+    ids: tools.filter((tab) => !tab.system).map((tab) => tab.id),
+    axis: "x",
+    enabled: editing,
+    // In edit mode the row wraps (all words visible, nothing to scroll), so
+    // a finger on a word drags it at once.
+    touchNow: true,
+    onCommit: (next) => updateLayout((prev) => ({ ...prev, tabs: next })),
+  });
+  // Picking a word up closes its panel.
+  if (sortable.dragging && menu) setMenu(null);
+  const byId = new Map(tools.map((tab) => [tab.id, tab]));
+  const ordered = [
+    ...sortable.order.flatMap((id) => (byId.get(id) ? [byId.get(id)!] : [])),
+    ...tools.filter((tab) => tab.system),
+  ];
+
   // Flip above the chip if there isn't room below it in the viewport.
   const placeAbove =
     menu !== null &&
@@ -138,7 +167,10 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
       <div
         role="tablist"
         aria-label={t("home.appTabsLabel")}
-        className="no-scrollbar flex gap-xs overflow-x-auto pb-xs"
+        // Edit mode: the words WRAP onto more lines instead of scrolling
+        // sideways, so every word is in reach and a sideways drag never
+        // fights a sideways scroll (#76).
+        className={`no-scrollbar flex gap-xs pb-xs ${editing ? "flex-wrap" : "overflow-x-auto"}`}
       >
       {/* "הכל" — Home / the glance view. Not removable. */}
       <Link
@@ -152,28 +184,47 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
       </Link>
 
       {/* Installed apps — long-press / right-click / Delete to uninstall. */}
-      {tools.map((tab) => {
+      {ordered.map((tab) => {
         const active = isActive(tab.route);
         const menuOpen = menu?.id === tab.id;
+        const sort = tab.system ? null : sortable.itemProps(tab.id);
+        const dragged = sortable.dragging === tab.id;
         return (
           <Link
             key={tab.id}
-            ref={active ? activeRef : undefined}
+            ref={(el) => {
+              if (active) activeRef.current = el;
+              sort?.ref(el);
+            }}
+            style={sort?.style}
+            onClickCapture={sort?.onClickCapture}
+            onDragStart={sort?.onDragStart}
             href={tab.route}
             prefetch={true}
             role="tab"
             aria-selected={active}
             className={`${CHIP_BASE} ${active ? "bg-accent text-on-fill type-heading" : "bg-hairline text-ink type-heading"} ${
-              menuOpen ? "ring-2 ring-accent" : ""
-            } ${menu && !tab.system ? "ds-wiggle" : ""} select-none [-webkit-touch-callout:none]`}
+              menuOpen || dragged ? "ring-2 ring-accent" : ""
+            } ${(menu || editing) && !tab.system && !dragged ? "ds-wiggle" : ""} ${
+              dragged ? "scale-110 shadow-lifted" : ""
+            } select-none [-webkit-touch-callout:none]`}
             onClick={(e) => {
               if (suppressClick.current) {
                 e.preventDefault();
                 suppressClick.current = false;
+                return;
+              }
+              // In edit mode a tap opens the word's panel; it never navigates.
+              if (editing && !tab.system) {
+                e.preventDefault();
+                openMenu(tab, e.currentTarget);
               }
             }}
             onContextMenu={(e) => {
               e.preventDefault();
+              // In edit mode a hold is the start of a drag (Android sends a
+              // context menu for it); a tap opens the panel instead.
+              if (editing && !tab.system) return;
               openMenu(tab, e.currentTarget);
             }}
             onKeyDown={(e) => {
@@ -187,7 +238,8 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
               // by an earlier long-press whose popover was dismissed without
               // tapping the chip — otherwise this tap gets swallowed.
               suppressClick.current = false;
-              if (e.pointerType !== "touch") return;
+              sort?.onPointerDown(e);
+              if (e.pointerType !== "touch" || editing) return;
               clearTimer();
               const chip = e.currentTarget;
               pressTimer.current = setTimeout(() => openMenu(tab, chip), LONG_PRESS_MS);

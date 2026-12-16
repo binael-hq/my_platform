@@ -2200,3 +2200,41 @@ admin-only rule above is the whole business check. No migration.
 each space's catalog. Reusing the install row keeps one meaning of "installed"
 and never touches data.
 
+
+## 76. Edit Mode: Drag the Tool Words and the Home Windows, Hide a Window
+
+**Decision:** Long-pressing a tool word (#75) or a Home window turns on edit
+mode. The tool words and the Home windows wiggle and can be dragged to a new
+place. Each Home window shows an eye: a hidden window disappears from Home but
+the tool stays installed in the space and stays in the top row. A small
+floating bar, "Drag to arrange · Done", ends edit mode (so do Escape and
+leaving the page). In edit mode a tap on a word opens its panel and a tap on a
+window does nothing, so nothing navigates by accident.
+
+- **Two separate orders:** the top row order and the Home window order are
+  independent, plus a hidden set (`lib/shell-layout-core.ts`, pure, smoke
+  `smoke:shell-layout`). A tool not in the saved order keeps its default place
+  at the end; a removed tool simply drops out.
+- **Stored on the device, like pinning** (`cortex.pinnedApps`): localStorage
+  key `cortex.layout.<userId>.<orgId>`, so it is per user and per space. No
+  migration, no server code. It does not sync between devices yet; a table for
+  that is follow-up work.
+- **Pins still lead:** the saved row order applies first, then pinned tools
+  are pulled to the front, so pinning moves a word even after a drag.
+- **Drag** is a small pointer-based sortable (`lib/use-sortable.ts`), no
+  library. Mouse: picks up after a few px. Touch: a tool word drags at once;
+  a Home window drags at once from its ⠿ handle (next to the eye), and from
+  anywhere else on it only after a short hold, so a swipe on a window still
+  scrolls Home in edit mode. In edit mode the tool row wraps onto more lines
+  instead of scrolling sideways, so every word is in reach and drags at once. A touch
+  picks up only past ~12px, so a shaky tap stays a tap. Near the edge the
+  list's scroll container scrolls a step (on Home that is the shell's own
+  scroll area, so the header and row scroll with it, as in any scroll). The press is
+  followed on the window (a live reorder moves the node and would drop
+  pointer capture). RTL-aware; swallows only the click that ends a drag.
+- **Keyboard:** hide / show (the eye) and "Done" work by keyboard; reordering
+  by keyboard is follow-up work.
+
+**Reasoning:** Arranging is a personal view preference, not data, so it lives
+where pinning already lives; the same long-press that opens #75 is the natural
+door into arranging.

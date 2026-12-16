@@ -71,6 +71,7 @@ a member of a child reads nothing of the parent's.
 | 7f | shell spaces (plan: `docs/shell-spaces-plan.md`) — 1: the floating bar never grows past the screen | — | in progress — ARCHITECTURE.md #73, no migration |
 | 7f-2 | shell spaces 2/5: long-press Home opens the spaces fan (switch, create, rename) | — | in progress — ARCHITECTURE.md #74, no migration |
 | 7f-3 | shell spaces 3/5: long-press a tool word to pick the spaces it appears in | — | in progress — ARCHITECTURE.md #75, no migration |
+| 7f-4 | shell spaces 4/5: edit mode — drag words and Home windows, hide a window | — | in progress — ARCHITECTURE.md #76, no migration (device storage; cross-device sync is follow-up) |
 | 7b' | login moved out of `AppShell` into `(auth)` / `(app)` route groups | — | DONE, pushed |
 | 7c | `runIntent` server-side; Supabase `CortexDb` adapter; reads via RLS | — | DONE, pushed |
 | 7d | sign-out | — | DONE, pushed |
