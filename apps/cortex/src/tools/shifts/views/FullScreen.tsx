@@ -35,6 +35,7 @@ import { QuestionsScreen } from "./QuestionsScreen";
 import { NotInToolScreen } from "./NotInToolScreen";
 import { PersonalSpaceScreen } from "./PersonalSpaceScreen";
 import { AvailabilityScreen } from "./AvailabilityScreen";
+import { ScheduleScreen } from "./ScheduleScreen";
 
 // userId/orgId arrive as props but are NOT sent to the action — the server
 // derives identity from the session cookie. The two flags are widened LOCALLY
@@ -55,6 +56,7 @@ export function FullScreen({
     go,
     goEmployee,
     setDay,
+    setDayKeep,
     setWeek,
     openShift,
     clearAdd,
@@ -94,6 +96,17 @@ export function FullScreen({
       break;
     case "employees":
       screen = <EmployeesScreen orgId={orgId} />;
+      break;
+    case "schedule":
+      screen = (
+        <ScheduleScreen
+          orgId={orgId}
+          week={week}
+          onWeekChange={setWeek}
+          day={day}
+          onDayChange={setDayKeep}
+        />
+      );
       break;
     case "availability":
       screen = <AvailabilityScreen week={week} onWeekChange={setWeek} />;

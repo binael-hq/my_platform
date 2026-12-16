@@ -14,6 +14,8 @@
  *   ?view=availability   → (manager) the week's availability table
  *   ?view=mine           → (manager who is also an employee) their own week
  *   ?view=questions      → (manager) the submission questions (from the menu)
+ *   ?view=schedule       → (manager) the week's schedule (stage 3); with
+ *                          `week` and `day` (0-6, the day shown)
  *
  * An EMPLOYEE's sections (their own bar): (none) → "My submission";
  * ?view=week → the week's regular shifts, read-only. Future employee sections
@@ -34,7 +36,14 @@ import { useSearchParams } from "next/navigation";
 /** The tool's route (matches `TOOL_VIEWS.shifts.route`). */
 export const SHIFTS_ROUTE = "/tools/shifts";
 
-export type ShiftsSection = "shifts" | "employees" | "positions" | "availability" | "mine" | "questions";
+export type ShiftsSection =
+  | "shifts"
+  | "employees"
+  | "positions"
+  | "availability"
+  | "schedule"
+  | "mine"
+  | "questions";
 
 /** An employee's sections. "mine" (their submission) is the default. */
 export type EmployeeSection = "mine" | "week";
@@ -76,6 +85,7 @@ export function useShiftsNav() {
     view === "employees" ||
     view === "positions" ||
     view === "availability" ||
+    view === "schedule" ||
     view === "mine" ||
     view === "questions"
       ? view
@@ -91,6 +101,14 @@ export function useShiftsNav() {
 
   const setDay = useCallback((weekday: number) => {
     window.history.replaceState(null, "", `${window.location.pathname}?day=${weekday}`);
+  }, []);
+
+  /** Keeps the section and week, replaces the day (no history entry) — the
+   * schedule's day strip. */
+  const setDayKeep = useCallback((weekday: number) => {
+    const next = new URLSearchParams(window.location.search);
+    next.set("day", String(weekday));
+    window.history.replaceState(null, "", `${window.location.pathname}?${next.toString()}`);
   }, []);
 
   const openShift = useCallback((id: string) => push(shiftHref(id)), [push]);
@@ -130,6 +148,7 @@ export function useShiftsNav() {
     go,
     goEmployee,
     setDay,
+    setDayKeep,
     setWeek,
     openShift,
     clearAdd,

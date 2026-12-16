@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { defineIntent } from "@platform/cortex-core";
 import type { ShiftsLogic } from "./logic";
+import { isRealIsoDay, weekdayOfIso } from "./schedule";
 
 /** Mirrors shift_positions.name CHECK (1–100). */
 export const POSITION_NAME_MAX = 100;
@@ -56,6 +57,49 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const shiftName = z.string().trim().min(1).max(SHIFT_NAME_MAX);
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const weekInput = z.object({ weekStart: isoDay });
+/** A schedule's week must start on a Sunday (the table CHECKs it too). */
+const scheduleWeekInput = z.object({
+  weekStart: isoDay.refine((v) => isRealIsoDay(v) && weekdayOfIso(v) === 0, { message: "not a Sunday" }),
+});
+const schedule = z.object({
+  id: z.string(),
+  weekStart: z.string(),
+  status: z.enum(["draft", "published"]),
+  firstPublishedAt: z.string().nullable(),
+  lastPublishedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+const scheduleShift = z.object({
+  id: z.string(),
+  scheduleId: z.string(),
+  date: z.string(),
+  templateId: z.string().nullable(),
+  name: z.string(),
+  startTime: z.string(),
+  endTime: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+const scheduleRequirement = z.object({
+  id: z.string(),
+  scheduleShiftId: z.string(),
+  positionId: z.string(),
+  requiredCount: z.number(),
+});
+const assignment = z.object({
+  id: z.string(),
+  scheduleShiftId: z.string(),
+  employeeId: z.string(),
+  positionId: z.string(),
+  isShiftLead: z.boolean(),
+  source: z.enum(["manual", "ai", "swap"]),
+});
+const scheduleBundle = z.object({
+  schedule: schedule.nullable(),
+  shifts: z.array(scheduleShift),
+  requirements: z.array(scheduleRequirement),
+  assignments: z.array(assignment),
+});
 /** An absolute instant ("2026-11-26T16:00:00.000Z"). */
 const isoInstant = z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: "not a date-time" });
 const shiftWeek = z.object({ id: z.string(), weekStart: z.string(), deadlineAt: z.string() });
@@ -426,6 +470,32 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       }),
       output: z.object({ id: z.string().nullable() }),
       handler: (input, ctx) => logic.setRequirement(input, ctx),
+    }),
+
+    // --- the weekly schedule (stage 3) ---------------------------------------
+    defineIntent({
+      name: "shifts.get_schedule",
+      description:
+        "A week's schedule (its Sunday as YYYY-MM-DD): status, dated shifts, requirements and assignments. A draft is visible only to managers",
+      input: scheduleWeekInput,
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.getSchedule(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.positions_in_schedules",
+      description:
+        "Manager: the positions some weekly schedule still uses (they cannot be deleted)",
+      input: z.object({}),
+      output: z.object({ positionIds: z.array(z.string()) }),
+      handler: (input, ctx) => logic.positionsInSchedules(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.create_schedule",
+      description:
+        "Manager: create a week's schedule as a draft, copied from the regular weekly shifts and their requirements (returns the existing one if already created)",
+      input: scheduleWeekInput,
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.createSchedule(input, ctx),
     }),
   ];
 }

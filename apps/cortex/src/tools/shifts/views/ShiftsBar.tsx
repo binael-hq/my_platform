@@ -6,9 +6,10 @@
  * why sticky, not fixed): the hamburger at the edge, a hairline divider, then
  * the sections as segments. ONE bar (`SectionBar`), two configurations:
  *
- *   ShiftsBar    (manager)  Shifts / Employees / Positions / Availability, plus
+ *   ShiftsBar    (manager)  Shifts / Employees / Availability / Schedule, plus
  *                           "Mine" for a manager who is also in the tool.
- *                           Menu: "Submission questions" (?view=questions)
+ *                           Menu: "Positions" (stage 3 moved it here, to make
+ *                           room for Schedule), "Submission questions" (?view=questions)
  *                           and "Manage org members" → the staff tool
  *                           (employees are added to shifts only FROM the org's
  *                           members; a plain link, staff itself is not touched).
@@ -43,8 +44,8 @@ interface MenuItem {
 const MANAGER_SECTIONS: BarSection<ShiftsSection>[] = [
   { key: "shifts", labelKey: "shifts.tabShifts" },
   { key: "employees", labelKey: "shifts.tabEmployees" },
-  { key: "positions", labelKey: "shifts.tabPositions" },
   { key: "availability", labelKey: "shifts.tabAvailability" },
+  { key: "schedule", labelKey: "shifts.tabSchedule" },
   // Short on screen ("Mine") so five segments fit a 360px phone; the full name
   // is what a screen reader hears.
   { key: "mine", labelKey: "shifts.tabMine", ariaKey: "shifts.mySubmission" },
@@ -73,6 +74,7 @@ export function ShiftsBar({
       active={section}
       onChange={onChange}
       menu={[
+        { labelKey: "shifts.tabPositions", onSelect: () => onChange("positions") },
         { labelKey: "shifts.menuQuestions", onSelect: () => onChange("questions") },
         { labelKey: "shifts.manageMembers", onSelect: () => router.push(STAFF_ROUTE) },
       ]}

@@ -17,6 +17,7 @@
     "smoke:org-join": "tsx src/lib/__demo__/org-join-smoke.ts",
     "smoke:spaces": "tsx src/lib/__demo__/spaces-smoke.ts",
     "smoke:staff-join": "tsx src/tools/staff/__demo__/join-requests-smoke.ts",
+    "smoke:shifts-schedule": "tsx src/tools/shifts/__demo__/schedule-smoke.ts",
     "verify:invite-join": "bash ../../packages/db/scripts/local-pg/run.sh ../../apps/cortex/scripts/verify-invite-join.ts",
     "verify:shopping-share": "bash scripts/local-pg-with-pr40.sh ../../apps/cortex/scripts/verify-shopping-share.ts"
   },

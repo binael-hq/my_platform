@@ -32,6 +32,7 @@ import {
 import type { EmployeePosition } from "../logic";
 import { employeeCountByPosition, visibleEmployees } from "../people";
 import { shiftsRequiringPosition } from "../staffing";
+import { usePositionsInSchedules } from "@/lib/query/useShiftSchedule";
 import { useShiftRequirements } from "@/lib/query/useShiftTemplates";
 import {
   AddButton,
@@ -72,6 +73,8 @@ export function PositionsScreen() {
   // Shifts that still require each position — such a position can't be deleted.
   const { requirements } = useShiftRequirements();
   const requiredBy = shiftsRequiringPosition(requirements);
+  // Positions a weekly schedule uses (stage 3) — also undeletable (RESTRICT).
+  const { positionIds: inSchedules } = usePositionsInSchedules();
   // Which position's "can't delete" explanation is showing.
   const [blockedId, setBlockedId] = useState<string | null>(null);
 
@@ -171,6 +174,8 @@ export function PositionsScreen() {
             const linked = counts.get(p.id) ?? 0;
             // How many shifts still require it (blocks delete).
             const inUse = requiredBy.get(p.id) ?? 0;
+            const inSchedule = inSchedules.includes(p.id);
+            const blocked = inUse > 0 || inSchedule;
             return editingId === p.id ? (
               <li key={p.id} className="py-sm">
                 <PositionForm
@@ -228,9 +233,9 @@ export function PositionsScreen() {
                     confirming={confirmId === p.id}
                     // A position some shift still needs can't be deleted (the DB
                     // refuses it — ON DELETE RESTRICT): explain instead of arming.
-                    deleteDisabled={inUse > 0}
+                    deleteDisabled={blocked}
                     onArmDelete={() => {
-                      if (inUse > 0) {
+                      if (blocked) {
                         setBlockedId((cur) => (cur === p.id ? null : p.id));
                         return;
                       }
@@ -274,11 +279,13 @@ export function PositionsScreen() {
                     }
                   />
                 </div>
-                {blockedId === p.id && inUse > 0 ? (
+                {blockedId === p.id && blocked ? (
                   <p className="type-caption text-muted">
-                    {inUse === 1
-                      ? t("shifts.positionInUseOne")
-                      : t("shifts.positionInUseMany").replace("{count}", String(inUse))}
+                    {inUse === 0
+                      ? t("shifts.positionInSchedule")
+                      : inUse === 1
+                        ? t("shifts.positionInUseOne")
+                        : t("shifts.positionInUseMany").replace("{count}", String(inUse))}
                   </p>
                 ) : null}
               </li>

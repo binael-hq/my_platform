@@ -26,11 +26,23 @@
  * RLS is the enforcement point: reads are open to the org tree, every write
  * needs `shifts.manage` (managers). The `org_id` filters are CONTEXT filters.
  * Writes do not set `visibility` — it defaults to 'org'.
+ *
+ * Stage 3 (the weekly SCHEDULE): `getSchedule` reads a week's schedule with its
+ * dated shifts, requirements and assignments; `createSchedule` copies the
+ * regular shifts into a new DRAFT (pure rules in schedule.ts). A draft is
+ * hidden from employees BY RLS (the schedule's read policy), not by the screen.
  */
 import type { SupabaseClient } from "@platform/db";
 import { ADMIN_ONLY_DENIED, listOrgMembersWithContacts } from "@/lib/org-members";
 import { safeRandomUUID, type Ctx, type CortexDb, type DbRow } from "@platform/cortex-core";
 import { isWeekOpenFor, openWeeks } from "./deadline";
+import {
+  planFromTemplates,
+  type Assignment,
+  type Schedule,
+  type ScheduleRequirement,
+  type ScheduleShift,
+} from "./schedule";
 import { ANSWER_NUMBER_MAX, ANSWER_TEXT_MAX } from "./intents";
 
 export const POSITIONS_TABLE = "shift_positions";
@@ -44,6 +56,11 @@ export const SUBMISSIONS_TABLE = "shift_submissions";
 export const MARKS_TABLE = "shift_availability_marks";
 export const REOPENS_TABLE = "shift_week_reopens";
 export const QUESTIONS_TABLE = "shift_questions";
+// Stage 3 — the weekly schedule (20261217000002–05).
+export const SCHEDULES_TABLE = "shift_schedules";
+export const SCHEDULE_SHIFTS_TABLE = "shift_schedule_shifts";
+export const SCHEDULE_REQUIREMENTS_TABLE = "shift_schedule_requirements";
+export const ASSIGNMENTS_TABLE = "shift_assignments";
 
 export type AccessLevel = "employee" | "shift_lead";
 
@@ -332,6 +349,14 @@ export interface CopyDayResult {
   requirementsCopied: number;
 }
 
+/** A week's schedule and everything in it, in one read. No schedule = all empty. */
+export interface ScheduleBundle {
+  schedule: Schedule | null;
+  shifts: ScheduleShift[];
+  requirements: ScheduleRequirement[];
+  assignments: Assignment[];
+}
+
 export interface ShiftsLogic {
   myAccess(input: ListInput, ctx: Ctx): Promise<MyAccess>;
 
@@ -376,6 +401,10 @@ export interface ShiftsLogic {
 
   listRequirements(input: ListInput, ctx: Ctx): Promise<ShiftRequirement[]>;
   setRequirement(input: SetRequirementInput, ctx: Ctx): Promise<{ id: string | null }>;
+
+  getSchedule(input: WeekInput, ctx: Ctx): Promise<ScheduleBundle>;
+  positionsInSchedules(input: ListInput, ctx: Ctx): Promise<{ positionIds: string[] }>;
+  createSchedule(input: WeekInput, ctx: Ctx): Promise<ScheduleBundle>;
 }
 
 /** The event-bus surface the logic needs (from `@platform/cortex-core`). */
@@ -480,6 +509,58 @@ function toMark(row: DbRow): AvailabilityMark {
   };
 }
 
+function toSchedule(row: DbRow): Schedule {
+  return {
+    id: String(row.id),
+    weekStart: isoDay(row.week_start),
+    status: row.status === "published" ? "published" : "draft",
+    firstPublishedAt: row.first_published_at == null ? null : String(row.first_published_at),
+    lastPublishedAt: row.last_published_at == null ? null : String(row.last_published_at),
+    createdAt: String(row.created_at),
+  };
+}
+
+function toScheduleShift(row: DbRow): ScheduleShift {
+  return {
+    id: String(row.id),
+    scheduleId: String(row.schedule_id),
+    date: isoDay(row.shift_date),
+    templateId: row.template_id == null ? null : String(row.template_id),
+    name: String(row.name),
+    startTime: hhmm(row.start_time),
+    endTime: hhmm(row.end_time),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+function toScheduleRequirement(row: DbRow): ScheduleRequirement {
+  return {
+    id: String(row.id),
+    scheduleShiftId: String(row.schedule_shift_id),
+    positionId: String(row.position_id),
+    requiredCount: Number(row.required_count),
+  };
+}
+
+function toAssignment(row: DbRow): Assignment {
+  const source = row.source === "ai" || row.source === "swap" ? row.source : "manual";
+  return {
+    id: String(row.id),
+    scheduleShiftId: String(row.schedule_shift_id),
+    employeeId: String(row.employee_id),
+    positionId: String(row.position_id),
+    isShiftLead: row.is_shift_lead === true,
+    source,
+  };
+}
+
+/** An empty schedule older than this was left by a failed create (not one
+ * being filled right now) — "create" may fill it. */
+const STALE_EMPTY_MS = 2 * 60_000;
+
+const EMPTY_BUNDLE: ScheduleBundle = { schedule: null, shifts: [], requirements: [], assignments: [] };
+
 /** The mandatory fields (§6) every insert carries. `visibility` defaults to 'org'. */
 function ownership(ctx: Ctx, now: string) {
   return { owner_id: ctx.userId, org_id: ctx.orgId, created_at: now, updated_at: now };
@@ -569,6 +650,26 @@ export function createShiftsLogic({
       submittedAt: null,
       updatedAt: now,
     } satisfies Submission;
+  }
+
+  // --- stage-3 helpers (the weekly schedule) -------------------------------
+  /** A week's schedule + its rows. RLS decides what comes back: a DRAFT is
+   * invisible to a reader without shifts.manage, so they get EMPTY_BUNDLE. */
+  async function loadSchedule(weekStart: string, ctx: Ctx): Promise<ScheduleBundle> {
+    const [row] = await db.select(SCHEDULES_TABLE, { org_id: ctx.orgId, week_start: weekStart });
+    if (!row) return EMPTY_BUNDLE;
+    const scheduleId = String(row.id);
+    const [shifts, requirements, assignments] = await Promise.all([
+      db.select(SCHEDULE_SHIFTS_TABLE, { org_id: ctx.orgId, schedule_id: scheduleId }),
+      db.select(SCHEDULE_REQUIREMENTS_TABLE, { org_id: ctx.orgId, schedule_id: scheduleId }),
+      db.select(ASSIGNMENTS_TABLE, { org_id: ctx.orgId, schedule_id: scheduleId }),
+    ]);
+    return {
+      schedule: toSchedule(row),
+      shifts: shifts.map(toScheduleShift),
+      requirements: requirements.map(toScheduleRequirement),
+      assignments: assignments.map(toAssignment),
+    };
   }
 
   return {
@@ -1125,6 +1226,148 @@ export function createShiftsLogic({
         required_count: input.count,
       });
       return { id };
+    },
+
+    // --- the weekly schedule (stage 3) ---------------------------------------
+    async getSchedule(input, ctx) {
+      return loadSchedule(input.weekStart, ctx);
+    },
+
+    async positionsInSchedules(_input, ctx) {
+      // Positions some schedule still uses (a requirement or an assignment) —
+      // the DB refuses to delete them (RESTRICT), so the positions screen
+      // explains instead (decision 7). A manager reads drafts too.
+      //
+      // One existence check per position (a handful), counted in the DB — never
+      // a load of every schedule row (that would hit the API's row cap after a
+      // few weeks and silently drop positions from the answer).
+      const rls = await getRls();
+      const positions = await db.select(POSITIONS_TABLE, { org_id: ctx.orgId });
+      const used = async (table: string, positionId: string) => {
+        const { count, error } = await rls
+          .from(table)
+          .select("id", { count: "exact", head: true })
+          .eq("org_id", ctx.orgId)
+          .eq("position_id", positionId);
+        if (error) throw new Error(error.message);
+        return (count ?? 0) > 0;
+      };
+      const flags = await Promise.all(
+        positions.map(async (p) => {
+          const id = String(p.id);
+          const inUse =
+            (await used(SCHEDULE_REQUIREMENTS_TABLE, id)) || (await used(ASSIGNMENTS_TABLE, id));
+          return inUse ? id : null;
+        }),
+      );
+      return { positionIds: flags.filter((id): id is string => id !== null) };
+    },
+
+    async createSchedule(input, ctx) {
+      // "Create the schedule from the regular shifts": a DRAFT for the week,
+      // one dated shift per template, each template's requirements copied. A
+      // COPY — later changes to the regular shifts don't touch it (decision 8).
+      //
+      // No regular shifts → refused ("noTemplates"): an empty schedule would
+      // only hide the "create" button. A schedule that exists but has NO shifts
+      // is filled now — but only when it is older than STALE_EMPTY_MS: a
+      // younger one is most likely being filled by a concurrent call right now
+      // (filling it too would copy every shift twice), so it is returned and
+      // the screen refetches.
+      //
+      // The schedule row goes first (RLS: shifts.manage, so a non-manager is
+      // stopped here). A double tap hits unique (org_id, week_start) → the
+      // existing schedule is returned (the screen refetches it, since the other
+      // call may still be filling it). Shifts and requirements go in as two
+      // batch inserts through the same per-user RLS client; on a failure the
+      // rows this call added are removed.
+      const existing = await loadSchedule(input.weekStart, ctx);
+      if (existing.schedule) {
+        const age = Date.now() - Date.parse(existing.schedule.createdAt);
+        if (existing.shifts.length > 0 || !(age > STALE_EMPTY_MS)) return existing;
+      }
+
+      const templates = (await db.select(TEMPLATES_TABLE, { org_id: ctx.orgId })).map(toTemplate);
+      const templateRequirements = (await db.select(REQUIREMENTS_TABLE, { org_id: ctx.orgId })).map(
+        toRequirement,
+      );
+      const plan = planFromTemplates(input.weekStart, templates, templateRequirements);
+      if (plan.length === 0) throw new Error("shifts: noTemplates");
+
+      let scheduleId: string;
+      // The copies carry the schedule's own created_at (isOneOff relies on it).
+      let stamp: string;
+      let createdHere = false;
+      if (existing.schedule) {
+        scheduleId = existing.schedule.id;
+        stamp = existing.schedule.createdAt;
+      } else {
+        scheduleId = safeRandomUUID();
+        stamp = new Date().toISOString();
+        try {
+          await db.insert(SCHEDULES_TABLE, {
+            id: scheduleId,
+            ...ownership(ctx, stamp),
+            week_start: input.weekStart,
+            status: "draft",
+          });
+          createdHere = true;
+        } catch (err) {
+          const raced = await loadSchedule(input.weekStart, ctx);
+          if (raced.schedule) return raced;
+          throw err;
+        }
+      }
+
+      const rls = await getRls();
+      const shiftRows = plan.map((p) => ({
+        id: safeRandomUUID(),
+        ...ownership(ctx, stamp),
+        schedule_id: scheduleId,
+        week_start: input.weekStart,
+        shift_date: p.date,
+        template_id: p.templateId,
+        name: p.name,
+        start_time: p.startTime,
+        end_time: p.endTime,
+      }));
+      const requirementRows = plan.flatMap((p, i) =>
+        p.requirements.map((r) => ({
+          id: safeRandomUUID(),
+          ...ownership(ctx, stamp),
+          schedule_id: scheduleId,
+          schedule_shift_id: shiftRows[i]?.id ?? "",
+          position_id: r.positionId,
+          required_count: r.requiredCount,
+        })),
+      );
+      let shiftsInserted = false;
+      try {
+        const shiftsRes = await rls.from(SCHEDULE_SHIFTS_TABLE).insert(shiftRows);
+        if (shiftsRes.error) throw new Error(shiftsRes.error.message);
+        shiftsInserted = true;
+        if (requirementRows.length > 0) {
+          const reqRes = await rls.from(SCHEDULE_REQUIREMENTS_TABLE).insert(requirementRows);
+          if (reqRes.error) throw new Error(reqRes.error.message);
+        }
+      } catch (err) {
+        // Best effort: a schedule this call created goes whole (its rows
+        // cascade); into an existing one, only the shifts it added. If even
+        // this fails, the next "create" fills the empty schedule.
+        try {
+          if (createdHere) await db.delete(SCHEDULES_TABLE, { id: scheduleId, org_id: ctx.orgId });
+          else if (shiftsInserted) {
+            await rls
+              .from(SCHEDULE_SHIFTS_TABLE)
+              .delete()
+              .in("id", shiftRows.map((r) => r.id));
+          }
+        } catch (cleanupErr) {
+          console.error("[shifts] createSchedule cleanup failed", cleanupErr);
+        }
+        throw err;
+      }
+      return loadSchedule(input.weekStart, ctx);
     },
   };
 }
