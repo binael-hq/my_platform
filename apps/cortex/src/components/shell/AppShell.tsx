@@ -131,12 +131,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Pinned apps sort to the front (in pin order), then the remaining installed
   // apps (in install order), with no duplicates.
   const [layout] = useShellLayout();
-  // The default order (pinned first, then install order), then the user's own
-  // order for this space on top of it (#76): saved ids first, new tools last.
-  const orderedIds = applyOrder(
-    [...pinned.filter((id) => installed.includes(id)), ...installed.filter((id) => !pinned.includes(id))],
-    layout.tabs,
-  );
+  // The user's own order for this space (#76) over the install order, then
+  // pinned tools pulled to the front (keeping that order among themselves), so
+  // pinning still moves a word even after the row was dragged.
+  const arranged = applyOrder(installed, layout.tabs);
+  const orderedIds = [
+    ...arranged.filter((id) => pinned.includes(id)),
+    ...arranged.filter((id) => !pinned.includes(id)),
+  ];
   const tabs: ToolTab[] = orderedIds.flatMap((id) => {
     const manifest = byId.get(id);
     if (!manifest) return [];

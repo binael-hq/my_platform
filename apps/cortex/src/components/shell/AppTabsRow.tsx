@@ -190,8 +190,8 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
               if (active) activeRef.current = el;
               sort?.ref(el);
             }}
-            style={sort?.style}
             onClickCapture={sort?.onClickCapture}
+            onDragStart={sort?.onDragStart}
             href={tab.route}
             prefetch={true}
             role="tab"
@@ -215,6 +215,9 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
             }}
             onContextMenu={(e) => {
               e.preventDefault();
+              // In edit mode a hold is the start of a drag (Android sends a
+              // context menu for it); a tap opens the panel instead.
+              if (editing && !tab.system) return;
               openMenu(tab, e.currentTarget);
             }}
             onKeyDown={(e) => {
@@ -234,19 +237,10 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
               const chip = e.currentTarget;
               pressTimer.current = setTimeout(() => openMenu(tab, chip), LONG_PRESS_MS);
             }}
-            onPointerUp={() => {
-              clearTimer();
-              sort?.onPointerUp();
-            }}
-            onPointerCancel={() => {
-              clearTimer();
-              sort?.onPointerCancel();
-            }}
+            onPointerUp={clearTimer}
+            onPointerCancel={clearTimer}
             onPointerLeave={clearTimer}
-            onPointerMove={(e) => {
-              clearTimer();
-              sort?.onPointerMove(e);
-            }}
+            onPointerMove={clearTimer}
           >
             {tab.label}
           </Link>

@@ -11,7 +11,7 @@
  * Also the shell's EDIT MODE flag (wiggle + drag + hide), shared by the top
  * row, Home and the small "drag to arrange · Done" bar.
  */
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listMySpaces } from "@/lib/spaces.actions";
 import { EMPTY_LAYOUT, layoutKey, parseLayout, type ShellLayout } from "./shell-layout-core";
@@ -58,10 +58,36 @@ function write(key: string, layout: ShellLayout): void {
   emit();
 }
 
-/** Who and where — the user and the active space — from the shared spaces
- * query (one small server read, cached). Null until it arrives. */
-function useLayoutScope(): string | null {
-  const q = useQuery({ queryKey: MY_SPACES_KEY, queryFn: listMySpaces, staleTime: 30_000, retry: 1 });
+// The scope a page already knows from its session (Home passes it), shared so
+// the top row uses it at once instead of waiting for the spaces query. A
+// space switch reloads the page, so it never goes stale.
+let knownScope: string | null = null;
+
+/** Who and where — the user and the active space. From the caller (a page
+ * that has its session), else the one a page already shared, else the shared
+ * spaces query (one small server read, cached). Null until known. */
+function useLayoutScope(scope?: { userId: string; orgId: string }): string | null {
+  const given = scope ? layoutKey(scope.userId, scope.orgId) : null;
+  useEffect(() => {
+    if (given && knownScope !== given) {
+      knownScope = given;
+      emit();
+    }
+  }, [given]);
+  const shared = useSyncExternalStore(
+    subscribe,
+    () => knownScope,
+    () => null,
+  );
+  const q = useQuery({
+    queryKey: MY_SPACES_KEY,
+    queryFn: listMySpaces,
+    staleTime: 30_000,
+    retry: 1,
+    enabled: !given && !shared,
+  });
+  if (given) return given;
+  if (shared) return shared;
   return q.data ? layoutKey(q.data.userId, q.data.activeOrgId) : null;
 }
 
@@ -70,8 +96,11 @@ function useLayoutScope(): string | null {
  * on the server, on the first paint and until the scope is known — so the
  * hydration render always matches.
  */
-export function useShellLayout(): [ShellLayout, (next: (prev: ShellLayout) => ShellLayout) => void] {
-  const key = useLayoutScope();
+export function useShellLayout(scope?: {
+  userId: string;
+  orgId: string;
+}): [ShellLayout, (next: (prev: ShellLayout) => ShellLayout) => void] {
+  const key = useLayoutScope(scope);
   const layout = useSyncExternalStore(
     subscribe,
     () => (key ? read(key) : EMPTY_LAYOUT),

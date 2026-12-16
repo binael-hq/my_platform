@@ -71,7 +71,7 @@ export function HomeView({
   const apps = useRegisteredApps();
   const installed = useInstalledApps();
   const editing = useEditMode();
-  const [layout, updateLayout] = useShellLayout();
+  const [layout, updateLayout] = useShellLayout({ userId, orgId });
 
   // Render in the user's INSTALL order (not registry order): walk the installed
   // list and resolve each id against the registry.

@@ -2202,9 +2202,16 @@ window does nothing, so nothing navigates by accident.
   key `cortex.layout.<userId>.<orgId>`, so it is per user and per space. No
   migration, no server code. It does not sync between devices yet; a table for
   that is follow-up work.
+- **Pins still lead:** the saved row order applies first, then pinned tools
+  are pulled to the front, so pinning moves a word even after a drag.
 - **Drag** is a small pointer-based sortable (`lib/use-sortable.ts`), no
-  library: picks up after a few px, RTL-aware, swallows the click that ends a
-  drag, `touch-action: none` only while editing.
+  library. Mouse: picks up after a few px. Touch: hold for a moment, then
+  move; a quick swipe stays a scroll, so a long Home still scrolls in edit
+  mode, and the page / row scrolls when a drag nears its edge. The press is
+  followed on the window (a live reorder moves the node and would drop
+  pointer capture). RTL-aware; swallows only the click that ends a drag.
+- **Keyboard:** hide / show (the eye) and "Done" work by keyboard; reordering
+  by keyboard is follow-up work.
 
 **Reasoning:** Arranging is a personal view preference, not data, so it lives
 where pinning already lives; the same long-press that opens #75 is the natural
