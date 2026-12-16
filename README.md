@@ -17,6 +17,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **Shell spaces (in progress — plan in `docs/shell-spaces-plan.md`):** the
   tools' floating bar keeps its side margin on narrow phones; its sections
   scroll inside it when they don't fit (ARCHITECTURE.md #73). No migration.
+- **Spaces fan (in progress):** long-press Home opens the user's spaces on an
+  arc around it: tap to switch, "+" to create, long-press a business to rename
+  it; "Open a business" in Organizations opens the same panel
+  (ARCHITECTURE.md #74). No migration.
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint
