@@ -313,5 +313,7 @@
   "requestedRange": "asked {min}–{max}",
   "requestedMin": "asked at least {min}",
   "requestedMax": "asked up to {max}",
-  "requestedExact": "asked {n}"
+  "requestedExact": "asked {n}",
+  "sendScheduleWhatsApp": "Send to employees on WhatsApp",
+  "scheduleWhatsAppMessage": "The schedule for the week starting {date} is published.\nYour schedule: {link}"
 }

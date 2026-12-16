@@ -34,6 +34,7 @@ import {
   NeedsWarning,
   NoSchedule,
   PublishButton,
+  PublishedBanner,
   resolveWeek,
   usePeopleIndex,
   weekName,
@@ -170,11 +171,7 @@ export function WeekBoardScreen({
         </>
       ) : (
         <>
-          {status === "published" ? (
-            <p className="rounded-md bg-app-coral/10 px-sm py-xs type-label text-app-coral">
-              {t("shifts.publishedBanner")}
-            </p>
-          ) : null}
+          {status === "published" ? <PublishedBanner weekKey={weekKey} /> : null}
           {noNeed.length > 0 ? (
             <NeedsWarning
               onFix={() => onOpenDay(weekKey, weekdayOfIso(noNeed[0]!.date), noNeed[0]!.id, true)}

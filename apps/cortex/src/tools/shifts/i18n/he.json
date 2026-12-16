@@ -313,5 +313,7 @@
   "requestedRange": "בקשה: {min}–{max}",
   "requestedMin": "בקשה: לפחות {min}",
   "requestedMax": "בקשה: עד {max}",
-  "requestedExact": "בקשה: {n}"
+  "requestedExact": "בקשה: {n}",
+  "sendScheduleWhatsApp": "שלח לעובדים בוואטסאפ",
+  "scheduleWhatsAppMessage": "הסידור לשבוע שמתחיל ב-{date} פורסם.\nהסידור שלך: {link}"
 }

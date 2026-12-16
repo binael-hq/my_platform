@@ -86,7 +86,7 @@ export function FullScreen({
           ) : employeeSection === "mine" ? (
             <EmployeeWeekScreen week={week} onWeekChange={setWeek} />
           ) : (
-            <MyScheduleScreen onGoSubmit={goMySubmission} />
+            <MyScheduleScreen week={week} onGoSubmit={goMySubmission} />
           )}
         </div>
         <EmployeeBar section={employeeSection} onChange={goEmployee} />

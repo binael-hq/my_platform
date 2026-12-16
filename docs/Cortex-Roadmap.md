@@ -519,16 +519,19 @@ availability.
   paging, a cell opens the day; the "Schedule" tab folded into it), the regular
   shifts moved to ☰, a "no need set" warning with a direct fix, the employee's
   request in the assign sheet, quieter "+ assign" on a full position, an
-  outlined "+" for "can't", empty cells (not "0") in "My schedule".
+  outlined "+" for "can't", empty cells (not "0") in "My schedule", and
+  "Send to employees on WhatsApp" after publishing.
 - Open after stage 3: a unique index on `shift_schedule_shifts (schedule_id,
   template_id)` so the DB itself prevents a double copy (needs a migration);
   specific error texts for "left" / "already on the shift" (new codes in the
   shared `cortex/actions.ts`); the after-pilot list in the plan (copy from last
   week, min/max and double-shift alerts, "by employee" view, "updated" mark
-  after publishing, shift lead, push notifications). Notifying the employee
-  (published / changed after publishing) needs a `notifications` table and
-  the shell's bell to read it — today the bell is demo data only; a separate DB
-  PR.
+  after publishing, shift lead). Notifying the employee in the app (published /
+  changed after publishing; bell, Home-card dot, later push) is OUT of stage 3:
+  it depends on a shared notifications layer for all tools (a `notifications`
+  table + the shell's bell — today demo data only), its own topic. For the
+  pilot: "Send to employees on WhatsApp" on a published week (a ready text +
+  a link to "My schedule" on that week).
 
 ### Shopping lists
 

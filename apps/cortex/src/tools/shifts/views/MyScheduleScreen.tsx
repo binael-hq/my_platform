@@ -26,6 +26,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@/i18n";
 import type { MySchedule } from "../logic";
+import type { WeekChoice } from "../nav";
 import { compareShifts, weekDates, weekdayOfIso } from "../schedule";
 import {
   addDays,
@@ -92,17 +93,28 @@ function compactTime(hhmm: string, format: "24" | "12"): string {
   return `${((Number(h) + 11) % 12) + 1}:${m}`;
 }
 
-export function MyScheduleScreen({ onGoSubmit }: { onGoSubmit: (weekStart: string) => void }) {
+export function MyScheduleScreen({
+  week,
+  onGoSubmit,
+}: {
+  /** From the URL (?week= — the manager's WhatsApp link): opens on that week
+   * when it is next week and published; anything else → this week. */
+  week: WeekChoice;
+  onGoSubmit: (weekStart: string) => void;
+}) {
   const { t, locale } = useI18n();
   const thisWeek = useThisWeek();
   const nextWeek = thisWeek ? plusWeek(thisWeek) : null;
   const thisQ = useMySchedule(thisWeek);
   const nextQ = useMySchedule(nextWeek);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(week);
   const [mode, setMode] = useViewMode();
 
   const nextPublished = nextQ.mySchedule?.published === true;
-  const selected = chosen === nextWeek && nextPublished ? nextWeek : thisWeek;
+  const wantsNext = nextWeek !== null && (chosen === "next" ? nextWeek : chosen) === nextWeek;
+  // Opened on next week (the WhatsApp link): wait for it rather than flash this week.
+  const waitingNext = wantsNext && nextQ.isPending;
+  const selected = wantsNext && nextPublished ? nextWeek : thisWeek;
   const q = selected === nextWeek ? nextQ : thisQ;
   const data = q.mySchedule;
   const published = data?.published === true;
@@ -138,13 +150,13 @@ export function MyScheduleScreen({ onGoSubmit }: { onGoSubmit: (weekStart: strin
           })}
         </div>
       ) : null}
-      {selected ? (
+      {selected && !waitingNext ? (
         <p className="type-caption text-muted">{formatWeekRange(dateOf(selected), locale)}</p>
       ) : null}
 
       {q.isError ? (
         <EmptyCard titleKey="shifts.loadFailed" />
-      ) : thisWeek === null || !data ? (
+      ) : thisWeek === null || !data || waitingNext ? (
         <ul className="flex flex-col gap-xs" aria-hidden="true">
           {[0, 1, 2].map((i) => (
             <li key={i} className={`h-20 ${SKELETON}`} />

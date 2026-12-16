@@ -155,7 +155,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   manager's "Shifts" tab is a weekly board (days × shifts, assigned/needed per
   cell, paging back and forward; the regular shifts moved to ☰), creates a week as a copy of the regular shifts, changes it for that week
   only, assigns people by position with their availability shown, sees two
-  non-blocking alerts (missing people, assigned despite "can't") and publishes;
+  non-blocking alerts (missing people, assigned despite "can't"), publishes and
+  sends the employees a WhatsApp message with a link;
   employees see only published weeks in "My schedule", their new default — a
   weekly grid with their shifts, who is on each shift (names only) and a
   submission strip; "left" / "return" replaces deleting an employee).

@@ -191,6 +191,9 @@ all through `runIntent`, the one door.
   land there). Shifts with no need set get a warning with a direct "set it"
   (before creating: the regular shift's screen; on the board: its ✎ sheet).
   The assign sheet shows each person's submitted request ("בקשה: 4–8").
+  A published week offers "Send to employees on WhatsApp" (`PublishedBanner`:
+  wa.me with a ready text and a link to "My schedule" on that week, `?week=`;
+  in-app notifications wait for a shared notifications layer).
   On it:
   create a week as a DRAFT copy of the regular shifts and their requirements
   (`shifts.create_schedule`; a copy — later changes to the regular shifts don't

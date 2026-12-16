@@ -67,6 +67,7 @@ import {
   AvailabilityMark,
   type PeopleIndex,
 } from "./ScheduleAssignSheets";
+import { whatsappLink } from "@/lib/israeli-phone";
 import { useClockFormat } from "../clockFormat";
 import { SCHEDULE_POSITIONS_KEY, scheduleKey, useShiftSchedule } from "@/lib/query/useShiftSchedule";
 import { SHIFT_TEMPLATES_KEY, useShiftRequirements, useShiftTemplates } from "@/lib/query/useShiftTemplates";
@@ -346,6 +347,41 @@ export function NoSchedule({
   );
 }
 
+/** "Published" + "Send to employees on WhatsApp" (pilot, instead of in-app
+ * notifications, which wait for a shared notifications layer): a ready text
+ * with a link to "My schedule" on that week — the manager picks the group or
+ * people in WhatsApp, as the orders tool does for a supplier. Stays after
+ * publishing, so it can be sent again after changes. */
+export function PublishedBanner({ weekKey }: { weekKey: string }) {
+  const { t, locale } = useI18n();
+  const thisWeek = useThisWeek();
+  // "My schedule" shows this week and next only — a link to another week would
+  // land the employee on this week.
+  const canSend =
+    thisWeek !== null && (weekKey === thisWeek || weekKey === isoDate(addDays(dateOf(thisWeek), 7)));
+  const send = () => {
+    const link = `${window.location.origin}${window.location.pathname}?week=${weekKey}`;
+    const text = t("shifts.scheduleWhatsAppMessage")
+      .replace("{date}", formatDayMonth(dateOf(weekKey), locale))
+      .replace("{link}", link);
+    window.open(whatsappLink(text), "_blank", "noopener,noreferrer");
+  };
+  return (
+    <div className="flex flex-col gap-xs rounded-md bg-app-coral/10 px-sm py-xs">
+      <p className="type-label text-app-coral">{t("shifts.publishedBanner")}</p>
+      {canSend ? (
+        <button
+          type="button"
+          onClick={send}
+          className="flex min-h-11 items-center justify-center self-start rounded-pill bg-app-green px-md type-label text-on-fill interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shifts.sendScheduleWhatsApp")}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** "Some shifts have no need set" + a direct way to set it (stage 3). */
 export function NeedsWarning({ onFix }: { onFix: () => void }) {
   const { t } = useI18n();
@@ -454,11 +490,7 @@ function ScheduleDays({
 
   return (
     <>
-      {schedule.status === "published" ? (
-        <p className="rounded-md bg-app-coral/10 px-sm py-xs type-label text-app-coral">
-          {t("shifts.publishedBanner")}
-        </p>
-      ) : null}
+      {schedule.status === "published" ? <PublishedBanner weekKey={weekKey} /> : null}
       {alerts.length > 0 ? (
         <button
           type="button"
