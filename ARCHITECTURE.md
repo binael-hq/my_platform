@@ -2232,7 +2232,9 @@ the bottom bar is unchanged.
   - "Installed ✓".
   - For an admin-only tool where the user is not an admin there: a lock with
     "Admins".
-  - For a tool that is not out yet: "Soon".
+  - For a tool that is not available: "Not available", as in the catalog.
+  - Known: two tools are both called "יומן" (journal and the calendar
+    placeholder), in the catalog too. Renaming one is follow-up work.
 - **Floating bar** (the shared #52 bar, on the accent's violet): ☰ to pick a
   category | All | Installed (what is in the chosen space, each with "Remove")
   | search.

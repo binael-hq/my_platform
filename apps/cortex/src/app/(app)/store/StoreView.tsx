@@ -174,14 +174,15 @@ export function StoreView() {
     );
   }
 
-  const groups =
+  const groups = (
     filter === "installed"
       ? [{ key: "installed", title: null as string | null, items: visible }]
       : CATEGORIES.map((c) => ({
           key: c,
-          title: t(`categories.${c}` as MessageKey),
+          title: t(`categories.${c}` as MessageKey) as string | null,
           items: visible.filter((m) => m.category === c),
-        })).filter((g) => g.items.length > 0);
+        }))
+  ).filter((g) => g.items.length > 0);
 
   return (
     <div className="flex flex-1 flex-col">
