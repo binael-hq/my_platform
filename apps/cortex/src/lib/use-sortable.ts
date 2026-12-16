@@ -7,14 +7,18 @@
  *
  * Only while `enabled` (edit mode):
  * - Mouse / pen: press and move more than a few px — the item is picked up.
- * - Touch: press and HOLD still for a moment, then move — the item is picked
- *   up. A finger that moves before that is a scroll, left to the browser, so
- *   the page (or the row) still scrolls in edit mode. Once held, a non-passive
- *   touchmove listener stops the browser from scrolling under the drag.
+ * - Touch, `touchNow` (the tool words): the same, at once — the items get
+ *   `touch-action: none`, so a finger on an item drags it.
+ * - Touch, otherwise (the Home windows, which fill the screen and must still
+ *   let it scroll): a finger on the item's HANDLE (`handleProps`, the ⠿ grip)
+ *   drags at once; a finger elsewhere on it is a scroll, unless it is HELD
+ *   still for a moment first (then a non-passive touchmove listener stops the
+ *   browser from scrolling under the drag).
  * The list reorders live as the pointer passes the middle of another item,
- * and the page/row scrolls when the pointer nears its edge. Releasing commits
- * the new order through `onCommit`. A press that never moved is an ordinary
- * tap and goes through; the click that ends a drag is swallowed.
+ * and its scrolling container (never the page itself) scrolls when the
+ * pointer nears its edge. Releasing commits the new order through
+ * `onCommit`. A press that never moved is an ordinary tap and goes through;
+ * the click that ends a drag is swallowed.
  */
 import {
   useCallback,
@@ -43,7 +47,8 @@ type Press = {
   detach: () => void; // removes the window listeners of this press
 };
 
-/** The nearest ancestor that scrolls along `axis`, else the page. */
+/** The nearest ancestor that scrolls along `axis`, or null. Never the page:
+ * scrolling the document would carry the whole shell (the tool row too). */
 function scrollerOf(el: HTMLElement, axis: "x" | "y"): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
     const cs = getComputedStyle(p);
@@ -58,11 +63,14 @@ export function useSortable({
   ids,
   axis,
   enabled,
+  touchNow = false,
   onCommit,
 }: {
   ids: readonly string[];
   axis: "x" | "y";
   enabled: boolean;
+  /** A finger on an item drags it at once (no hold). */
+  touchNow?: boolean;
   onCommit: (next: string[]) => void;
 }) {
   const [live, setLive] = useState<string[] | null>(null);
@@ -143,15 +151,91 @@ export function useSortable({
   /** Near the edge of the screen (or of the scrolling row): scroll a step. */
   const edgeScroll = (el: HTMLElement, x: number, y: number) => {
     const box = scrollerOf(el, axis);
-    const r = box ? box.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-    const target: { scrollBy: (x: number, y: number) => void } = box ?? window;
+    if (!box) return;
+    const r = box.getBoundingClientRect();
     if (axis === "y") {
-      if (y < r.top + EDGE_PX) target.scrollBy(0, -EDGE_STEP);
-      else if (y > r.bottom - EDGE_PX) target.scrollBy(0, EDGE_STEP);
+      if (y < r.top + EDGE_PX) box.scrollBy(0, -EDGE_STEP);
+      else if (y > r.bottom - EDGE_PX) box.scrollBy(0, EDGE_STEP);
     } else {
-      if (x < r.left + EDGE_PX) target.scrollBy(-EDGE_STEP, 0);
-      else if (x > r.right - EDGE_PX) target.scrollBy(EDGE_STEP, 0);
+      if (x < r.left + EDGE_PX) box.scrollBy(-EDGE_STEP, 0);
+      else if (x > r.right - EDGE_PX) box.scrollBy(EDGE_STEP, 0);
     }
+  };
+
+  /** Start following a press on item `id`. The press is followed on the
+   * WINDOW, not on the item: during a live reorder React moves the item's
+   * node, which drops pointer capture and would strand an element-bound drag
+   * after its first step. */
+  const begin = (id: string, e: PointerEvent<HTMLElement>, fromHandle: boolean) => {
+    // A fresh press: a stale "just dragged" flag must never eat this tap.
+    justDragged.current = false;
+    if (!enabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+    press.current?.detach();
+    const touch = e.pointerType === "touch";
+    const armedNow = !touch || touchNow || fromHandle;
+    const pointerId = e.pointerId;
+    const p: Press = {
+      id,
+      x: e.clientX,
+      y: e.clientY,
+      touch,
+      armed: armedNow,
+      moved: false,
+      timer: null,
+      detach: () => {},
+    };
+    if (!armedNow) {
+      p.timer = setTimeout(() => {
+        if (press.current === p) p.armed = true;
+      }, TOUCH_HOLD_MS);
+    }
+
+    const onMove = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== pointerId || press.current !== p || !enabledRef.current) return;
+      if (!p.moved) {
+        if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < PICK_UP_PX) return;
+        if (!p.armed) {
+          // Touch moved before the hold: it is a scroll, not a drag.
+          reset();
+          return;
+        }
+        p.moved = true;
+        setDragging(id);
+        setOrder([...ids]);
+      }
+      const el = els.current.get(id);
+      if (el) edgeScroll(el, ev.clientX, ev.clientY);
+      const current = liveRef.current ?? [...ids];
+      const from = current.indexOf(id);
+      const to = indexAt(ev.clientX, ev.clientY, current.filter((x) => x !== id));
+      if (to !== from) setOrder(moveItem(current, from, to));
+    };
+    const onUp = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== pointerId || press.current !== p) return;
+      const final = liveRef.current;
+      const moved = p.moved;
+      reset();
+      if (!moved || !enabledRef.current) return;
+      // Swallow the click that may end this drag (mouse), but never a later
+      // tap: touch drags usually send no click at all.
+      justDragged.current = true;
+      setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      if (final) onCommit(final);
+    };
+    const onCancel = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId === pointerId && press.current === p) reset();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    p.detach = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+    press.current = p;
   };
 
   const itemProps = (id: string) => ({
@@ -172,79 +256,8 @@ export function useSortable({
       unlisten.current.set(id, () => el.removeEventListener("touchmove", onTouchMove));
     },
     "data-dragging": dragging === id || undefined,
-    // The press is followed on the WINDOW, not on the item: during a live
-    // reorder React moves the item's node, which drops pointer capture and
-    // would strand an element-bound drag after its first step.
-    onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      // A fresh press: a stale "just dragged" flag must never eat this tap.
-      justDragged.current = false;
-      if (!enabled || (e.pointerType === "mouse" && e.button !== 0)) return;
-      press.current?.detach();
-      const touch = e.pointerType === "touch";
-      const pointerId = e.pointerId;
-      const p: Press = {
-        id,
-        x: e.clientX,
-        y: e.clientY,
-        touch,
-        armed: !touch,
-        moved: false,
-        timer: null,
-        detach: () => {},
-      };
-      if (touch) {
-        p.timer = setTimeout(() => {
-          if (press.current === p) p.armed = true;
-        }, TOUCH_HOLD_MS);
-      }
-
-      const onMove = (ev: globalThis.PointerEvent) => {
-        if (ev.pointerId !== pointerId || press.current !== p || !enabledRef.current) return;
-        if (!p.moved) {
-          if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < PICK_UP_PX) return;
-          if (!p.armed) {
-            // Touch moved before the hold: it is a scroll, not a drag.
-            reset();
-            return;
-          }
-          p.moved = true;
-          setDragging(id);
-          setOrder([...ids]);
-        }
-        const el = els.current.get(id);
-        if (el) edgeScroll(el, ev.clientX, ev.clientY);
-        const current = liveRef.current ?? [...ids];
-        const from = current.indexOf(id);
-        const to = indexAt(ev.clientX, ev.clientY, current.filter((x) => x !== id));
-        if (to !== from) setOrder(moveItem(current, from, to));
-      };
-      const onUp = (ev: globalThis.PointerEvent) => {
-        if (ev.pointerId !== pointerId || press.current !== p) return;
-        const final = liveRef.current;
-        const moved = p.moved;
-        reset();
-        if (!moved || !enabledRef.current) return;
-        // Swallow the click that may end this drag (mouse), but never a later
-        // tap: touch drags usually send no click at all.
-        justDragged.current = true;
-        setTimeout(() => {
-          justDragged.current = false;
-        }, 0);
-        if (final) onCommit(final);
-      };
-      const onCancel = (ev: globalThis.PointerEvent) => {
-        if (ev.pointerId === pointerId && press.current === p) reset();
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onCancel);
-      p.detach = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onCancel);
-      };
-      press.current = p;
-    },
+    style: enabled && touchNow ? ({ touchAction: "none" } as const) : undefined,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => begin(id, e, false),
     /** Swallow the click that ends a drag. */
     onClickCapture: (e: MouseEvent<HTMLElement>) => {
       if (justDragged.current) {
@@ -263,5 +276,15 @@ export function useSortable({
     },
   });
 
-  return { order, dragging, itemProps };
+  /** The drag handle inside an item (the ⠿ grip): a finger on it drags at
+   * once, even where the item itself needs a hold. */
+  const handleProps = (id: string) => ({
+    style: enabled ? ({ touchAction: "none" } as const) : undefined,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      e.stopPropagation();
+      begin(id, e, true);
+    },
+  });
+
+  return { order, dragging, itemProps, handleProps };
 }

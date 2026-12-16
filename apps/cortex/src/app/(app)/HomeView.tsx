@@ -19,7 +19,7 @@ import { useInstalledApps } from "@/lib/installed-apps";
 import { TOOL_VIEWS } from "@/tools";
 import { AppIcon, appColorClasses } from "@/components/app-visuals";
 import { EmptyState } from "@/components/EmptyState";
-import { EyeIcon, EyeOffIcon, PlusIcon } from "@/components/icons";
+import { EyeIcon, EyeOffIcon, GripIcon, PlusIcon } from "@/components/icons";
 import { setEditMode, useEditMode, useShellLayout } from "@/lib/shell-layout";
 import { applyOrder, toggleHidden } from "@/lib/shell-layout-core";
 import { useLongPress } from "@/lib/use-long-press";
@@ -151,6 +151,18 @@ export function HomeView({
               hiddenNow={isHidden}
               eyeLabel={`${t(isHidden ? "edit.showWindow" : "edit.hideWindow")}: ${label}`}
               onToggleHidden={() => updateLayout((prev) => toggleHidden(prev, id))}
+              handle={
+                // ⠿ — a finger here drags at once; elsewhere on the window it
+                // scrolls (or drags after a short hold).
+                <span
+                  {...sortable.handleProps(id)}
+                  role="img"
+                  aria-label={t("edit.dragHandle")}
+                  className="flex h-9 w-9 cursor-grab items-center justify-center rounded-full bg-card text-muted shadow-lifted"
+                >
+                  <GripIcon width={18} height={18} />
+                </span>
+              }
             >
               {Card ? <Card userId={userId} orgId={orgId} /> : <PlaceholderPreviewCard manifest={manifest} />}
             </HomeWindow>
@@ -163,8 +175,9 @@ export function HomeView({
 
 /**
  * One window on Home. Outside edit mode: a link to the tool, and a long-press
- * turns edit mode on. In edit mode it does not navigate and shows an eye that
- * hides or shows it (the wiggle and the drag live on the wrapper around it).
+ * turns edit mode on. In edit mode it does not navigate and shows a drag
+ * handle and an eye that hides or shows it (the wiggle and the drag live on
+ * the wrapper around it).
  */
 function HomeWindow({
   href,
@@ -172,6 +185,7 @@ function HomeWindow({
   hiddenNow,
   eyeLabel,
   onToggleHidden,
+  handle,
   children,
 }: {
   href: string;
@@ -179,6 +193,8 @@ function HomeWindow({
   hiddenNow: boolean;
   eyeLabel: string;
   onToggleHidden: () => void;
+  /** The drag handle, shown next to the eye in edit mode. */
+  handle: ReactNode;
   children: ReactNode;
 }) {
   const press = useLongPress<HTMLAnchorElement>(() => setEditMode(true), { enabled: !editing });
@@ -199,7 +215,8 @@ function HomeWindow({
       </Link>
       {editing ? (
         // Positioned by a wrapper: `.interactive` would override `absolute`.
-        <span className="absolute end-xs top-xs z-10">
+        <span className="absolute end-xs top-xs z-10 flex gap-xs">
+          {handle}
           <button
             type="button"
             aria-pressed={hiddenNow}
