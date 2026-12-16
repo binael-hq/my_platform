@@ -53,3 +53,31 @@ export function pickActiveOrg<T extends ActiveOrgCandidate>(
     memberships[0]
   );
 }
+
+/** Why a space name was refused (#74). */
+export type SpaceNameError = "empty" | "tooLong" | "nameExists";
+
+/** What the fan calls the personal space, in every language. A business may
+ * not be renamed to it, or the fan would show two of them. */
+const RESERVED_NAMES = ["כללי", "general"];
+
+export function isReservedSpaceName(name: string): boolean {
+  return RESERVED_NAMES.includes(name.trim().toLowerCase());
+}
+
+/** The longest name the database takes (organizations_name_len_chk). */
+export const SPACE_NAME_MAX = 200;
+
+/**
+ * A space name as it will be saved: trimmed, not empty, at most
+ * SPACE_NAME_MAX characters. The same rule the database enforces, checked first
+ * so the user gets a translated line instead of a failed write.
+ */
+export function normalizeSpaceName(
+  raw: unknown,
+): { ok: true; name: string } | { ok: false; error: SpaceNameError } {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (name.length === 0) return { ok: false, error: "empty" };
+  if ([...name].length > SPACE_NAME_MAX) return { ok: false, error: "tooLong" };
+  return { ok: true, name };
+}

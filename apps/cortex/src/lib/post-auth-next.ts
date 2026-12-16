@@ -26,7 +26,7 @@ export function readNext(raw: unknown): string {
  * screen CARRYING `next` (requireSession's own redirect would drop it), and that
  * screen continues to `next` once a password is saved.
  *
- * Never /login itself (#72): a signed-in user is sent ON from /login, so a
+ * Never /login itself (#78): a signed-in user is sent ON from /login, so a
  * `next` of /login (`/login?next=/login`) would reload the page forever — the
  * landing becomes "/" instead.
  */

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 /**
  * Send an already-signed-in visitor of /login on to `to` with a FULL page load
- * (ARCHITECTURE.md #72) — in place of a server `redirect()`.
+ * (ARCHITECTURE.md #78) — in place of a server `redirect()`.
  *
  * WHY NOT redirect(): right after the password form signs someone in, Next
  * re-renders /login on the client (the action set the session cookies). A

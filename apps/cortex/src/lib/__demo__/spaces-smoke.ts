@@ -6,7 +6,7 @@
  * No network, no database — lib/spaces.ts is pure.
  */
 import assert from "node:assert/strict";
-import { isSpaceKind, pickActiveOrg, type ActiveOrgCandidate } from "../spaces";
+import { isReservedSpaceName, isSpaceKind, normalizeSpaceName, pickActiveOrg, SPACE_NAME_MAX, type ActiveOrgCandidate } from "../spaces";
 
 let passed = 0;
 function check(name: string, fn: () => void): void {
@@ -67,6 +67,21 @@ check("no personal space (safety net failed) → a business, else the earliest",
   assert.equal(pickActiveOrg([LIST, BIZ], "list"), BIZ);
   assert.equal(pickActiveOrg([LIST], "list"), LIST);
   assert.equal(pickActiveOrg([], "x"), undefined);
+});
+
+check("a space name is trimmed, never empty, at most the database's length (#74)", () => {
+  assert.deepEqual(normalizeSpaceName("  בית  "), { ok: true, name: "בית" });
+  assert.deepEqual(normalizeSpaceName("   "), { ok: false, error: "empty" });
+  assert.deepEqual(normalizeSpaceName(undefined), { ok: false, error: "empty" });
+  assert.deepEqual(normalizeSpaceName(42), { ok: false, error: "empty" });
+  assert.equal(normalizeSpaceName("א".repeat(SPACE_NAME_MAX)).ok, true);
+  assert.deepEqual(normalizeSpaceName("א".repeat(SPACE_NAME_MAX + 1)), { ok: false, error: "tooLong" });
+});
+
+check("'כללי' / 'General' are reserved for the personal space", () => {
+  assert.equal(isReservedSpaceName(" כללי "), true);
+  assert.equal(isReservedSpaceName("GENERAL"), true);
+  assert.equal(isReservedSpaceName("כללי 2"), false);
 });
 
 console.log(`\n${passed} checks passed`);

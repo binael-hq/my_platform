@@ -11,7 +11,6 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
-import type { ShiftTemplate } from "../logic";
 import { SHIFT_NAME_MAX } from "../intents";
 import { isOvernight } from "../time";
 import { TimePanel, TimeTrigger } from "./TimePicker";
@@ -42,16 +41,23 @@ export function ShiftFields({
   submitLabel,
   onSubmit,
   onCancel,
+  autoFocus = true,
+  cancelLabel,
 }: {
   initial: ShiftDraft;
-  /** The OTHER shifts on the same day — for the duplicate-name check. */
-  dayShifts: readonly ShiftTemplate[];
+  /** The OTHER shifts on the same day — for the duplicate-name check (a
+   * regular shift or a dated one — only id and name are read). */
+  dayShifts: ReadonlyArray<{ id: string; name: string }>;
   /** The shift being edited (excluded from the duplicate check). */
   editingId?: string;
   submitLabel: string;
   /** Performs the write; resolves to the failure code or null. */
   onSubmit: (draft: ShiftDraft) => Promise<WriteErrorCode | null>;
   onCancel: () => void;
+  /** Focus the name on open (false where the form is not the sheet's first
+   * thing — the phone keyboard would cover the rest). */
+  autoFocus?: boolean;
+  cancelLabel?: string;
 }) {
   const { t, locale } = useI18n();
   const mounted = useMounted();
@@ -62,8 +68,8 @@ export function ShiftFields({
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
+    if (autoFocus) nameRef.current?.focus();
+  }, [autoFocus]);
 
   const name = draft.name.replace(/\s+/g, " ").trim();
   const nameMissing = name === "";
@@ -148,7 +154,12 @@ export function ShiftFields({
       ) : overnight ? (
         <span className="type-caption text-app-coral">{t("shifts.endsNextDay")}</span>
       ) : null}
-      <FormActions submitLabel={submitLabel} onCancel={onCancel} submitting={submitting} />
+      <FormActions
+        submitLabel={submitLabel}
+        onCancel={onCancel}
+        submitting={submitting}
+        cancelLabel={cancelLabel}
+      />
     </form>
   );
 }

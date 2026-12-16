@@ -14,6 +14,23 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Shell spaces (in progress — plan in `docs/shell-spaces-plan.md`):** the
+  tools' floating bar keeps its side margin on narrow phones; its sections
+  scroll inside it when they don't fit (ARCHITECTURE.md #73). No migration.
+- **Spaces fan (in progress):** long-press Home opens the user's spaces on an
+  arc around it: tap to switch, "+" to create, long-press a business to rename
+  it; "Open a business" in Organizations opens the same panel
+  (ARCHITECTURE.md #74). No migration.
+- **Tool spaces (in progress):** long-press a tool word to choose which of your
+  spaces it appears in; removing keeps the data; admin-only tools only where
+  you are an admin (ARCHITECTURE.md #75). No migration.
+- **Edit mode (in progress):** long-press a tool word or a Home window to drag
+  the words and the windows into your own order, and hide windows with an eye;
+  saved per user and per space on the device (ARCHITECTURE.md #76). No migration.
+- **Store (in progress):** "+" in the tool row opens a simple store: grouped by
+  category, one line per tool, "Add" into a space you choose, and a floating
+  bar to filter, show what is installed (and remove it) or search
+  (ARCHITECTURE.md #77). No migration.
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint
@@ -43,7 +60,7 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   alone) and "Sign out". No migration, no new permission. ARCHITECTURE.md #71.
 - **Login lands with a full page load (in progress):** fixes "This page
   couldn't load" (React #310) when the landing redirects again on the server
-  (e.g. a user with no org → `/no-organization`). ARCHITECTURE.md #72.
+  (e.g. a user with no org → `/no-organization`). ARCHITECTURE.md #78.
 - **Email confirmation enforced on the server (in progress):** with
   `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, an account past its 7 days without
   confirming is refused by every page and action (joining by invite link
@@ -154,7 +171,15 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   weeks, with their own bar (My submission / Shifts), the manager sees the availability
   table by shift and sets each week's deadline, closes / reopens it for everyone
   or one employee, and adds own submission questions; deadline default Thursday
-  18:00 before the week).
+  18:00 before the week; stage 3 in review, PR #70: the weekly schedule — the
+  manager's "Shifts" tab is a weekly board (days × shifts, assigned/needed per
+  cell, paging back and forward; the regular shifts moved to ☰), creates a week as a copy of the regular shifts, changes it for that week
+  only, assigns people by position with their availability shown, sees two
+  non-blocking alerts (missing people, assigned despite "can't"), publishes and
+  sends the employees a WhatsApp message with a link;
+  employees see only published weeks in "My schedule", their new default — a
+  weekly grid with their shifts, who is on each shift (names only) and a
+  submission strip; "left" / "return" replaces deleting an employee).
   shopping lists, stage 1 (personal lists: create, items, check off, rename,
   delete, Home card; each list in its own small root org; migrations
   `20261028000001` and `20261028000002` applied) — stage 2 in progress: "My

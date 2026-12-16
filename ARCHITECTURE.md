@@ -2110,7 +2110,196 @@ door: it does nothing the safety net would not do on their next entry.
 
 ---
 
-## 72. After Login, a Full Page Load — Not a Client Navigation
+## 72. Shifts: "Left" Replaces Deleting an Employee, and Takes the Tool Off Their Home Screen
+
+**Decision:** In the shifts tool a manager no longer deletes an employee; they
+mark them **left** (`shifts.set_employee_left`, `shift_employees.left_at`), and
+**return** clears it. The row stays, so past schedules and submissions keep
+pointing at it. A left employee is not offered for assigning, is hidden from the
+active lists ("עזבו" section with "החזר"), and is "not in the tool" on their own
+screen. The home-screen tool follows the same safety rule as #51, now both
+ways: only after the RLS update really changed the row (the manager's own
+client; a caller without `shifts.manage` changes nothing and gets "denied"),
+the service client deletes that user's shifts `app_instances` row in that org
+(`install-logic.ts`, "uninstall") on "left", and installs it again on "return".
+A manager who is also on the rota keeps the tool when marked left (they still
+run it); if their admin role cannot be checked, the tool stays.
+
+**Reasoning:** Deleting an employee would erase their history (assignments,
+submissions) or be refused by the foreign keys once a schedule exists; "left"
+keeps the past intact and is reversible. Removing the tool from the home screen
+is the visible half of "left", and gating it on the RLS write keeps the decision
+in the database. `app_instances` has no client write policy, so the service
+client is needed, as in #51. No migration, no `packages` change.
+
+## 73. The Floating Bar Never Grows Past the Screen
+
+**Decision:** The tools' shared floating bar (`components/floating-bar`, #52)
+stays the detached capsule it is: sticky a little above the fixed tab bar, with
+a shadow and a blur. It is now capped at the width of the screen's content
+column (`max-w-full`), so it keeps the content's side margin on every phone.
+When a tool's sections don't fit (shifts' four sections on a 320px phone ran
+past both edges), `BarSegments` scrolls sideways inside the capsule, and the
+active section is kept in view. ☰ sits outside that scrolling row, so it never
+scrolls away and its menu is never clipped. What each tool puts in its bar is
+unchanged. No migration.
+
+**Reasoning:** The capsule is meant to float, not to touch the edges. Scrolling
+only the sections is the smallest change that keeps every tool's bar intact.
+
+## 74. The Spaces Fan: Long-Press Home to Switch, Create or Rename a Space
+
+**Decision:** A long-press on Home in the tab bar (or right-click / the
+context-menu key) opens a fan: the user's spaces (#70: `personal` and
+`general`, never lists) as small floating word-buttons on a quarter-circle arc
+around Home. "כללי" (the personal space, always under that name) is straight
+above Home, the rest go down the arc earliest-joined first, and "+" is last.
+At most five share an arc; more open a wider arc above. Words are placed by
+their measured widths (`lib/space-fan.ts`, pure, `smoke:space-fan`), so none
+touch (on a very narrow screen, a word pushed in from the edge may).
+The active space is in the accent color. There is no backdrop and no
+screen-covering layer: the fan is a zero-size fixed root in a portal with each
+word `fixed`, and a tap anywhere else or Escape closes it. A normal tap on
+Home is unchanged.
+
+- **Switch:** `switchSpace` (`lib/spaces.actions.ts`) re-reads the caller's
+  memberships under RLS, writes `ORG_COOKIE` only if the id is one of their
+  spaces, and the page does a full load of `/` — the Organizations screen's
+  mechanism. `requireSession()` is untouched and still re-checks the
+  cookie on every request (#70).
+- **Create:** "+" opens a small floating panel (name, "Create", "Cancel") that
+  calls the existing `createOrgAction` (the caller becomes the admin), then
+  `switchSpace` to the new space (if that check fails, the client cookie, as
+  the Organizations screen always did; `requireSession()` re-checks it). The Organizations screen's create form is now
+  an "Open a business" word that opens the same panel.
+- **Rename:** a long-press on a business the caller manages opens the same
+  panel with its name. `renameSpace` checks membership, `general` kind and an
+  admin role under RLS, then writes with the service client (there is no
+  UPDATE policy on `organizations`), filtered by id and `kind = 'general'`.
+  Same name rules as creating: trimmed, not empty, at most 200, not the name of
+  another of the caller's spaces, and not "כללי"/"General". "כללי" is never
+  renamed. A long-press never
+  counts as a tap.
+- **Not done:** deleting and reordering spaces in the fan.
+
+No migration.
+
+**Reasoning:** Switching spaces is frequent and was two screens deep. The fan
+reuses the existing create and switch paths, and the server checks the target
+again, so it adds no new way into an org.
+
+---
+
+## 75. A Tool Appears in the Spaces Its User Picks; Long-Press a Tool Word to Choose
+
+**Decision:** A long-press on a tool word in the top row (or right-click /
+Delete) makes all the tool words wiggle and opens a small floating panel under
+that word: "<tool> appears in:" with one word-button per space of the user
+(#70, #74). A lit word means the tool is installed there; tapping toggles it.
+This replaces the old long-press menu: removing a tool from the current space
+is unchecking that space, and pin / unpin moved into the panel as a small word.
+No backdrop: a tap outside the panel or Escape closes it.
+
+- **"Appears in" is the existing install** (#28): the user's own
+  `app_instances` row for that org. On = `installAppFor`; off =
+  `uninstallAppFor` (new, server-only, used by `uninstallApp` too), which
+  deletes only that row — the tool's data stays.
+- **Who may** (`lib/tool-spaces.actions.ts`, server-enforced): identity from
+  `requireSession()`; the target must be one of the caller's own spaces, re-read
+  under RLS (`lib/spaces-core.ts`, server-only, also used by #74's actions); a
+  tool marked `requiresAdmin` may be ADDED only where the caller is an admin —
+  the catalog's rule, now enforced on the server (here and in `installApp`).
+  REMOVING is always allowed: it deletes only the caller's own install row, so
+  a demoted manager can still clear it. Any other tool: any member, for
+  themselves, as today. Unknown or unavailable tools are refused. A space
+  where the caller may not add it is shown locked.
+- Removing it from the space you are in while on its page goes home.
+
+There is no separate "may install tools" permission in the schema, so the
+admin-only rule above is the whole business check. No migration.
+
+**Reasoning:** Choosing where a tool lives belongs next to the tool, not in
+each space's catalog. Reusing the install row keeps one meaning of "installed"
+and never touches data.
+
+
+## 76. Edit Mode: Drag the Tool Words and the Home Windows, Hide a Window
+
+**Decision:** Long-pressing a tool word (#75) or a Home window turns on edit
+mode. The tool words and the Home windows wiggle and can be dragged to a new
+place. Each Home window shows an eye: a hidden window disappears from Home but
+the tool stays installed in the space and stays in the top row. A small
+floating bar, "Drag to arrange · Done", ends edit mode (so do Escape and
+leaving the page). In edit mode a tap on a word opens its panel and a tap on a
+window does nothing, so nothing navigates by accident.
+
+- **Two separate orders:** the top row order and the Home window order are
+  independent, plus a hidden set (`lib/shell-layout-core.ts`, pure, smoke
+  `smoke:shell-layout`). A tool not in the saved order keeps its default place
+  at the end; a removed tool simply drops out.
+- **Stored on the device, like pinning** (`cortex.pinnedApps`): localStorage
+  key `cortex.layout.<userId>.<orgId>`, so it is per user and per space. No
+  migration, no server code. It does not sync between devices yet; a table for
+  that is follow-up work.
+- **Pins still lead:** the saved row order applies first, then pinned tools
+  are pulled to the front, so pinning moves a word even after a drag.
+- **Drag** is a small pointer-based sortable (`lib/use-sortable.ts`), no
+  library. Mouse: picks up after a few px. Touch: a tool word drags at once;
+  a Home window drags at once from its ⠿ handle (next to the eye), and from
+  anywhere else on it only after a short hold, so a swipe on a window still
+  scrolls Home in edit mode. In edit mode the tool row wraps onto more lines
+  instead of scrolling sideways, so every word is in reach and drags at once. A touch
+  picks up only past ~12px, so a shaky tap stays a tap. Near the edge the
+  list's scroll container scrolls a step (on Home that is the shell's own
+  scroll area, so the header and row scroll with it, as in any scroll). The press is
+  followed on the window (a live reorder moves the node and would drop
+  pointer capture). RTL-aware; swallows only the click that ends a drag.
+- **Keyboard:** hide / show (the eye) and "Done" work by keyboard; reordering
+  by keyboard is follow-up work.
+
+**Reasoning:** Arranging is a personal view preference, not data, so it lives
+where pinning already lives; the same long-press that opens #75 is the natural
+door into arranging.
+
+## 77. The Store: "+" in the Tool Row Opens a Simple List That Adds to a Chosen Space
+
+**Decision:** "+" at the end of the tool row now opens the store (`/store`),
+like a tool: the row stays and "+" is marked. "All tools" (the catalog, #28) in
+the bottom bar is unchanged.
+
+- **Header:** back, "Store", and "Adding to: <space> ▾". It always starts
+  as "כללי", the personal space: a new tool starts there, and the long-press
+  panel (#75) adds it to more spaces. ▾ picks another of the user's spaces
+  without switching to it. (The catalog, "All tools", still adds to the
+  ACTIVE space — deliberately different.) After adding into a space the user
+  is not in, a short "Added: <tool> · <space>" line says where it went.
+- **List:** grouped by the manifest's `category`, one row per tool. Each row has
+  the icon, the name, one explaining line (`storeLines.<toolId>` in the shell
+  dictionary; a tool without one shows none) and an action:
+  - "Add".
+  - "Installed ✓".
+  - For an admin-only tool where the user is not an admin there: a lock with
+    "Admins".
+  - For a tool that is not available: "Not available", as in the catalog.
+  - Known: two tools are both called "יומן" (journal and the calendar
+    placeholder), in the catalog too. Renaming one is follow-up work.
+- **Floating bar** (the shared #52 bar, on the accent's violet): ☰ to pick a
+  category | All | Installed (what is in the chosen space, each with "Remove")
+  | search.
+- At the end: "Can't find what you need? Talk to us", marked "Soon". There is
+  no request mechanism yet; that is follow-up work.
+- **Data:** one read, `getStoreState(target)` (`lib/store.actions.ts`). It
+  returns the caller's spaces (RLS, `readMySpaces`) and the tools installed
+  for them in the target. An unknown target falls back to the active space.
+  Add and remove are #75's server-checked `setToolInSpace`, with the same
+  rules: only the caller's own spaces, admin-only tools added only where they
+  are an admin, removing deletes only the install row. No migration.
+
+**Reasoning:** Adding a tool is the "+" next to the tools, and it should say
+where it adds. Reusing #75's checked write keeps one rule for "this tool is in
+that space".
+
+## 78. After Login, a Full Page Load — Not a Client Navigation
 
 **Decision:** Leaving `/login` for a signed-in user is a full page load
 (`window.location.replace`, so `/login` does not stay in history), never a

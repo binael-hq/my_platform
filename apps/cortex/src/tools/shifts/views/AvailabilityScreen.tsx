@@ -374,7 +374,7 @@ function PersonSheet({
     !s || (s.minShifts == null && s.maxShifts == null)
       ? unknown
       : s.minShifts != null && s.maxShifts != null
-        ? t("shifts.shiftsRange").replace("{min}", String(s.minShifts)).replace("{max}", String(s.maxShifts))
+        ? t("shifts.shiftsRange").replace("{min}–{max}", `\u2066${s.minShifts}–${s.maxShifts}\u2069`)
         : s.minShifts != null
           ? t("shifts.shiftsMinOnly").replace("{min}", String(s.minShifts))
           : t("shifts.shiftsMaxOnly").replace("{max}", String(s.maxShifts));

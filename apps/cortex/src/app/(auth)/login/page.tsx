@@ -11,7 +11,7 @@
  *     business seeing the form, so we bounce them to "/" — which also stops the
  *     Android back button from returning to /login after a successful login
  *     (an older or other path may leave /login in history — the password form
- *     itself now leaves with location.replace, #72; re-rendering here on the
+ *     itself now leaves with location.replace, #78; re-rendering here on the
  *     way back ejects them). We forward on IDENTITY ONLY — no memberships query —
  *     so a logged-in user with zero orgs is still forwarded to "/", where
  *     requireSession() routes them on to /no-organization. Deciding that here
@@ -59,7 +59,7 @@ export default async function LoginPage({
   // a boundary). No memberships query: forwarding on identity alone lets
   // requireSession() on "/" own the zero-org -> /no-organization decision.
   // With `?next=` they go there instead ("no password yet" → set-password + next).
-  // A FULL page load, not redirect() (#72): see LeaveTo.
+  // A FULL page load, not redirect() (#78): see LeaveTo.
   const supabase = await createSupabaseServerClient();
   if (supabase) {
     const user = await getCurrentUser(supabase);

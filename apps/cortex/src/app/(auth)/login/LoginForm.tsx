@@ -46,7 +46,7 @@ export function LoginForm({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(loginAction, initialState);
   // Signed in: go to the landing with a FULL page load, never a client
-  // navigation (ARCHITECTURE.md #72 — a landing that redirects again on the
+  // navigation (ARCHITECTURE.md #78 — a landing that redirects again on the
   // server crashed Next's client router). `to` is a same-origin path the server
   // built from the sanitised `next`. `replace`, like the redirect it replaces:
   // /login does not stay in history, and Back never shows a form stuck on

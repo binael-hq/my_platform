@@ -106,10 +106,8 @@ export function OrganizationsScreen({
         })}
       </div>
 
-        {/* Create a new org — sits next to the switcher, deliberately minimal. */}
-        <div className="rounded-lg bg-card p-md">
-          <CreateOrganization />
-        </div>
+        {/* "Open a business" — the fan's small create panel (#74). */}
+        <CreateOrganization />
       </div>
     </Screen>
   );

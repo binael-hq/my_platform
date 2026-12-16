@@ -5,7 +5,8 @@
  * shifts, about the week being collected now (the nearest week still OPEN):
  *
  *   employee → "Submission for week X: open until Thu 18:00" / "submitted ✓" /
- *              "changes not submitted"; tap → "My submission" on that week.
+ *              "changes not submitted"; tap → "My submission" on that week
+ *              (?view=mine — since stage 3 the bare route is "My schedule").
  *   manager  → "Submitted 3/5 for week X"; tap → the Availability table.
  *
  * Its own component so its reads (open weeks, the week, the overview) run only
@@ -18,7 +19,7 @@ import { ChevronIcon } from "@/components/icons";
 import { effectiveDeadline } from "../deadline";
 import { dateOf, formatDayMonth, isLaterThan } from "../time";
 import { visibleEmployees } from "../people";
-import { SHIFTS_ROUTE } from "../nav";
+import { SHIFTS_ROUTE, employeeHref } from "../nav";
 import { useMyWeek, useOpenWeeks, useWeekOverview } from "@/lib/query/useShiftAvailability";
 import { useOrgMembers, useShiftEmployees } from "@/lib/query/useShiftsStaff";
 import { SKELETON } from "./shared";
@@ -50,7 +51,7 @@ function EmployeeLine({ week }: { week: string }) {
     .replace("{week}", formatDayMonth(dateOf(week), locale))
     .replace("{time}", shortTime(until, locale));
 
-  return <Row text={text} tone={state.tone} href={`${SHIFTS_ROUTE}?week=${week}`} />;
+  return <Row text={text} tone={state.tone} href={`${SHIFTS_ROUTE}${employeeHref("mine")}&week=${week}`} />;
 }
 
 function ManagerLine({ week }: { week: string }) {

@@ -82,7 +82,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   // actually sees — including the no-organization state. A "no password yet"
   // account with a real `next` goes to the forced set-password screen carrying it.
   //
-  // RETURNED, NOT redirect() (ARCHITECTURE.md #72): when the landing page itself
+  // RETURNED, NOT redirect() (ARCHITECTURE.md #78): when the landing page itself
   // redirects on the server (requireSession() → /no-organization, /set-password,
   // /verify-email), Next 16's client router turns the action's redirect + that
   // second redirect into a hard navigation thrown from inside its own render,

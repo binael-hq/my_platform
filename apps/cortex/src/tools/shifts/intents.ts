@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { defineIntent } from "@platform/cortex-core";
 import type { ShiftsLogic } from "./logic";
+import { isRealIsoDay, weekdayOfIso } from "./schedule";
 
 /** Mirrors shift_positions.name CHECK (1–100). */
 export const POSITION_NAME_MAX = 100;
@@ -15,11 +16,17 @@ const BATCH_MAX = 500;
 
 const position = z.object({ id: z.string(), name: z.string(), position: z.number() });
 const accessLevel = z.enum(["employee", "shift_lead"]);
-const employee = z.object({ id: z.string(), userId: z.string(), accessLevel });
+const employee = z.object({
+  id: z.string(),
+  userId: z.string(),
+  accessLevel,
+  leftAt: z.string().nullable(),
+});
 const orgMember = z.object({
   userId: z.string(),
   email: z.string(),
   displayName: z.string().nullable(),
+  isAdmin: z.boolean(),
 });
 const employeePosition = z.object({
   id: z.string(),
@@ -50,6 +57,50 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const shiftName = z.string().trim().min(1).max(SHIFT_NAME_MAX);
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const weekInput = z.object({ weekStart: isoDay });
+/** A schedule's week must start on a Sunday (the table CHECKs it too). */
+const scheduleWeekInput = z.object({
+  weekStart: isoDay.refine((v) => isRealIsoDay(v) && weekdayOfIso(v) === 0, { message: "not a Sunday" }),
+});
+const schedule = z.object({
+  id: z.string(),
+  weekStart: z.string(),
+  status: z.enum(["draft", "published"]),
+  firstPublishedAt: z.string().nullable(),
+  lastPublishedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+const scheduleShift = z.object({
+  id: z.string(),
+  scheduleId: z.string(),
+  date: z.string(),
+  templateId: z.string().nullable(),
+  name: z.string(),
+  startTime: z.string(),
+  endTime: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+const scheduleRequirement = z.object({
+  id: z.string(),
+  scheduleShiftId: z.string(),
+  positionId: z.string(),
+  requiredCount: z.number(),
+});
+const assignment = z.object({
+  id: z.string(),
+  scheduleShiftId: z.string(),
+  employeeId: z.string(),
+  positionId: z.string(),
+  isShiftLead: z.boolean(),
+  source: z.enum(["manual", "ai", "swap"]),
+});
+const scheduleBundle = z.object({
+  schedule: schedule.nullable(),
+  shifts: z.array(scheduleShift),
+  requirements: z.array(scheduleRequirement),
+  assignments: z.array(assignment),
+});
 /** An absolute instant ("2026-11-26T16:00:00.000Z"). */
 const isoInstant = z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: "not a date-time" });
 const shiftWeek = z.object({ id: z.string(), weekStart: z.string(), deadlineAt: z.string() });
@@ -309,11 +360,12 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       handler: (input, ctx) => logic.setAccessLevel(input, ctx),
     }),
     defineIntent({
-      name: "shifts.remove_employee",
-      description: "Remove a member from the shifts tool (their positions go with them)",
-      input: id,
-      output: id,
-      handler: (input, ctx) => logic.removeEmployee(input, ctx),
+      name: "shifts.set_employee_left",
+      description:
+        "Manager: mark an employee as having left the shifts tool (left = true) or bring them back (left = false). Nothing is deleted: past schedules keep their name. A left employee is not offered for new shifts and the tool leaves their home screen",
+      input: z.object({ id: z.string().min(1), left: z.boolean() }),
+      output: employee,
+      handler: (input, ctx) => logic.setEmployeeLeft(input, ctx),
     }),
 
     // --- employee ↔ position links ------------------------------------------
@@ -419,6 +471,131 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       }),
       output: z.object({ id: z.string().nullable() }),
       handler: (input, ctx) => logic.setRequirement(input, ctx),
+    }),
+
+    // --- the weekly schedule (stage 3) ---------------------------------------
+    defineIntent({
+      name: "shifts.get_schedule",
+      description:
+        "A week's schedule (its Sunday as YYYY-MM-DD): status, dated shifts, requirements and assignments. A draft is visible only to managers",
+      input: scheduleWeekInput,
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.getSchedule(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.update_schedule_shift",
+      description:
+        "Manager: change a dated shift's name and hours for THIS WEEK only (the regular shift is not changed)",
+      input: z.object({ id: z.string().min(1), name: shiftName, startTime: hhmm, endTime: hhmm }).refine(
+        (v) => v.startTime !== v.endTime,
+        { message: "start and end must differ" },
+      ),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.updateScheduleShift(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.set_schedule_requirement",
+      description:
+        "Manager: how many people of a position a dated shift needs, this week only (0 = not needed)",
+      input: z.object({
+        scheduleShiftId: z.string().min(1),
+        positionId: z.string().min(1),
+        count: z.number().int().min(0).max(REQUIRED_MAX),
+      }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.setScheduleRequirement(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.delete_schedule_shift",
+      description:
+        "Manager: remove a dated shift from this week's schedule (its requirements and assignments go with it)",
+      input: z.object({ id: z.string().min(1) }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.deleteScheduleShift(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.add_one_off_shift",
+      description:
+        "Manager: add a one-off shift on a date (YYYY-MM-DD) of a schedule's week, with a name and hours",
+      input: z
+        .object({
+          scheduleId: z.string().min(1),
+          date: isoDay.refine(isRealIsoDay, { message: "not a date" }),
+          name: shiftName,
+          startTime: hhmm,
+          endTime: hhmm,
+        })
+        .refine((v) => v.startTime !== v.endTime, { message: "start and end must differ" }),
+      output: scheduleBundle.extend({ createdId: z.string() }),
+      handler: (input, ctx) => logic.addOneOffShift(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.assign",
+      description:
+        "Manager: put an employee on a dated shift in a position they hold (one position per shift per employee)",
+      input: z.object({
+        scheduleShiftId: z.string().min(1),
+        employeeId: z.string().min(1),
+        positionId: z.string().min(1),
+      }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.assign(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.unassign",
+      description: "Manager: take an employee off a dated shift (by the assignment id)",
+      input: z.object({ id: z.string().min(1) }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.unassign(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.change_assignment_position",
+      description: "Manager: move an assignment to another position the employee holds",
+      input: z.object({ id: z.string().min(1), positionId: z.string().min(1) }),
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.changeAssignmentPosition(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.positions_in_schedules",
+      description:
+        "Manager: the positions some weekly schedule still uses (they cannot be deleted)",
+      input: z.object({}),
+      output: z.object({ positionIds: z.array(z.string()) }),
+      handler: (input, ctx) => logic.positionsInSchedules(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.create_schedule",
+      description:
+        "Manager: create a week's schedule as a draft, copied from the regular weekly shifts and their requirements (returns the existing one if already created)",
+      input: scheduleWeekInput,
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.createSchedule(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.my_schedule",
+      description:
+        "Employee: a week's PUBLISHED schedule (its Sunday as YYYY-MM-DD) — every dated shift, who is on it (names only) and in which position; published=false when not published yet",
+      input: scheduleWeekInput,
+      output: z.object({
+        weekStart: z.string(),
+        published: z.boolean(),
+        meId: z.string(),
+        shifts: z.array(
+          z.object({ id: z.string(), date: z.string(), name: z.string(), startTime: z.string(), endTime: z.string() }),
+        ),
+        assignments: z.array(z.object({ shiftId: z.string(), employeeId: z.string(), positionId: z.string() })),
+        positions: z.array(z.object({ id: z.string(), name: z.string(), position: z.number() })),
+        people: z.array(z.object({ employeeId: z.string(), name: z.string().nullable(), former: z.boolean() })),
+      }),
+      handler: (input, ctx) => logic.mySchedule(input, ctx),
+    }),
+    defineIntent({
+      name: "shifts.publish_schedule",
+      description:
+        "Manager: publish a week's schedule to the employees (they can read it from now on; later changes show at once)",
+      input: scheduleWeekInput,
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.publishSchedule(input, ctx),
     }),
   ];
 }

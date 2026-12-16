@@ -180,6 +180,44 @@ all through `runIntent`, the one door.
   is a wall-clock time, so server and phone compute it in ONE business zone,
   `SHIFTS_TIME_ZONE` in `src/tools/shifts/deadline.ts` — one zone per
   deployment, not per org (known limitation).
+- **Shifts, stage 3 — the weekly schedule: built, in review** (PR #70; tables
+  from PR #68, plan `docs/shifts-stage3-plan.md`). The manager's "משמרות" tab
+  is the schedule by weeks (`WeekBoardScreen`): a weekly board — days as
+  columns, shifts as rows (`WeekTable`, shared with "My schedule"), each cell
+  "assigned/needed", red when a position is short or there is an alert — paging
+  to past and future weeks; a cell or a day header opens that day's view
+  (`?view=schedule&week&day&focus`). The regular shifts (the weekly
+  definitions) moved to ☰ (`?view=regular`; old `?shift=` / `?day=` links still
+  land there). Shifts with no need set get a warning with a direct "set it"
+  (before creating: the regular shift's screen; on the board: its ✎ sheet).
+  The assign sheet shows each person's submitted request ("בקשה: 4–8").
+  A published week offers "Send to employees on WhatsApp" (`PublishedBanner`:
+  wa.me with a ready text and a link to "My schedule" on that week through
+  `/login?next=/tools/shifts?week=…` — signed out, the employee logs in and
+  lands there;
+  in-app notifications wait for a shared notifications layer).
+  On it:
+  create a week as a DRAFT copy of the regular shifts and their requirements
+  (`shifts.create_schedule`; a copy — later changes to the regular shifts don't
+  touch it), change it for that week only (✎: people needed per position, name,
+  hours, delete; a one-off shift for a day), assign by position (only active
+  holders of the position, grouped by availability, with their shift count;
+  change position / remove; the server re-checks org, "left" and the position),
+  two non-blocking alerts computed on every load (`scheduleAlerts` in
+  `schedule.ts`: missing people, assigned despite "can't"), and "Publish to
+  employees" in a dock slot above the bar (`shifts.publish_schedule`, asks first
+  when there are alerts, refuses an empty week, no back to draft). A draft is
+  unreadable to employees in the DATABASE (RLS), not only on screen.
+  The employee's default section is now "My schedule" (`MyScheduleScreen`,
+  `shifts.my_schedule`; `?view=mine` = My submission): published weeks only,
+  a weekly grid (days × shift names; my cells with start time + position) or a
+  list (saved per device), who is on a shift — names only from
+  `users(id, display_name)` through the employee's own client, active members
+  of the business only ("former employee", "no name"), never an email — and a
+  strip for the nearest open submission, prominent while this week is not
+  published. "Left" / "return" replaces deleting an employee (ARCHITECTURE.md
+  #72). Pure helpers and their smoke: `schedule.ts`,
+  `pnpm --filter @platform/cortex smoke:shifts-schedule`.
 - **Acceptance smoke** (no browser/DB needed):
 
   ```bash
