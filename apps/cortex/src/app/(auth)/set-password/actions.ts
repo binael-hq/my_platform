@@ -18,7 +18,7 @@ export interface SetPasswordState {
 }
 
 /**
- * Set (or reset) the signed-in user's password, then land on Home.
+ * Set (or reset) the signed-in user's password, then land on `next` (default Home).
  *
  * RETURNS THE LANDING, NOT redirect() (ARCHITECTURE.md #81, the same fix as
  * login's #78): when `next` itself redirects on the server (requireSession() →
