@@ -10,7 +10,11 @@
  *   starts there), and ▾ picks another of the user's spaces WITHOUT
  *   switching to it.
  * - A plain list grouped by category: icon, name, one explaining line, and
- *   "הוסף" / "מותקן ✓". An admin-only tool, where the user is not an admin, is
+ *   "הוסף" / "מותקן ✓" + "פתח". "פתח" opens a tool installed in the chosen
+ *   space: straight away if it is the active space, else after `switchSpace`
+ *   (#74's server-checked switch) with a full load of the tool's page, so the
+ *   tool opens inside that space (#80). An admin-only tool, where the user is
+ *   not an admin, is
  *   marked for admins; a tool that is not out yet is marked "בקרוב".
  * - At the end: "לא מוצא מה שצריך? דברו איתנו" — marked "בקרוב": there is no
  *   request mechanism yet.
@@ -23,7 +27,8 @@
 import type { AppManifest, ToolCategory } from "@platform/cortex-core";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRegisteredApps } from "@/cortex/apps";
+import { useRouter } from "next/navigation";
+import { appRoute, useRegisteredApps } from "@/cortex/apps";
 import { AppIcon, appColorClasses } from "@/components/app-visuals";
 import { BackButton } from "@/components/profile/BackButton";
 import { CheckIcon, LockIcon } from "@/components/icons";
@@ -37,6 +42,7 @@ import {
 import { toolSpacesKey } from "@/components/shell/ToolSpacesPanel";
 import { dictionaries, useI18n, type MessageKey } from "@/i18n";
 import { INSTALLED_APPS_KEY, STORE_KEY } from "@/lib/installed-apps";
+import { switchSpace } from "@/lib/spaces.actions";
 import { getStoreState, type StoreSpace } from "@/lib/store.actions";
 import { setToolInSpace } from "@/lib/tool-spaces.actions";
 
@@ -54,6 +60,7 @@ export function StoreView() {
   const { t } = useI18n();
   const apps = useRegisteredApps();
   const qc = useQueryClient();
+  const router = useRouter();
   const [target, setTarget] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [category, setCategory] = useState<ToolCategory | null>(null);
@@ -114,6 +121,42 @@ export function StoreView() {
     setBusy(null);
   }
 
+  // "פתח": in the active space just navigate; in another space switch first
+  // (the server re-checks it is one of the caller's spaces) and do a full load,
+  // like the spaces fan, so the whole app reads the new space.
+  async function openTool(m: AppManifest) {
+    if (!space || busy) return;
+    const to = appRoute(m.id);
+    if (space.active) {
+      router.push(to);
+      return;
+    }
+    setBusy(m.id);
+    setFailed(false);
+    setAddedTo(null);
+    const res = await switchSpace(space.id).catch(() => ({ ok: false as const }));
+    if (res.ok) {
+      window.location.assign(to);
+      return;
+    }
+    setFailed(true);
+    setBusy(null);
+  }
+
+  function openButton(m: AppManifest) {
+    return (
+      <button
+        type="button"
+        disabled={busy !== null || !space}
+        aria-label={`${t("store.open")}: ${label(m)}`}
+        onClick={() => void openTool(m)}
+        className={`${PILL} bg-accent text-on-fill disabled:opacity-50`}
+      >
+        {busy === m.id ? "…" : t("store.open")}
+      </button>
+    );
+  }
+
   function action(m: AppManifest) {
     const name = label(m);
     if (m.status === "unavailable") {
@@ -124,21 +167,27 @@ export function StoreView() {
     if (installed.has(m.id)) {
       if (filter === "installed") {
         return (
-          <button
-            type="button"
-            disabled={busy !== null || !space}
-            aria-label={`${t("store.remove")}: ${name}`}
-            onClick={() => void toggle(m, false)}
-            className={`${PILL} bg-hairline text-ink disabled:opacity-50`}
-          >
-            {t("store.remove")}
-          </button>
+          <span className="flex shrink-0 items-center gap-xs">
+            {openButton(m)}
+            <button
+              type="button"
+              disabled={busy !== null || !space}
+              aria-label={`${t("store.remove")}: ${name}`}
+              onClick={() => void toggle(m, false)}
+              className={`${PILL} bg-hairline text-ink disabled:opacity-50`}
+            >
+              {t("store.remove")}
+            </button>
+          </span>
         );
       }
       return (
-        <span className="flex shrink-0 items-center gap-2xs type-label text-success">
-          {t("store.installed")}
-          <CheckIcon width={14} height={14} aria-hidden />
+        <span className="flex shrink-0 items-center gap-xs">
+          <span className="flex items-center gap-2xs type-label text-success">
+            {t("store.installed")}
+            <CheckIcon width={14} height={14} aria-hidden />
+          </span>
+          {openButton(m)}
         </span>
       );
     }

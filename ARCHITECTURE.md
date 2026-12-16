@@ -2342,7 +2342,8 @@ no longer linked from anywhere but is NOT deleted yet. What it does that the
 store does not, to decide before removing it:
 
 - Tapping a tool in the catalog OPENS it (installing it first if needed). The
-  store only adds or removes; to open a tool you use its word in the row.
+  store only added or removed; #80 gives it an "Open" button for an installed
+  tool, so this gap is closed (installing and opening are still two taps).
 - The catalog adds to the ACTIVE space; the store starts at "כללי" (#77). This
   one is on purpose.
 
@@ -2351,3 +2352,18 @@ No migration.
 **Reasoning:** Two pages that both add tools, with different rules about where,
 confuse. The store says where it adds; the catalog stays reachable by its
 address until removing it is approved.
+
+## 80. "Open" in the Store: Opens the Tool in the Chosen Space
+
+**Decision:** In the store, a tool installed in the chosen space ("Adding to")
+has an "Open" button: next to "Installed ✓" in All, and next to "Remove" in
+Installed. If the chosen space is the active one it just navigates to the
+tool. Otherwise it calls `switchSpace` (#74: the server re-reads the caller's
+spaces and writes the cookie only for one of them) and does a full page load
+of the tool, so the whole app reads the new space; if the switch is refused it
+shows the store's usual "action failed" line and stays. A tool not installed
+there has no "Open" (add it first). No migration.
+
+**Reasoning:** The store is now the one list of tools (#79); opening a tool
+from it was the one thing the old catalog did that it did not. Reusing the
+fan's checked switch adds no new way into a space.
