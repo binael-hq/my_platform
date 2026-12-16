@@ -2210,8 +2210,8 @@ window does nothing, so nothing navigates by accident.
   library. Mouse: picks up after a few px. Touch: a tool word drags at once;
   a Home window drags at once from its ⠿ handle (next to the eye), and from
   anywhere else on it only after a short hold, so a swipe on a window still
-  scrolls Home in edit mode. When the tool row is longer than the screen, a
-  word too needs that short hold, so a swipe still scrolls the row. A touch
+  scrolls Home in edit mode. In edit mode the tool row wraps onto more lines
+  instead of scrolling sideways, so every word is in reach and drags at once. A touch
   picks up only past ~12px, so a shaky tap stays a tap. Near the edge the
   list's scroll container scrolls a step (on Home that is the shell's own
   scroll area, so the header and row scroll with it, as in any scroll). The press is
