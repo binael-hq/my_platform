@@ -2170,10 +2170,12 @@ No backdrop: a tap outside the panel or Escape closes it.
 - **Who may** (`lib/tool-spaces.actions.ts`, server-enforced): identity from
   `requireSession()`; the target must be one of the caller's own spaces, re-read
   under RLS (`lib/spaces-core.ts`, server-only, also used by #74's actions); a
-  tool marked `requiresAdmin` may be turned on or off only where the caller is
-  an admin — the catalog's rule, now enforced on the server for this path. Any
-  other tool: any member, for themselves, as today. Unknown or unavailable
-  tools are refused. A space where the caller may not change it is shown locked.
+  tool marked `requiresAdmin` may be ADDED only where the caller is an admin —
+  the catalog's rule, now enforced on the server (here and in `installApp`).
+  REMOVING is always allowed: it deletes only the caller's own install row, so
+  a demoted manager can still clear it. Any other tool: any member, for
+  themselves, as today. Unknown or unavailable tools are refused. A space
+  where the caller may not add it is shown locked.
 - Removing it from the space you are in while on its page goes home.
 
 There is no separate "may install tools" permission in the schema, so the
