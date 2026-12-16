@@ -2107,3 +2107,20 @@ who taps "Create" is sent to `/login`. No migration, no new permission.
 user who lands here once had no way forward but to wait or ask someone. A
 manual retry of the same mechanism, plus a way out, fixes that without a new
 door: it does nothing the safety net would not do on their next entry.
+
+---
+
+## 73. The Floating Bar Never Grows Past the Screen
+
+**Decision:** The tools' shared floating bar (`components/floating-bar`, #52)
+stays the detached capsule it is: sticky a little above the fixed tab bar, with
+a shadow and a blur. It is now capped at the width of the screen's content
+column (`max-w-full`), so it keeps the content's side margin on every phone.
+When a tool's sections don't fit (shifts' four sections on a 320px phone ran
+past both edges), `BarSegments` scrolls sideways inside the capsule, and the
+active section is kept in view. ☰ sits outside that scrolling row, so it never
+scrolls away and its menu is never clipped. What each tool puts in its bar is
+unchanged. No migration.
+
+**Reasoning:** The capsule is meant to float, not to touch the edges. Scrolling
+only the sections is the smallest change that keeps every tool's bar intact.
