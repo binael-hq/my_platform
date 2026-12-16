@@ -66,6 +66,12 @@ export function useLongPress<E extends HTMLElement>(
   /** Call first in the element's onClick: true (and the click is cancelled)
    * when this click only ends a long-press. */
   const guardClick = (e: MouseEvent<E>): boolean => {
+    // A keyboard activation (detail 0) never ends a press: let it through,
+    // even if a long touch left the flag set without a click after it.
+    if (e.detail === 0) {
+      fired.current = false;
+      return false;
+    }
     if (!fired.current) return false;
     fired.current = false;
     e.preventDefault();

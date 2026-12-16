@@ -15,7 +15,7 @@ import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createCortexAdminClient } from "@/lib/supabase/admin";
 import { ORG_COOKIE } from "@/lib/cookies";
-import { isSpaceKind, normalizeSpaceName, type SpaceNameError } from "@/lib/spaces";
+import { isReservedSpaceName, isSpaceKind, normalizeSpaceName, type SpaceNameError } from "@/lib/spaces";
 
 export interface MySpace {
   id: string;
@@ -122,9 +122,9 @@ export async function renameSpace(orgId: string, rawName: string): Promise<Renam
   if (!target || target.personal || !target.isAdmin) return { ok: false, error: "notAllowed" };
   // Same per-user duplicate guard as creating (#30): two of MY spaces never
   // share a name, so the fan can tell them apart.
-  const clash = spaces.some(
-    (s) => s.id !== orgId && s.name.trim().toLowerCase() === parsed.name.toLowerCase(),
-  );
+  const clash =
+    isReservedSpaceName(parsed.name) ||
+    spaces.some((s) => s.id !== orgId && s.name.trim().toLowerCase() === parsed.name.toLowerCase());
   if (clash) return { ok: false, error: "nameExists" };
 
   let admin;
