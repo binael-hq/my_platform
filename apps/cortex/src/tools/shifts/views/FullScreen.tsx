@@ -22,6 +22,7 @@
  * isAdmin): RLS still gates every row — reads are open to the org, writes need
  * `shifts.manage`.
  */
+import { useState } from "react";
 import type { ToolViewProps } from "@/tools";
 import { useShiftsNav, shiftsHref } from "../nav";
 import { PositionsScreen } from "./PositionsScreen";
@@ -61,6 +62,10 @@ export function FullScreen({
     openShift,
     clearAdd,
   } = useShiftsNav();
+  // The manager's bottom dock: a slot right above the bar for a screen's main
+  // action ("Publish to employees") — orders' dock pattern. The schedule
+  // screen renders into it with a portal.
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
 
   if (isPersonal) return <PersonalSpaceScreen />;
 
@@ -105,6 +110,7 @@ export function FullScreen({
           onWeekChange={setWeek}
           day={day}
           onDayChange={setDayKeep}
+          dock={dock}
         />
       );
       break;
@@ -135,7 +141,12 @@ export function FullScreen({
       <div key={`${shiftsHref(current)}|${shiftId ?? ""}`} className="contents">
         {screen}
       </div>
-      <ShiftsBar section={current} onChange={go} showMine={isEmployee} />
+      {/* The bottom dock: orders' `sticky bottom-sm` + `mt-auto`, holding the
+          screen's action slot (empty unless a screen fills it) and the bar. */}
+      <div className="sticky bottom-sm z-40 mt-auto flex shrink-0 flex-col items-center gap-xs">
+        <div ref={setDock} className="flex w-full flex-col items-center gap-xs empty:hidden" />
+        <ShiftsBar section={current} onChange={go} showMine={isEmployee} docked />
+      </div>
     </>
   );
 }

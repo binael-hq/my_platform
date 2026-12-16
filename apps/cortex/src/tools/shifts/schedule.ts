@@ -245,3 +245,42 @@ export function shiftsPerEmployee(assignments: readonly Assignment[]): Map<strin
   }
   return new Map([...shiftsOf].map(([id, set]) => [id, set.size]));
 }
+
+/** One of the two NON-blocking alerts (computed on every load, never stored):
+ *   missing — a position on a dated shift has fewer people than needed;
+ *   cannot  — someone was assigned to a shift they marked "can't". */
+export type ScheduleAlert =
+  | { kind: "missing"; date: string; shiftId: string; positionId: string; missing: number }
+  | { kind: "cannot"; date: string; shiftId: string; positionId: string; employeeId: string; assignmentId: string };
+
+/** Every alert of the week, in schedule order (day, start, name, then the
+ * position order; within a position, "missing" first). `availability` is the
+ * same lookup the chips use (availabilityFor over the week's submissions). */
+export function scheduleAlerts(
+  shifts: readonly ScheduleShift[],
+  requirements: readonly ScheduleRequirement[],
+  assignments: readonly Assignment[],
+  availability: (employeeId: string, templateId: string | null) => Availability,
+  positionOrder: readonly string[],
+): ScheduleAlert[] {
+  const alerts: ScheduleAlert[] = [];
+  for (const shift of [...shifts].sort(compareShifts)) {
+    for (const p of shiftStaffing(shift.id, requirements, assignments, positionOrder)) {
+      if (p.missing > 0)
+        alerts.push({ kind: "missing", date: shift.date, shiftId: shift.id, positionId: p.positionId, missing: p.missing });
+      for (const a of assignments) {
+        if (a.scheduleShiftId !== shift.id || a.positionId !== p.positionId) continue;
+        if (availability(a.employeeId, shift.templateId) === "cannot")
+          alerts.push({
+            kind: "cannot",
+            date: shift.date,
+            shiftId: shift.id,
+            positionId: p.positionId,
+            employeeId: a.employeeId,
+            assignmentId: a.id,
+          });
+      }
+    }
+  }
+  return alerts;
+}

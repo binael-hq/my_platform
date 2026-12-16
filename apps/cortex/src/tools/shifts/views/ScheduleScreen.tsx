@@ -17,11 +17,17 @@
  * position, name and hours, delete), and "+ One-off shift for this day".
  * Part 4: every position row shows who is on it (★ prefer, ✕ can't in red)
  * and "+ Assign" (AssignSheet); a tap on a chip opens AssignmentSheet.
- * Part 5 adds the alerts and publishing on top of this.
+ * Part 5: the two NON-blocking alerts (scheduleAlerts — "missing people" and
+ * "assigned despite can't"): "⚠ X alerts this week" at the top (a tap lists
+ * them and jumps to the shift), a dot on the day strip. "Publish to
+ * employees" sits in FullScreen's dock above the bar (a portal); with alerts
+ * it asks "There are X alerts. Publish anyway?". Once published: "Published.
+ * Changes show to employees at once" (no back-to-draft in the pilot).
  * Manager only (FullScreen); RLS needs shifts.manage for every write, and a
  * draft is unreadable to anyone else.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n";
 import { runIntentAction } from "@/cortex/actions";
@@ -33,8 +39,11 @@ import {
   compareShifts,
   isChangedThisWeek,
   isOneOff,
+  scheduleAlerts,
   shiftStaffing,
   weekDates,
+  weekdayOfIso,
+  type ScheduleAlert,
   type Schedule,
   type ScheduleShift,
 } from "../schedule";
@@ -56,7 +65,16 @@ import { useOpenWeeks, useWeekOverview } from "@/lib/query/useShiftAvailability"
 import { StatusLine } from "./WeekSettingsSheet";
 import { WeekSwitch, chosenWeek, useThisWeek, weekOptions } from "./WeekSwitch";
 import { JoinBanner } from "./JoinBanner";
-import { EmptyCard, SKELETON, ToolHeader, WriteErrorBanner, useMounted, type WriteErrorCode } from "./shared";
+import {
+  BottomSheet,
+  Dialog,
+  EmptyCard,
+  SKELETON,
+  ToolHeader,
+  WriteErrorBanner,
+  useMounted,
+  type WriteErrorCode,
+} from "./shared";
 import { AddOneOffSheet, EditScheduleShiftSheet } from "./ScheduleShiftSheets";
 import { ComposeIcon, PlusIcon } from "@/components/icons";
 
@@ -66,6 +84,7 @@ export function ScheduleScreen({
   onWeekChange,
   day,
   onDayChange,
+  dock,
 }: {
   orgId: string;
   week: WeekChoice;
@@ -73,6 +92,8 @@ export function ScheduleScreen({
   /** The weekday shown (0 = Sunday) from the URL; null = today / Sunday. */
   day: number | null;
   onDayChange: (weekday: number) => void;
+  /** FullScreen's slot above the bar ("Publish to employees"). */
+  dock: HTMLElement | null;
 }) {
   const { t } = useI18n();
   const thisWeek = useThisWeek();
@@ -138,6 +159,7 @@ export function ScheduleScreen({
             />
           ) : null}
         <ScheduleDays
+          key={weekKey}
           weekKey={weekKey}
           thisWeek={thisWeek}
           schedule={bundle.schedule}
@@ -145,6 +167,7 @@ export function ScheduleScreen({
           day={day}
           onDayChange={onDayChange}
           positions={positionsQ.positions}
+          dock={dock}
         />
         </>
       )}
@@ -262,6 +285,7 @@ function ScheduleDays({
   day,
   onDayChange,
   positions,
+  dock,
 }: {
   weekKey: string;
   thisWeek: string | null;
@@ -270,6 +294,7 @@ function ScheduleDays({
   day: number | null;
   onDayChange: (weekday: number) => void;
   positions: Parameters<typeof sortPositions>[0];
+  dock: HTMLElement | null;
 }) {
   const { t, locale } = useI18n();
   const dates = weekDates(weekKey);
@@ -297,26 +322,100 @@ function ScheduleDays({
   // The sheet follows the cache: a shift deleted elsewhere closes it.
   const editing = editingId ? (bundle.shifts.find((s) => s.id === editingId) ?? null) : null;
 
+  // The two alerts, from the schedule + the week's availability alone (not
+  // the names: a failed members load must not hide a "can't"). Until the
+  // availability is in, no alerts are shown and publishing waits — a partial
+  // count could skip the "publish anyway?" question.
+  const { overview } = useWeekOverview(weekKey);
+  const alerts = overview
+    ? scheduleAlerts(
+        bundle.shifts,
+        bundle.requirements,
+        bundle.assignments,
+        (employeeId, templateId) =>
+          availabilityFor(employeeId, templateId, overview.submissions, overview.marks),
+        order,
+      )
+    : [];
+  const alertDates = new Set(alerts.map((a) => a.date));
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  // A tap on an alert: show its day, then bring its card into view.
+  // (A ref, checked after every render: the day switch goes through the URL,
+  // so the card appears a render or two later.)
+  const jumpTo = useRef<string | null>(null);
+  useEffect(() => {
+    const id = jumpTo.current;
+    if (!id) return;
+    if (!bundle.shifts.some((s) => s.id === id)) {
+      jumpTo.current = null; // deleted elsewhere meanwhile
+      return;
+    }
+    const card = document.getElementById(`schedule-shift-${id}`);
+    if (!card) return;
+    jumpTo.current = null;
+    scrollCardIntoView(card);
+  });
+
   return (
     <>
+      {schedule.status === "published" ? (
+        <p className="rounded-md bg-app-coral/10 px-sm py-xs type-label text-app-coral">
+          {t("shifts.publishedBanner")}
+        </p>
+      ) : null}
+      {alerts.length > 0 ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setAlertsOpen(true)}
+          className="flex min-h-11 items-center gap-xs self-start rounded-pill bg-danger/10 px-md type-label text-danger interactive motion-safe:active:scale-[0.97]"
+        >
+          <span aria-hidden="true">⚠</span>
+          {alerts.length === 1
+            ? t("shifts.alertsSummaryOne")
+            : t("shifts.alertsSummary").replace("{n}", String(alerts.length))}
+        </button>
+      ) : null}
+
+      {peopleFailed ? (
+        <p role="alert" className="flex items-center gap-sm rounded-md bg-danger/10 px-sm py-xs">
+          <span className="min-w-0 flex-1 type-label text-danger">{t("shifts.peopleLoadFailed")}</span>
+          <button
+            type="button"
+            onClick={retryPeople}
+            className="min-h-9 shrink-0 rounded-pill bg-card px-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
+          >
+            {t("shifts.retry")}
+          </button>
+        </p>
+      ) : null}
       <div role="tablist" aria-label={t("shifts.daysLabel")} className="grid grid-cols-7 gap-2xs">
         {dates.map((iso, wd) => {
           const active = wd === selected;
+          const hasAlert = alertDates.has(iso);
           return (
             <button
               key={iso}
               type="button"
               role="tab"
               aria-selected={active}
-              aria-label={`${weekdayLong(wd, locale)} ${formatDayMonth(dateOf(iso), locale)}`}
+              aria-label={`${weekdayLong(wd, locale)} ${formatDayMonth(dateOf(iso), locale)}${
+                hasAlert ? ` · ${t("shifts.dayHasAlerts")}` : ""
+              }`}
               onClick={() => {
                 setEditingId(null);
                 onDayChange(wd);
               }}
-              className={`flex h-12 flex-col items-center justify-center rounded-lg interactive motion-safe:active:scale-[0.97] ${
+              className={`relative flex h-12 flex-col items-center justify-center rounded-lg interactive motion-safe:active:scale-[0.97] ${
                 active ? "bg-app-coral text-on-fill" : "bg-card text-ink"
               }`}
             >
+              {hasAlert ? (
+                <span
+                  aria-hidden="true"
+                  className={`absolute end-1 top-1 h-2 w-2 rounded-full ${active ? "bg-on-fill" : "bg-danger"}`}
+                />
+              ) : null}
               <span className="type-label">{weekdayNarrow(wd, locale)}</span>
               <span className={`type-caption ${active ? "text-on-fill" : "text-muted"}`}>
                 {dateOf(iso).getDate()}
@@ -332,18 +431,6 @@ function ScheduleDays({
         <EmptyCard titleKey="shifts.scheduleDayEmpty" />
       ) : (
         <ul className="flex flex-col gap-sm">
-          {peopleFailed ? (
-            <li role="alert" className="flex items-center gap-sm rounded-md bg-danger/10 px-sm py-xs">
-              <span className="min-w-0 flex-1 type-label text-danger">{t("shifts.peopleLoadFailed")}</span>
-              <button
-                type="button"
-                onClick={retryPeople}
-                className="min-h-9 shrink-0 rounded-pill bg-card px-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
-              >
-                {t("shifts.retry")}
-              </button>
-            </li>
-          ) : null}
           {dayShifts.map((s) => (
             <ScheduleShiftCard
               key={s.id}
@@ -406,6 +493,31 @@ function ScheduleDays({
           onClose={() => setOpenAssignmentId(null)}
         />
       ) : null}
+      {alertsOpen ? (
+        <AlertsSheet
+          alerts={alerts}
+          bundle={bundle}
+          nameOf={nameOf}
+          people={people}
+          onPick={(alert) => {
+            setAlertsOpen(false);
+            setEditingId(null);
+            onDayChange(weekdayOfIso(alert.date));
+            jumpTo.current = alert.shiftId;
+          }}
+          onClose={() => setAlertsOpen(false)}
+        />
+      ) : null}
+      {schedule.status === "draft" && bundle.shifts.length > 0 && dock
+        ? createPortal(
+            <PublishButton
+              weekKey={weekKey}
+              alertCount={alerts.length}
+              ready={overview !== null}
+            />,
+            dock,
+          )
+        : null}
       {addingOneOff ? (
         <AddOneOffSheet
           weekKey={weekKey}
@@ -420,6 +532,172 @@ function ScheduleDays({
           onClose={() => setAddingOneOff(false)}
         />
       ) : null}
+    </>
+  );
+}
+
+/** Centre a card in its OWN scroll area only. (`scrollIntoView` also scrolls
+ * every ancestor, including the shell's non-scrolling frame — that shifted the
+ * whole app and exposed the assistant panel.) */
+function scrollCardIntoView(card: HTMLElement) {
+  let box = card.parentElement;
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (!box) return;
+  const top = card.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  box.scrollTo({ top: Math.max(0, top - (box.clientHeight - card.offsetHeight) / 2) });
+}
+
+/** "⚠ X alerts": each one names the day and shift; a tap jumps there. */
+function AlertsSheet({
+  alerts,
+  bundle,
+  nameOf,
+  people,
+  onPick,
+  onClose,
+}: {
+  alerts: ScheduleAlert[];
+  bundle: ScheduleBundle;
+  nameOf: Map<string, string>;
+  people: PeopleIndex | null;
+  onPick: (alert: ScheduleAlert) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const shiftOf = new Map(bundle.shifts.map((s) => [s.id, s]));
+  return (
+    <BottomSheet title={t("shifts.alertsTitle")} onClose={onClose}>
+      <ul className="flex flex-col divide-y divide-hairline">
+        {alerts.map((alert) => {
+          const shift = shiftOf.get(alert.shiftId);
+          const where = `${weekdayLong(weekdayOfIso(alert.date), locale)} ${formatDayMonth(
+            dateOf(alert.date),
+            locale,
+          )} · ${shift?.name ?? ""}`;
+          const position = nameOf.get(alert.positionId) ?? t("shifts.unknownPosition");
+          const what =
+            alert.kind === "missing"
+              ? `${position} · ${
+                  alert.missing === 1
+                    ? t("shifts.missingOne")
+                    : t("shifts.missingMany").replace("{n}", String(alert.missing))
+                }`
+              : `${people?.name(alert.employeeId) ?? "…"} · ${t("shifts.assignedDespiteCannot")}`;
+          return (
+            <li key={alert.kind === "missing" ? `m${alert.shiftId}${alert.positionId}` : `c${alert.assignmentId}`}>
+              <button
+                type="button"
+                onClick={() => onPick(alert)}
+                className="flex w-full items-start gap-sm py-sm text-start interactive"
+              >
+                <span aria-hidden="true" className="type-label text-danger">
+                  {alert.kind === "missing" ? "⚠" : "✕"}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="type-body text-ink">{what}</span>
+                  <span className="type-caption text-muted">{where}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </BottomSheet>
+  );
+}
+
+/** "Publish to employees" — above the bar. With alerts it asks first. */
+function PublishButton({
+  weekKey,
+  alertCount,
+  ready,
+}: {
+  weekKey: string;
+  alertCount: number;
+  /** The week's availability has loaded — the alert count is final. */
+  ready: boolean;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const mounted = useMounted();
+  const [confirming, setConfirming] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [error, setError] = useState<WriteErrorCode | null>(null);
+
+  async function publish() {
+    if (publishing) return;
+    setPublishing(true);
+    setError(null);
+    try {
+      const res = await runIntentAction("shifts.publish_schedule", { weekStart: weekKey });
+      if (res.ok) {
+        queryClient.setQueryData<ScheduleBundle>(scheduleKey(weekKey), res.data as ScheduleBundle);
+        if (mounted.current) setConfirming(false);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: scheduleKey(weekKey) });
+        if (mounted.current) {
+          setConfirming(false);
+          setError(res.code);
+        }
+      }
+    } finally {
+      if (mounted.current) setPublishing(false);
+    }
+  }
+
+  return (
+    <>
+      {error ? (
+        <div className="w-full max-w-sm">
+          <WriteErrorBanner code={error} />
+        </div>
+      ) : null}
+      <button
+        type="button"
+        disabled={publishing || !ready}
+        onClick={() => (alertCount > 0 ? setConfirming(true) : void publish())}
+        className="min-h-11 rounded-pill bg-app-coral px-lg type-label text-on-fill shadow-lifted interactive motion-safe:active:scale-[0.97] disabled:text-on-fill/60"
+      >
+        {t(publishing ? "shifts.publishing" : ready ? "shifts.publishToEmployees" : "shifts.publishWaiting")}
+      </button>
+      {/* PORTALLED to <body>: inside the dock (sticky z-40) the scrim would sit
+          under the app's tab bar (shopping's bar does the same). */}
+      {confirming && typeof document !== "undefined"
+        ? createPortal(
+        <Dialog
+          title={
+            alertCount === 1
+              ? t("shifts.publishConfirmOne")
+              : t("shifts.publishConfirm").replace("{n}", String(alertCount))
+          }
+          onClose={() => {
+            if (!publishing) setConfirming(false);
+          }}
+        >
+          <p className="type-body text-muted">{t("shifts.publishConfirmHint")}</p>
+          <div className="flex gap-sm pt-xs">
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={() => void publish()}
+              className="flex-1 rounded-md bg-app-coral py-sm type-label text-on-fill interactive motion-safe:active:scale-[0.97] disabled:opacity-60"
+            >
+              {t(publishing ? "shifts.publishing" : "shifts.publishAnyway")}
+            </button>
+            <button
+              type="button"
+              autoFocus
+              disabled={publishing}
+              onClick={() => setConfirming(false)}
+              className="flex-1 rounded-md bg-hairline py-sm type-label text-ink interactive motion-safe:active:scale-[0.97]"
+            >
+              {t("shifts.cancel")}
+            </button>
+          </div>
+        </Dialog>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
@@ -456,7 +734,7 @@ function ScheduleShiftCard({
   const missing = staffing.reduce((sum, p) => sum + p.missing, 0);
 
   return (
-    <li className="flex flex-col gap-sm rounded-lg bg-card p-md">
+    <li id={`schedule-shift-${shift.id}`} className="flex flex-col gap-sm rounded-lg bg-card p-md">
       <div className="flex items-start justify-between gap-sm">
         <div className="flex min-w-0 flex-col gap-2xs">
           <span className="truncate type-heading text-ink">{shift.name}</span>
@@ -587,7 +865,8 @@ function usePeopleIndex(weekKey: string): { people: PeopleIndex | null; failed: 
   const retry = () => {
     for (const q of [employeesQ, membersQ, linksQ, overviewQ]) if (q.isError) void q.refetch();
   };
-  if (!employeesQ.isSuccess || !membersQ.isSuccess || !linksQ.isSuccess || !overview)
+  // Data present, not isSuccess: a failed BACKGROUND refetch keeps the cached data.
+  if (employeesQ.data === undefined || membersQ.data === undefined || linksQ.data === undefined || !overview)
     return { people: null, failed, retry };
 
   const memberOf = new Map(membersQ.members.map((m) => [m.userId, m]));

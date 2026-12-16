@@ -8,6 +8,7 @@ import {
   addIsoDays,
   availabilityFor,
   shiftsPerEmployee,
+  scheduleAlerts,
   isChangedThisWeek,
   isInWeek,
   isOneOff,
@@ -143,6 +144,25 @@ check("shifts per employee: distinct dated shifts", () => {
   assert.equal(m.get("e1"), 2);
   assert.equal(m.get("e2"), 1);
   assert.equal(m.get("e3"), undefined);
+});
+
+check("alerts: missing per position, 'can't' per assignment, in schedule order", () => {
+  const sh = (id: string, date: string, start: string, templateId: string | null) => ({
+    id, scheduleId: "x", date, templateId, name: id, startTime: start, endTime: "23:00", createdAt: "c", updatedAt: "c",
+  });
+  const shifts = [sh("late", "2026-12-21", "18:00", "t2"), sh("early", "2026-12-20", "08:00", "t1")];
+  const req = (shift: string, pos: string, n: number) => ({ id: `${shift}${pos}`, scheduleShiftId: shift, positionId: pos, requiredCount: n });
+  const as = (id: string, shift: string, emp: string, pos: string) =>
+    ({ id, scheduleShiftId: shift, employeeId: emp, positionId: pos, isShiftLead: false, source: "manual" as const });
+  const requirements = [req("early", "p2", 1), req("early", "p1", 2), req("late", "p1", 1)];
+  const assignments = [as("a1", "early", "e1", "p1"), as("a2", "late", "e2", "p1"), as("a3", "early", "e3", "p2")];
+  const avail = (emp: string, t: string | null) => (emp === "e1" && t === "t1" ? "cannot" : emp === "e2" ? "cannot" : "can");
+  const alerts = scheduleAlerts(shifts, requirements, assignments, avail, ["p1", "p2"]);
+  assert.deepEqual(
+    alerts.map((a) => `${a.shiftId}/${a.positionId}/${a.kind}${a.kind === "missing" ? a.missing : ""}`),
+    ["early/p1/missing1", "early/p1/cannot", "late/p1/cannot"],
+  );
+  assert.equal(scheduleAlerts([], [], [], avail, []).length, 0);
 });
 
 console.log(`\n${passed} checks passed`);

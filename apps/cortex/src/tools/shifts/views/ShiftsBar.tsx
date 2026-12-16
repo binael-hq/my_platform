@@ -61,15 +61,19 @@ export function ShiftsBar({
   section,
   onChange,
   showMine,
+  docked = false,
 }: {
   section: ShiftsSection;
   onChange: (next: ShiftsSection) => void;
   /** The manager is also an employee in the tool → offer their own week. */
   showMine: boolean;
+  /** Inside FullScreen's bottom dock (which is the sticky element). */
+  docked?: boolean;
 }) {
   const router = useRouter();
   return (
     <SectionBar
+      docked={docked}
       sections={MANAGER_SECTIONS.filter((s) => s.key !== "mine" || showMine)}
       active={section}
       onChange={onChange}
@@ -97,7 +101,9 @@ function SectionBar<K extends string>({
   active,
   onChange,
   menu,
+  docked = false,
 }: {
+  docked?: boolean;
   sections: BarSection<K>[];
   active: K;
   onChange: (next: K) => void;
@@ -105,8 +111,8 @@ function SectionBar<K extends string>({
   menu: MenuItem[];
 }) {
   const { t } = useI18n();
-  return (
-    <FloatingBar label={t("shifts.sectionsLabel")}>
+  const content = (
+    <>
       <BarMenu
         label={t("shifts.menu")}
         accent="coral"
@@ -124,6 +130,14 @@ function SectionBar<K extends string>({
           ariaLabel: s.ariaKey ? t(s.ariaKey) : undefined,
         }))}
       />
-    </FloatingBar>
+    </>
   );
+  // Docked: the dock is the sticky element; the bar keeps its <nav> landmark.
+  if (docked)
+    return (
+      <nav aria-label={t("shifts.sectionsLabel")}>
+        <FloatingBar docked>{content}</FloatingBar>
+      </nav>
+    );
+  return <FloatingBar label={t("shifts.sectionsLabel")}>{content}</FloatingBar>;
 }

@@ -447,6 +447,8 @@ export interface ShiftsLogic {
   assign(input: AssignInput, ctx: Ctx): Promise<ScheduleBundle>;
   unassign(input: IdInput, ctx: Ctx): Promise<ScheduleBundle>;
   changeAssignmentPosition(input: ChangeAssignmentPositionInput, ctx: Ctx): Promise<ScheduleBundle>;
+  /** Manager: publish the week's schedule — from now on employees can read it. */
+  publishSchedule(input: WeekInput, ctx: Ctx): Promise<ScheduleBundle>;
 }
 
 /** The event-bus surface the logic needs (from `@platform/cortex-core`). */
@@ -1532,6 +1534,39 @@ export function createShiftsLogic({
       });
       if (!shift) throw new Error("shifts: denied");
       return loadSchedule(isoDay(shift.week_start), ctx);
+    },
+
+    async publishSchedule(input, ctx) {
+      // "Publish to employees": draft → published. From then on RLS lets the
+      // org's employees read the schedule; later changes show to them at once
+      // (no "back to draft" in the pilot, decision 9). Publishing again is a
+      // no-op. The update matches status = draft, so two managers publishing
+      // together stamp first_published_at once; the RLS update is the gate
+      // (shifts.manage) — no row back means denied, unless the other one won.
+      const [row] = await db.select(SCHEDULES_TABLE, { org_id: ctx.orgId, week_start: input.weekStart });
+      if (!row) throw new Error("shifts: denied");
+      if (row.status !== "published") {
+        // An empty week is not published (the screen hides the button too):
+        // employees would only see "no shifts".
+        const shifts = await db.select(SCHEDULE_SHIFTS_TABLE, { org_id: ctx.orgId, schedule_id: String(row.id) });
+        if (shifts.length === 0) throw new Error("shifts: emptySchedule");
+        const now = new Date().toISOString();
+        const [updated] = await db.update(
+          SCHEDULES_TABLE,
+          { id: String(row.id), org_id: ctx.orgId, status: "draft" },
+          {
+            status: "published",
+            first_published_at: row.first_published_at ?? now,
+            last_published_at: now,
+            updated_at: now,
+          },
+        );
+        if (!updated) {
+          const [again] = await db.select(SCHEDULES_TABLE, { id: String(row.id), org_id: ctx.orgId });
+          if (again?.status !== "published") throw new Error("shifts: denied");
+        }
+      }
+      return loadSchedule(input.weekStart, ctx);
     },
 
     async createSchedule(input, ctx) {

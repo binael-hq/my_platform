@@ -571,5 +571,13 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       output: scheduleBundle,
       handler: (input, ctx) => logic.createSchedule(input, ctx),
     }),
+    defineIntent({
+      name: "shifts.publish_schedule",
+      description:
+        "Manager: publish a week's schedule to the employees (they can read it from now on; later changes show at once)",
+      input: scheduleWeekInput,
+      output: scheduleBundle,
+      handler: (input, ctx) => logic.publishSchedule(input, ctx),
+    }),
   ];
 }

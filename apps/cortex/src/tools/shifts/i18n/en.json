@@ -264,5 +264,17 @@
   "formerEmployee": "Former employee",
   "peopleLoadFailed": "Couldn't load the employees for assigning.",
   "retry": "Try again",
+  "alertsSummary": "{n} alerts this week",
+  "alertsSummaryOne": "1 alert this week",
+  "alertsTitle": "Alerts this week",
+  "dayHasAlerts": "has alerts",
+  "publishToEmployees": "Publish to employees",
+  "publishWaiting": "Checking alerts…",
+  "publishing": "Publishing…",
+  "publishConfirm": "There are {n} alerts. Publish anyway?",
+  "publishConfirmOne": "There is 1 alert. Publish anyway?",
+  "publishConfirmHint": "Once published, employees see the schedule. You can keep changing it, and they see changes at once.",
+  "publishAnyway": "Publish anyway",
+  "publishedBanner": "The schedule is published. Changes show to employees at once",
   "setNeedsToAssign": "To assign, set how many of each position are needed (✎)."
 }

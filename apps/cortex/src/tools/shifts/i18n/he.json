@@ -264,5 +264,17 @@
   "formerEmployee": "עובד לשעבר",
   "peopleLoadFailed": "לא הצלחנו לטעון את העובדים לשיבוץ.",
   "retry": "נסה שוב",
+  "alertsSummary": "{n} התראות בשבוע הזה",
+  "alertsSummaryOne": "התראה אחת בשבוע הזה",
+  "alertsTitle": "התראות בשבוע הזה",
+  "dayHasAlerts": "יש התראות",
+  "publishToEmployees": "פרסם לעובדים",
+  "publishWaiting": "טוען התראות…",
+  "publishing": "מפרסם…",
+  "publishConfirm": "יש {n} התראות. לפרסם בכל זאת?",
+  "publishConfirmOne": "יש התראה אחת. לפרסם בכל זאת?",
+  "publishConfirmHint": "אחרי הפרסום העובדים יראו את הסידור. אפשר להמשיך לשנות, והשינויים ייראו להם מיד.",
+  "publishAnyway": "פרסם בכל זאת",
+  "publishedBanner": "הסידור פורסם. שינויים נראים לעובדים מיד",
   "setNeedsToAssign": "כדי לשבץ, קבע כמה צריך מכל תפקיד (✎)."
 }
