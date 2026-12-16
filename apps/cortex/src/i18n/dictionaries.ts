@@ -432,6 +432,7 @@ const he = {
     loadFailed: "טעינת החנות נכשלה.",
     retry: "נסה שוב",
     actionFailed: "הפעולה נכשלה. נסה שוב.",
+    addedTo: "נוסף:",
   },
   // One line per tool in the store (#77), keyed by tool id.
   storeLines: {
@@ -1067,6 +1068,7 @@ const en: Messages = {
     loadFailed: "Couldn't load the store.",
     retry: "Try again",
     actionFailed: "That didn't work. Try again.",
+    addedTo: "Added:",
   },
   // One line per tool in the store (#77), keyed by tool id.
   storeLines: {

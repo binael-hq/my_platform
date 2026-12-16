@@ -60,6 +60,9 @@ export function StoreView() {
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  // "Added to <space>" after adding into a space the user is not in: the
+  // tool row then does not change, so say where it went.
+  const [addedTo, setAddedTo] = useState<string | null>(null);
 
   const q = useQuery({
     queryKey: storeKey(target),
@@ -82,6 +85,7 @@ export function StoreView() {
   const pickerCurrent =
     pickerSpaces.find((s) => s.id === (target ?? state?.targetId)) ??
     pickerSpaces.find((s) => s.personal) ??
+    pickerSpaces.find((s) => s.active) ??
     null;
 
   const spaceName = (s: StoreSpace) => (s.personal ? t("spaces.general") : s.name);
@@ -100,8 +104,10 @@ export function StoreView() {
     if (!space || busy) return;
     setBusy(m.id);
     setFailed(false);
+    setAddedTo(null);
     const res = await setToolInSpace(m.id, space.id, on).catch(() => ({ ok: false as const }));
     if (!res.ok) setFailed(true);
+    else if (on && !space.active) setAddedTo(`${label(m)} · ${spaceName(space)}`);
     await qc.invalidateQueries({ queryKey: ["store"] });
     void qc.invalidateQueries({ queryKey: INSTALLED_APPS_KEY });
     void qc.invalidateQueries({ queryKey: toolSpacesKey(m.id) });
@@ -200,6 +206,7 @@ export function StoreView() {
           name={spaceName}
           onPick={(id) => {
             setFailed(false);
+            setAddedTo(null);
             setTarget(id);
           }}
         />
@@ -232,6 +239,11 @@ export function StoreView() {
           {failed ? (
             <p role="alert" className="pb-xs text-center type-caption text-danger">
               {t("store.actionFailed")}
+            </p>
+          ) : null}
+          {addedTo ? (
+            <p role="status" className="pb-xs text-center type-caption text-success">
+              {t("store.addedTo")} {addedTo}
             </p>
           ) : null}
           {groups.length === 0 ? (
@@ -275,6 +287,7 @@ export function StoreView() {
           active={filter}
           onChange={(next) => {
             setFailed(false);
+            setAddedTo(null);
             setFilter(next);
           }}
           accent="violet"

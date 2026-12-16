@@ -2233,7 +2233,9 @@ the bottom bar is unchanged.
 - **Header:** back, "Store", and "Adding to: <space> ▾". It always starts
   as "כללי", the personal space: a new tool starts there, and the long-press
   panel (#75) adds it to more spaces. ▾ picks another of the user's spaces
-  without switching to it.
+  without switching to it. (The catalog, "All tools", still adds to the
+  ACTIVE space — deliberately different.) After adding into a space the user
+  is not in, a short "Added: <tool> · <space>" line says where it went.
 - **List:** grouped by the manifest's `category`, one row per tool. Each row has
   the icon, the name, one explaining line (`storeLines.<toolId>` in the shell
   dictionary; a tool without one shows none) and an action:
