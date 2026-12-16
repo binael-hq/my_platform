@@ -15,7 +15,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LockIcon, PinIcon } from "@/components/icons";
 import { useI18n } from "@/i18n";
-import { INSTALLED_APPS_KEY, isPinned, togglePin } from "@/lib/installed-apps";
+import { INSTALLED_APPS_KEY, STORE_KEY, isPinned, togglePin } from "@/lib/installed-apps";
 import { listToolSpaces, setToolInSpace, type ToolSpace } from "@/lib/tool-spaces.actions";
 
 const WORD =
@@ -72,6 +72,7 @@ export function ToolSpacesPanel({
     }
     // The top row shows the active space's tools: always refresh it (cheap).
     void qc.invalidateQueries({ queryKey: INSTALLED_APPS_KEY });
+    void qc.invalidateQueries({ queryKey: STORE_KEY });
     if (space.active && !on && (pathname === route || pathname.startsWith(`${route}/`))) {
       onDone();
       router.push("/");

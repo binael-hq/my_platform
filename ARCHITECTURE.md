@@ -2238,3 +2238,41 @@ window does nothing, so nothing navigates by accident.
 **Reasoning:** Arranging is a personal view preference, not data, so it lives
 where pinning already lives; the same long-press that opens #75 is the natural
 door into arranging.
+
+## 77. The Store: "+" in the Tool Row Opens a Simple List That Adds to a Chosen Space
+
+**Decision:** "+" at the end of the tool row now opens the store (`/store`),
+like a tool: the row stays and "+" is marked. "All tools" (the catalog, #28) in
+the bottom bar is unchanged.
+
+- **Header:** back, "Store", and "Adding to: <space> ▾". It always starts
+  as "כללי", the personal space: a new tool starts there, and the long-press
+  panel (#75) adds it to more spaces. ▾ picks another of the user's spaces
+  without switching to it. (The catalog, "All tools", still adds to the
+  ACTIVE space — deliberately different.) After adding into a space the user
+  is not in, a short "Added: <tool> · <space>" line says where it went.
+- **List:** grouped by the manifest's `category`, one row per tool. Each row has
+  the icon, the name, one explaining line (`storeLines.<toolId>` in the shell
+  dictionary; a tool without one shows none) and an action:
+  - "Add".
+  - "Installed ✓".
+  - For an admin-only tool where the user is not an admin there: a lock with
+    "Admins".
+  - For a tool that is not available: "Not available", as in the catalog.
+  - Known: two tools are both called "יומן" (journal and the calendar
+    placeholder), in the catalog too. Renaming one is follow-up work.
+- **Floating bar** (the shared #52 bar, on the accent's violet): ☰ to pick a
+  category | All | Installed (what is in the chosen space, each with "Remove")
+  | search.
+- At the end: "Can't find what you need? Talk to us", marked "Soon". There is
+  no request mechanism yet; that is follow-up work.
+- **Data:** one read, `getStoreState(target)` (`lib/store.actions.ts`). It
+  returns the caller's spaces (RLS, `readMySpaces`) and the tools installed
+  for them in the target. An unknown target falls back to the active space.
+  Add and remove are #75's server-checked `setToolInSpace`, with the same
+  rules: only the caller's own spaces, admin-only tools added only where they
+  are an admin, removing deletes only the install row. No migration.
+
+**Reasoning:** Adding a tool is the "+" next to the tools, and it should say
+where it adds. Reusing #75's checked write keeps one rule for "this tool is in
+that space".
