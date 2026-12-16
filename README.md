@@ -14,6 +14,9 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Shell spaces (in progress — plan in `docs/shell-spaces-plan.md`):** the
+  tools' floating bar keeps its side margin on narrow phones; its sections
+  scroll inside it when they don't fit (ARCHITECTURE.md #73). No migration.
 - **Spaces fan (in progress):** long-press Home opens the user's spaces on an
   arc around it: tap to switch, "+" to create, long-press a business to rename
   it; "Open a business" in Organizations opens the same panel

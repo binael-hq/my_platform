@@ -68,6 +68,7 @@ a member of a child reads nothing of the parent's.
 | 7b | auth + active-org resolution; per-page `requireSession()` guards | — | DONE, pushed |
 | 7b'' | a list is never the active org nor shown in the switcher (spaces = `personal`/`general`) | — | in progress — ARCHITECTURE.md #70, no migration |
 | 7b''' | "no organization" screen: create personal space + sign out | — | in progress — ARCHITECTURE.md #71, no migration |
+| 7f | shell spaces (plan: `docs/shell-spaces-plan.md`) — 1: the floating bar never grows past the screen | — | in progress — ARCHITECTURE.md #73, no migration |
 | 7f-2 | shell spaces 2/5: long-press Home opens the spaces fan (switch, create, rename) | — | in progress — ARCHITECTURE.md #74, no migration |
 | 7b' | login moved out of `AppShell` into `(auth)` / `(app)` route groups | — | DONE, pushed |
 | 7c | `runIntent` server-side; Supabase `CortexDb` adapter; reads via RLS | — | DONE, pushed |
