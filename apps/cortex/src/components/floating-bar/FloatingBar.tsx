@@ -107,7 +107,7 @@ export function FloatingBar({
   docked?: boolean;
   children: ReactNode;
 }) {
-  if (docked) return <div className={PILL}>{children}</div>;
+  if (docked) return <div className={`max-w-full ${PILL}`}>{children}</div>;
   // `max-w-full` (#73): the capsule never grows past the screen's content
   // column, so it keeps the same side margin as the content even on a narrow
   // phone. When the sections don't fit, BarSegments scrolls inside it.
@@ -306,20 +306,31 @@ export function BarSegments<K extends string>({
 
   // On a narrow phone the row scrolls inside the capsule (#73): keep the active
   // segment in view. Scrolls ONLY the row (never the page), and only if needed.
+  // Also when the row's width changes (search opens beside it, rotation).
   useEffect(() => {
     const row = rowRef.current;
-    const btn = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!row || !btn || row.scrollWidth <= row.clientWidth) return;
-    const r = row.getBoundingClientRect();
-    const b = btn.getBoundingClientRect();
-    if (b.left < r.left) row.scrollLeft -= r.left - b.left;
-    else if (b.right > r.right) row.scrollLeft += b.right - r.right;
+    if (!row) return;
+    const reveal = () => {
+      const btn = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!btn || row.scrollWidth <= row.clientWidth) return;
+      const r = row.getBoundingClientRect();
+      const b = btn.getBoundingClientRect();
+      if (b.left < r.left) row.scrollLeft -= r.left - b.left;
+      else if (b.right > r.right) row.scrollLeft += b.right - r.right;
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(reveal);
+    ro.observe(row);
+    return () => ro.disconnect();
   }, [active]);
 
   return (
     // Its own scroll row, so ☰ (a sibling, outside it) never scrolls away and
     // its menu is never clipped by the row's overflow.
-    <div ref={rowRef} className="no-scrollbar flex min-w-0 gap-2xs overflow-x-auto">
+    // `-m-2xs p-2xs`: room inside the scroll box for the focus ring (which
+    // sits outside each button), without changing the bar's size.
+    <div ref={rowRef} className="no-scrollbar -m-2xs flex min-w-0 gap-2xs overflow-x-auto p-2xs">
       {segments.map((s) => {
         const isActive = active === s.key;
         return (
