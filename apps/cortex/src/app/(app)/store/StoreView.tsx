@@ -35,14 +35,14 @@ import {
 } from "@/components/floating-bar/FloatingBar";
 import { toolSpacesKey } from "@/components/shell/ToolSpacesPanel";
 import { dictionaries, useI18n, type MessageKey } from "@/i18n";
-import { INSTALLED_APPS_KEY } from "@/lib/installed-apps";
+import { INSTALLED_APPS_KEY, STORE_KEY } from "@/lib/installed-apps";
 import { getStoreState, type StoreSpace } from "@/lib/store.actions";
 import { setToolInSpace } from "@/lib/tool-spaces.actions";
 
 const CATEGORIES: ToolCategory[] = ["personal", "productivity", "people", "operations", "finance"];
 type Filter = "all" | "installed";
 
-const storeKey = (target: string | null) => ["store", target ?? "active"] as const;
+const storeKey = (target: string | null) => [...STORE_KEY, target ?? "active"] as const;
 
 const hasLine = (id: string) => id in dictionaries.he.storeLines;
 
@@ -64,17 +64,28 @@ export function StoreView() {
     queryKey: storeKey(target),
     queryFn: () => getStoreState(target),
     retry: 1,
-    // Switching the target keeps the list on screen until the new one arrives.
+    staleTime: 0,
+    // Switching the target keeps the list on screen until the new one arrives
+    // (dimmed, and its buttons off, so nothing lands in the old space).
     placeholderData: (prev) => prev,
   });
   const state = q.data;
-  const space = state?.spaces.find((s) => s.id === state.targetId) ?? null;
+  const switching = q.isPlaceholderData;
+  const space = switching ? null : (state?.spaces.find((s) => s.id === state.targetId) ?? null);
   const installed = new Set(state?.installed ?? []);
+  // The last spaces we saw, so the picker still works if a target fails to
+  // load (the user can pick another space instead of being stuck).
+  const [seenSpaces, setSeenSpaces] = useState<StoreSpace[]>([]);
+  if (state && state.spaces !== seenSpaces) setSeenSpaces(state.spaces);
+  const pickerSpaces = state?.spaces ?? seenSpaces;
+  const pickerCurrent =
+    pickerSpaces.find((s) => s.id === (target ?? state?.targetId)) ??
+    pickerSpaces.find((s) => s.active) ??
+    null;
 
   const spaceName = (s: StoreSpace) => (s.personal ? t("spaces.general") : s.name);
   const label = (m: AppManifest) => t(m.name.key as MessageKey);
-  const line = (m: AppManifest) =>
-    hasLine(m.id) ? t(`storeLines.${m.id}` as MessageKey) : m.status === "coming_soon" ? t("store.soon") : "";
+  const line = (m: AppManifest) => (hasLine(m.id) ? t(`storeLines.${m.id}` as MessageKey) : "");
 
   const needle = search.trim().toLowerCase();
   const visible = apps.filter((m) => {
@@ -99,14 +110,16 @@ export function StoreView() {
   function action(m: AppManifest) {
     const name = label(m);
     if (m.status === "unavailable") {
-      return <span className="shrink-0 type-caption text-muted">{t("store.soon")}</span>;
+      // Same word as the catalog. (setToolInSpace refuses it too, so an old
+      // install of a since-withdrawn tool can't be removed here either.)
+      return <span className="shrink-0 type-caption text-muted">{t("apps.unavailable")}</span>;
     }
     if (installed.has(m.id)) {
       if (filter === "installed") {
         return (
           <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || !space}
             aria-label={`${t("store.remove")}: ${name}`}
             onClick={() => void toggle(m, false)}
             className={`${PILL} bg-hairline text-ink disabled:opacity-50`}
@@ -180,10 +193,13 @@ export function StoreView() {
       </div>
       <div className="flex justify-center pb-sm">
         <SpacePicker
-          spaces={state?.spaces ?? []}
-          current={space}
+          spaces={pickerSpaces}
+          current={pickerCurrent}
           name={spaceName}
-          onPick={(id) => setTarget(id)}
+          onPick={(id) => {
+            setFailed(false);
+            setTarget(id);
+          }}
         />
       </div>
 
@@ -210,7 +226,7 @@ export function StoreView() {
       ) : !state ? (
         <p className="py-lg text-center type-label text-muted">{t("store.loading")}</p>
       ) : (
-        <>
+        <div aria-busy={switching || undefined} className={switching ? "opacity-60" : undefined}>
           {failed ? (
             <p role="alert" className="pb-xs text-center type-caption text-danger">
               {t("store.actionFailed")}
@@ -232,7 +248,7 @@ export function StoreView() {
             {t("store.talkToUs")}
             <span className="rounded-pill bg-hairline px-sm py-2xs type-caption text-muted">{t("store.soon")}</span>
           </p>
-        </>
+        </div>
       )}
 
       <FloatingBar label={t("store.barLabel")}>
@@ -255,7 +271,10 @@ export function StoreView() {
             { key: "installed", label: t("store.filterInstalled") },
           ]}
           active={filter}
-          onChange={setFilter}
+          onChange={(next) => {
+            setFailed(false);
+            setFilter(next);
+          }}
           accent="violet"
         />
         <BarDivider />
@@ -291,7 +310,7 @@ function SpacePicker({
 
   useEffect(() => {
     if (!open) return;
-    boxRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    boxRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
     const onDown = (e: PointerEvent) => {
       if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -301,11 +320,17 @@ function SpacePicker({
         buttonRef.current?.focus();
       }
     };
+    // Tabbing out of it closes it.
+    const onFocus = (e: FocusEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocus);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocus);
     };
   }, [open]);
 
@@ -314,7 +339,7 @@ function SpacePicker({
       <button
         ref={buttonRef}
         type="button"
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         disabled={spaces.length === 0}
         onClick={() => setOpen((o) => !o)}
@@ -326,9 +351,9 @@ function SpacePicker({
       </button>
       {open ? (
         // Positioned by this wrapper: `.interactive` would override `absolute`.
-        <div className="absolute start-1/2 top-full z-30 mt-2xs -translate-x-1/2 rtl:translate-x-1/2">
+        <div className="absolute left-1/2 top-full z-30 mt-2xs -translate-x-1/2">
           <div
-            role="menu"
+            role="dialog"
             aria-label={t("store.chooseSpace")}
             className="ds-panel flex w-56 max-w-[calc(100vw-2rem)] flex-col gap-2xs rounded-lg border border-hairline bg-card p-xs shadow-lifted"
           >
@@ -338,8 +363,7 @@ function SpacePicker({
                 <button
                   key={s.id}
                   type="button"
-                  role="menuitemradio"
-                  aria-checked={on}
+                  aria-pressed={on}
                   onClick={() => {
                     onPick(s.id);
                     setOpen(false);
