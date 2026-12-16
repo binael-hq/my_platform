@@ -9,8 +9,10 @@
  * where the caller is an admin; removing deletes only the install row).
  *
  * Identity from requireSession() only. The target space is re-checked against
- * the caller's own spaces (read under RLS); an unknown id falls back to the
- * active space, never to someone else's.
+ * the caller's own spaces (read under RLS). With no (or an unknown) id the
+ * store adds to the caller's PERSONAL space ("כללי") — a new tool starts
+ * there; the long-press panel (#75) adds it to more spaces. Never someone
+ * else's space.
  */
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -28,7 +30,7 @@ export interface StoreSpace {
 
 export interface StoreState {
   spaces: StoreSpace[];
-  /** The space the store adds to (the requested one, else the active one). */
+  /** The space the store adds to (the requested one, else "כללי"). */
   targetId: string | null;
   /** Tool ids installed for the caller in the target space. */
   installed: string[];
@@ -39,7 +41,11 @@ export async function getStoreState(targetId: string | null): Promise<StoreState
   const mine = await readMySpaces(userId);
   const spaces: StoreSpace[] = mine.map((s) => ({ ...s, active: s.id === orgId }));
   const target =
-    spaces.find((s) => s.id === targetId) ?? spaces.find((s) => s.active) ?? spaces[0] ?? null;
+    spaces.find((s) => s.id === targetId) ??
+    spaces.find((s) => s.personal) ??
+    spaces.find((s) => s.active) ??
+    spaces[0] ??
+    null;
   if (!target) return { spaces, targetId: null, installed: [] };
 
   const supabase = await createSupabaseServerClient();

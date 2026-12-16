@@ -6,8 +6,9 @@
  * in the bottom bar keeps working as before.
  *
  * - Header: back, "חנות", and "מוסיף אל: <space> ▾". The store adds to that
- *   space; it starts as the active one, and ▾ picks another of the user's
- *   spaces WITHOUT switching to it.
+ *   space; it always starts as "כללי" (the personal space — a new tool
+ *   starts there), and ▾ picks another of the user's spaces WITHOUT
+ *   switching to it.
  * - A plain list grouped by category: icon, name, one explaining line, and
  *   "הוסף" / "מותקן ✓". An admin-only tool, where the user is not an admin, is
  *   marked for admins; a tool that is not out yet is marked "בקרוב".
@@ -42,7 +43,7 @@ import { setToolInSpace } from "@/lib/tool-spaces.actions";
 const CATEGORIES: ToolCategory[] = ["personal", "productivity", "people", "operations", "finance"];
 type Filter = "all" | "installed";
 
-const storeKey = (target: string | null) => [...STORE_KEY, target ?? "active"] as const;
+const storeKey = (target: string | null) => [...STORE_KEY, target ?? "default"] as const;
 
 const hasLine = (id: string) => id in dictionaries.he.storeLines;
 
@@ -80,7 +81,7 @@ export function StoreView() {
   const pickerSpaces = state?.spaces ?? seenSpaces;
   const pickerCurrent =
     pickerSpaces.find((s) => s.id === (target ?? state?.targetId)) ??
-    pickerSpaces.find((s) => s.active) ??
+    pickerSpaces.find((s) => s.personal) ??
     null;
 
   const spaceName = (s: StoreSpace) => (s.personal ? t("spaces.general") : s.name);
