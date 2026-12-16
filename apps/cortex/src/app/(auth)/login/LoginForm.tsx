@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -45,6 +45,11 @@ const initialState: LoginState = { error: null };
 export function LoginForm({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(loginAction, initialState);
+  // The email / phone is CONTROLLED so a failed attempt keeps it: React resets
+  // a form's uncontrolled fields after its action, which emptied this one too.
+  // The password stays uncontrolled, so it is the only field that clears
+  // (ARCHITECTURE.md #81).
+  const [identifier, setIdentifier] = useState("");
   // Signed in: go to the landing with a FULL page load, never a client
   // navigation (ARCHITECTURE.md #78 — a landing that redirects again on the
   // server crashed Next's client router). `to` is a same-origin path the server
@@ -73,6 +78,8 @@ export function LoginForm({ next = "/" }: { next?: string }) {
           autoCapitalize="none"
           spellCheck={false}
           dir="ltr"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
           className={`${fieldClass} text-start`}
         />
       </label>

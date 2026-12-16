@@ -66,6 +66,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **Login lands with a full page load (in progress):** fixes "This page
   couldn't load" (React #310) when the landing redirects again on the server
   (e.g. a user with no org → `/no-organization`). ARCHITECTURE.md #78.
+- **Set-password lands with a full page load; login keeps the email (in
+  progress):** the password screen (`/join`, password reset) leaves the same
+  way as login, and a wrong password on the login screen clears only the
+  password. ARCHITECTURE.md #81. No migration.
 - **Email confirmation enforced on the server (in progress):** with
   `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, an account past its 7 days without
   confirming is refused by every page and action (joining by invite link

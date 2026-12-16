@@ -2317,7 +2317,7 @@ becomes `/`): a client-side `replace` to the same page would reload forever,
 where a server redirect loop was at least stopped by the browser.
 **Open:** `/set-password`'s action still ends with `redirect(next)`; an org-less
 user who sets a password and lands on `/` could hit the same crash. Not changed
-here — same fix when needed.
+here — same fix when needed. (Done in #81.)
 
 **Reasoning:** When the landing page redirects again on the server
 (`requireSession()` → `/no-organization`, and likewise `/set-password` or
@@ -2369,3 +2369,26 @@ admin (its page would send them back to the store). No migration.
 **Reasoning:** The store is now the one list of tools (#79); opening a tool
 from it was the one thing the old catalog did that it did not. Reusing the
 fan's checked switch adds no new way into a space.
+
+## 81. Set-Password Leaves With a Full Page Load; Login Keeps the Email
+
+**Decision:** The open item of #78 is closed the same way. `setPasswordAction`
+(the screen `/join` and the password-reset link land on) returns the landing
+(`to`, the server-sanitised `next`) instead of `redirect(next)`, also for the
+"same password" success, and `SetPasswordForm` leaves with
+`window.location.replace(to)`. Its "skip" link is a plain `<a>`, so skipping is a
+full load too. `/join` is unchanged: it redirects once, to `/set-password`,
+which does not redirect again. The "no session → /login" guard stays a
+`redirect` (`/login` renders for a signed-out visitor, nothing chains).
+
+The login form's email / phone field is now controlled: React 19 resets a
+form's uncontrolled fields after its action, so a wrong password used to empty
+it. The password field stays uncontrolled and is the only one that clears.
+
+`requireSession()`, `proxy.ts`, `lib/acting-user.ts` (#60), the personal space
+(#59) and `packages` are untouched. No migration.
+
+**Reasoning:** Same cause as #78: an action redirect followed by a landing that
+redirects again crashes Next 16's client router (React #310). A full page load
+makes every redirect a plain HTTP one. Keeping what the user typed is the
+expected behaviour of a login form.

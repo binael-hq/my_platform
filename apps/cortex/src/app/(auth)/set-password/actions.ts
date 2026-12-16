@@ -12,10 +12,19 @@ export interface SetPasswordState {
   /** A `setPassword.*` / `password.*` i18n key, or null. NEVER a raw server message — same rule
    * as login/signup: the raw GoTrue text is untranslated and developer-facing. */
   error: MessageKey | null;
+  /** Set on success: where to go. The form leaves with a FULL page load
+   * (ARCHITECTURE.md #81), never a server redirect from this action. */
+  to?: string;
 }
 
 /**
  * Set (or reset) the signed-in user's password, then land on Home.
+ *
+ * RETURNS THE LANDING, NOT redirect() (ARCHITECTURE.md #81, the same fix as
+ * login's #78): when `next` itself redirects on the server (requireSession() →
+ * /no-organization, /verify-email…), Next 16's client router turns the
+ * action's redirect + that second one into a hard navigation thrown inside its
+ * render — React #310, "This page couldn't load". The form does a full load.
  *
  * REQUIRES A SESSION. The recovery link already established one at /confirm
  * (verifyOtp wrote the cookies), so `updateUser({ password })` acts on that
@@ -57,7 +66,7 @@ export async function setPasswordAction(
   if (!result.ok) {
     // The password already equals what they typed (e.g. an earlier attempt saved
     // it but its answer was lost) — that IS success here: continue.
-    if (result.stage === "password" && result.code === "same_password") redirect(next);
+    if (result.stage === "password" && result.code === "same_password") return { error: null, to: next };
     // GoTrue refused this password (nothing saved) — say so; they pick another.
     if (
       result.stage === "password" &&
@@ -70,5 +79,5 @@ export async function setPasswordAction(
 
   // Password set; the session is live. Land on `next` (the invite chain points it at
   // the questionnaire); default "/" behaves exactly as the old sign-in flows did.
-  redirect(next);
+  return { error: null, to: next };
 }
