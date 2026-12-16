@@ -26,7 +26,7 @@
  * Manager only (FullScreen); RLS needs shifts.manage for every write, and a
  * draft is unreadable to anyone else.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -69,7 +69,7 @@ import {
 } from "./ScheduleAssignSheets";
 import { useClockFormat } from "../clockFormat";
 import { SCHEDULE_POSITIONS_KEY, scheduleKey, useShiftSchedule } from "@/lib/query/useShiftSchedule";
-import { SHIFT_TEMPLATES_KEY, useShiftTemplates } from "@/lib/query/useShiftTemplates";
+import { SHIFT_TEMPLATES_KEY, useShiftRequirements, useShiftTemplates } from "@/lib/query/useShiftTemplates";
 import { sortPositions, useShiftPositions } from "@/lib/query/useShiftPositions";
 import { useOrgMembers, useShiftEmployees } from "@/lib/query/useShiftsStaff";
 import { useWeekOverview } from "@/lib/query/useShiftAvailability";
@@ -97,6 +97,7 @@ export function ScheduleScreen({
   focus,
   edit,
   dock,
+  onOpenTemplate,
 }: {
   orgId: string;
   /** Any week (its Sunday) — opened from the board, which does the paging. */
@@ -109,6 +110,8 @@ export function ScheduleScreen({
   edit: boolean;
   /** FullScreen's slot above the bar ("Publish to employees"). */
   dock: HTMLElement | null;
+  /** A regular shift's own screen (where its need is set). */
+  onOpenTemplate: (templateId: string) => void;
 }) {
   const { t, locale } = useI18n();
   const thisWeek = useThisWeek();
@@ -161,7 +164,12 @@ export function ScheduleScreen({
         </ul>
       ) : bundle.schedule === null ? (
         // Keyed by week: a "creating…" or an error never carries to another week.
-        <NoSchedule key={weekKey} weekKey={weekKey} hasTemplates={templatesQ.templates.length > 0} />
+        <NoSchedule
+          key={weekKey}
+          weekKey={weekKey}
+          hasTemplates={templatesQ.templates.length > 0}
+          onOpenTemplate={onOpenTemplate}
+        />
       ) : (
         <>
           {/* A schedule with NO shifts (emptied by the manager, or a create
@@ -173,6 +181,7 @@ export function ScheduleScreen({
               weekKey={weekKey}
               hasTemplates={templatesQ.templates.length > 0}
               empty
+              onOpenTemplate={onOpenTemplate}
             />
           ) : null}
         <ScheduleDays
@@ -223,11 +232,14 @@ export function NoSchedule({
   weekKey,
   hasTemplates,
   empty = false,
+  onOpenTemplate,
 }: {
   weekKey: string;
   hasTemplates: boolean;
   /** The schedule exists but has no shifts → "fill", not "create". */
   empty?: boolean;
+  /** "Set the need" → that regular shift's own screen. */
+  onOpenTemplate: (templateId: string) => void;
 }) {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
@@ -237,6 +249,18 @@ export function NoSchedule({
   const membersQ = useOrgMembers();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<WriteErrorCode | null>(null);
+  // Regular shifts with no need set: the schedule copies them as "can't assign".
+  const { templates } = useShiftTemplates();
+  const requirementsQ = useShiftRequirements();
+  const withNeed = new Set(requirementsQ.requirements.filter((r) => r.requiredCount > 0).map((r) => r.templateId));
+  const noNeed = requirementsQ.data
+    ? [...templates]
+        .filter((tpl) => !withNeed.has(tpl.id))
+        .sort(
+          (a, b) =>
+            a.weekday - b.weekday || a.startTime.localeCompare(b.startTime) || a.name.localeCompare(b.name, locale),
+        )
+    : [];
 
   const people = visibleEmployees(employeesQ.employees, membersQ.members, locale);
   const submitted = overview
@@ -291,6 +315,9 @@ export function NoSchedule({
         </div>
       ) : null}
       <WriteErrorBanner code={error} />
+      {hasTemplates && noNeed.length > 0 ? (
+        <NeedsWarning onFix={() => onOpenTemplate(noNeed[0]!.id)} />
+      ) : null}
       {hasTemplates ? (
         <div className="flex flex-col items-center gap-sm rounded-lg bg-card px-lg py-xl text-center">
           <p className="type-heading text-ink">
@@ -316,6 +343,27 @@ export function NoSchedule({
         <EmptyCard titleKey="shifts.noTemplatesForScheduleTitle" hintKey="shifts.noTemplatesForScheduleHint" />
       )}
     </>
+  );
+}
+
+/** "Some shifts have no need set" + a direct way to set it (stage 3). */
+export function NeedsWarning({ onFix }: { onFix: () => void }) {
+  const { t } = useI18n();
+  const textId = useId();
+  return (
+    <div className="flex items-center justify-between gap-sm rounded-md bg-danger/10 px-sm py-xs">
+      <p id={textId} className="type-label text-danger">
+        {t("shifts.needsMissingWarning")}
+      </p>
+      <button
+        type="button"
+        aria-describedby={textId}
+        onClick={onFix}
+        className="min-h-11 shrink-0 rounded-pill bg-card px-md type-label text-danger interactive motion-safe:active:scale-[0.97]"
+      >
+        {t("shifts.setNeedsNow")}
+      </button>
+    </div>
   );
 }
 
@@ -891,9 +939,18 @@ function ScheduleShiftCard({
             );
           })}
         </ul>
-      ) : (
-        <p className="type-caption text-muted">{t("shifts.setNeedsToAssign")}</p>
-      )}
+      ) : null}
+      {/* Same rule as the board's warning: no need of any position > 0. */}
+      {needed === 0 ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={onEdit}
+          className="flex min-h-11 items-center self-start rounded-pill bg-danger/10 px-md type-label text-danger interactive motion-safe:active:scale-[0.97]"
+        >
+          {t("shifts.setNeedsToAssign")}
+        </button>
+      ) : null}
     </li>
   );
 }

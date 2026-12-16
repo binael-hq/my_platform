@@ -307,5 +307,7 @@
   "backToThisWeek": "Back to this week",
   "assignedOfNeededAria": "{x} of {y} assigned",
   "noRequirementForShift": "People needed not set",
-  "setNeedsToAssign": "To assign, set how many of each position are needed (✎)."
+  "setNeedsToAssign": "Set how many are needed to assign",
+  "needsMissingWarning": "Some shifts have no number of people set",
+  "setNeedsNow": "Set it"
 }

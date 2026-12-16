@@ -121,6 +121,7 @@ export function FullScreen({
           focus={focus}
           edit={edit}
           dock={dock}
+          onOpenTemplate={openShift}
         />
       );
       break;
@@ -129,7 +130,14 @@ export function FullScreen({
       break;
     case "shifts":
       screen = (
-        <WeekBoardScreen orgId={orgId} week={week} onWeekChange={setWeek} onOpenDay={openScheduleDay} dock={dock} />
+        <WeekBoardScreen
+          orgId={orgId}
+          week={week}
+          onWeekChange={setWeek}
+          onOpenDay={openScheduleDay}
+          onOpenTemplate={openShift}
+          dock={dock}
+        />
       );
       break;
     case "regular":

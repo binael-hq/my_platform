@@ -307,5 +307,7 @@
   "backToThisWeek": "חזרה לשבוע הזה",
   "assignedOfNeededAria": "שובצו {x} מתוך {y}",
   "noRequirementForShift": "לא הוגדר כמה צריך",
-  "setNeedsToAssign": "כדי לשבץ, קבע כמה צריך מכל תפקיד (✎)."
+  "setNeedsToAssign": "קבע כמה צריך כדי לשבץ",
+  "needsMissingWarning": "לחלק מהמשמרות לא הוגדר כמה אנשים צריך",
+  "setNeedsNow": "להגדרה"
 }

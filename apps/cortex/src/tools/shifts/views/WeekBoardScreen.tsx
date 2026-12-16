@@ -19,7 +19,7 @@ import { useState } from "react";
 import { useI18n } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import type { WeekChoice } from "../nav";
-import { availabilityFor, scheduleAlerts, shiftStaffing, weekdayOfIso } from "../schedule";
+import { availabilityFor, compareShifts, scheduleAlerts, shiftStaffing, weekdayOfIso } from "../schedule";
 import { addDays, dateOf, formatDayMonth, formatWeekRange, isoDate, weekdayLong } from "../time";
 import { useShiftSchedule } from "@/lib/query/useShiftSchedule";
 import { useShiftTemplates } from "@/lib/query/useShiftTemplates";
@@ -29,13 +29,22 @@ import { useThisWeek } from "./WeekSwitch";
 import { JoinBanner } from "./JoinBanner";
 import { EmptyCard, SKELETON, ToolHeader } from "./shared";
 import { WeekTable } from "./WeekTable";
-import { AlertsSheet, NoSchedule, PublishButton, resolveWeek, usePeopleIndex, weekName } from "./ScheduleScreen";
+import {
+  AlertsSheet,
+  NeedsWarning,
+  NoSchedule,
+  PublishButton,
+  resolveWeek,
+  usePeopleIndex,
+  weekName,
+} from "./ScheduleScreen";
 
 export function WeekBoardScreen({
   orgId,
   week,
   onWeekChange,
   onOpenDay,
+  onOpenTemplate,
   dock,
 }: {
   orgId: string;
@@ -43,6 +52,8 @@ export function WeekBoardScreen({
   onWeekChange: (next: WeekChoice) => void;
   /** A cell (or an alert) → that day of the schedule, focused on a shift. */
   onOpenDay: (weekStart: string, weekday: number, shiftId?: string, edit?: boolean) => void;
+  /** A regular shift's own screen (where its need is set). */
+  onOpenTemplate: (templateId: string) => void;
   dock: HTMLElement | null;
 }) {
   const { t, locale } = useI18n();
@@ -74,6 +85,14 @@ export function WeekBoardScreen({
         )
       : [];
   const alertShifts = new Set(alerts.map((a) => a.shiftId));
+  // Shifts whose need was never set can't be assigned — the first one in the
+  // week opens on its ✎ sheet.
+  // Past weeks are done — no nagging there.
+  const noNeed = bundle && weekKey !== null && thisWeek !== null && weekKey >= thisWeek
+    ? bundle.shifts
+        .filter((s) => !bundle.requirements.some((r) => r.scheduleShiftId === s.id && r.requiredCount > 0))
+        .sort(compareShifts)
+    : [];
 
   const page = (delta: number) => {
     if (!weekKey) return;
@@ -136,6 +155,7 @@ export function WeekBoardScreen({
             weekKey={weekKey}
             hasTemplates={templatesQ.templates.length > 0}
             empty={bundle.schedule !== null}
+            onOpenTemplate={onOpenTemplate}
           />
           {/* An existing schedule with no shifts: its days stay reachable (one-offs). */}
           {bundle.schedule !== null ? (
@@ -154,6 +174,11 @@ export function WeekBoardScreen({
             <p className="rounded-md bg-app-coral/10 px-sm py-xs type-label text-app-coral">
               {t("shifts.publishedBanner")}
             </p>
+          ) : null}
+          {noNeed.length > 0 ? (
+            <NeedsWarning
+              onFix={() => onOpenDay(weekKey, weekdayOfIso(noNeed[0]!.date), noNeed[0]!.id, true)}
+            />
           ) : null}
           {alerts.length > 0 ? (
             <button
