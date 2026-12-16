@@ -181,7 +181,17 @@ all through `runIntent`, the one door.
   `SHIFTS_TIME_ZONE` in `src/tools/shifts/deadline.ts` — one zone per
   deployment, not per org (known limitation).
 - **Shifts, stage 3 — the weekly schedule: built, in review** (PR #70; tables
-  from PR #68, plan `docs/shifts-stage3-plan.md`). The manager's "סידור" tab:
+  from PR #68, plan `docs/shifts-stage3-plan.md`). The manager's "משמרות" tab
+  is the schedule by weeks (`WeekBoardScreen`): a weekly board — days as
+  columns, shifts as rows (`WeekTable`, shared with "My schedule"), each cell
+  "assigned/needed", red when a position is short or there is an alert — paging
+  to past and future weeks; a cell or a day header opens that day's view
+  (`?view=schedule&week&day&focus`). The regular shifts (the weekly
+  definitions) moved to ☰ (`?view=regular`; old `?shift=` / `?day=` links still
+  land there). Shifts with no need set get a warning with a direct "set it"
+  (before creating: the regular shift's screen; on the board: its ✎ sheet).
+  The assign sheet shows each person's submitted request ("בקשה: 4–8").
+  On it:
   create a week as a DRAFT copy of the regular shifts and their requirements
   (`shifts.create_schedule`; a copy — later changes to the regular shifts don't
   touch it), change it for that week only (✎: people needed per position, name,

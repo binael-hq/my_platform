@@ -152,7 +152,8 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   table by shift and sets each week's deadline, closes / reopens it for everyone
   or one employee, and adds own submission questions; deadline default Thursday
   18:00 before the week; stage 3 in review, PR #70: the weekly schedule — the
-  manager creates it as a copy of the regular shifts, changes it for that week
+  manager's "Shifts" tab is a weekly board (days × shifts, assigned/needed per
+  cell, paging back and forward; the regular shifts moved to ☰), creates a week as a copy of the regular shifts, changes it for that week
   only, assigns people by position with their availability shown, sees two
   non-blocking alerts (missing people, assigned despite "can't") and publishes;
   employees see only published weeks in "My schedule", their new default — a

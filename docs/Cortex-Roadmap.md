@@ -514,13 +514,21 @@ availability.
   and "Publish to employees" (asks first when there are alerts; no back to
   draft in the pilot); 6 the employee's "My schedule" (their default): only
   published weeks, a weekly grid or a list, who is on a shift (names only, from
-  `users(id, display_name)`), and the submission strip.
+  `users(id, display_name)`), and the submission strip. After the preview
+  check (8 fixes): "Shifts" became the weekly board (assigned/needed per cell,
+  paging, a cell opens the day; the "Schedule" tab folded into it), the regular
+  shifts moved to ☰, a "no need set" warning with a direct fix, the employee's
+  request in the assign sheet, quieter "+ assign" on a full position, an
+  outlined "+" for "can't", empty cells (not "0") in "My schedule".
 - Open after stage 3: a unique index on `shift_schedule_shifts (schedule_id,
   template_id)` so the DB itself prevents a double copy (needs a migration);
   specific error texts for "left" / "already on the shift" (new codes in the
   shared `cortex/actions.ts`); the after-pilot list in the plan (copy from last
   week, min/max and double-shift alerts, "by employee" view, "updated" mark
-  after publishing, shift lead, push notifications).
+  after publishing, shift lead, push notifications). Notifying the employee
+  (published / changed after publishing) needs a `notifications` table and
+  the shell's bell to read it — today the bell is demo data only; a separate DB
+  PR.
 
 ### Shopping lists
 
