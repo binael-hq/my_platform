@@ -21,6 +21,9 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **Tool spaces (in progress):** long-press a tool word to choose which of your
   spaces it appears in; removing keeps the data; admin-only tools only where
   you are an admin (ARCHITECTURE.md #75). No migration.
+- **Edit mode (in progress):** long-press a tool word or a Home window to drag
+  the words and the windows into your own order, and hide windows with an eye;
+  saved per user and per space on the device (ARCHITECTURE.md #76). No migration.
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint

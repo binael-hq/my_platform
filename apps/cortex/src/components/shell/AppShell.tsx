@@ -18,6 +18,8 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { appRoute, useRegisteredApps } from "@/cortex/apps";
 import { useInstalledApps, usePinnedApps } from "@/lib/installed-apps";
+import { setEditMode, useShellLayout } from "@/lib/shell-layout";
+import { applyOrder } from "@/lib/shell-layout-core";
 import { usePlatformOwner } from "@/lib/platform-owner";
 import { markNavigation } from "@/lib/navigation-history";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -28,6 +30,7 @@ import { AiSheet } from "./AiSheet";
 import { UrgencyInbox } from "./UrgencyInbox";
 import { PasskeyOffer } from "@/components/passkeys/PasskeyOffer";
 import { EmailConfirmBanner } from "./EmailConfirmBanner";
+import { EditBar } from "./EditBar";
 
 /**
  * Drive the `--app-vh` CSS variable from the VisualViewport API — the height of
@@ -94,6 +97,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     setAiOpen(false);
     setInboxOpen(false);
   }
+  // Leaving the screen ends edit mode (#76). Outside render: it is a shared
+  // store, not this component's state.
+  useEffect(() => {
+    setEditMode(false);
+  }, [pathname]);
   useEffect(() => {
     // Count the navigation, so back controls know whether router.back() stays
     // in-app (see lib/navigation-history — module state, resets on cold start).
@@ -122,10 +130,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const byId = new Map(apps.map((manifest) => [manifest.id, manifest]));
   // Pinned apps sort to the front (in pin order), then the remaining installed
   // apps (in install order), with no duplicates.
-  const orderedIds = [
-    ...pinned.filter((id) => installed.includes(id)),
-    ...installed.filter((id) => !pinned.includes(id)),
-  ];
+  const [layout] = useShellLayout();
+  // The default order (pinned first, then install order), then the user's own
+  // order for this space on top of it (#76): saved ids first, new tools last.
+  const orderedIds = applyOrder(
+    [...pinned.filter((id) => installed.includes(id)), ...installed.filter((id) => !pinned.includes(id))],
+    layout.tabs,
+  );
   const tabs: ToolTab[] = orderedIds.flatMap((id) => {
     const manifest = byId.get(id);
     if (!manifest) return [];
@@ -167,6 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
+        <EditBar />
         <AiSheet open={aiOpen} onClose={() => setAiOpen(false)} />
         <UrgencyInbox open={inboxOpen} onClose={() => setInboxOpen(false)} />
         {/* #50 — nothing unless NEXT_PUBLIC_PASSKEYS_ENABLED=true. */}

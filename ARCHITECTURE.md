@@ -2183,3 +2183,29 @@ admin-only rule above is the whole business check. No migration.
 each space's catalog. Reusing the install row keeps one meaning of "installed"
 and never touches data.
 
+
+## 76. Edit Mode: Drag the Tool Words and the Home Windows, Hide a Window
+
+**Decision:** Long-pressing a tool word (#75) or a Home window turns on edit
+mode. The tool words and the Home windows wiggle and can be dragged to a new
+place. Each Home window shows an eye: a hidden window disappears from Home but
+the tool stays installed in the space and stays in the top row. A small
+floating bar, "Drag to arrange · Done", ends edit mode (so do Escape and
+leaving the page). In edit mode a tap on a word opens its panel and a tap on a
+window does nothing, so nothing navigates by accident.
+
+- **Two separate orders:** the top row order and the Home window order are
+  independent, plus a hidden set (`lib/shell-layout-core.ts`, pure, smoke
+  `smoke:shell-layout`). A tool not in the saved order keeps its default place
+  at the end; a removed tool simply drops out.
+- **Stored on the device, like pinning** (`cortex.pinnedApps`): localStorage
+  key `cortex.layout.<userId>.<orgId>`, so it is per user and per space. No
+  migration, no server code. It does not sync between devices yet; a table for
+  that is follow-up work.
+- **Drag** is a small pointer-based sortable (`lib/use-sortable.ts`), no
+  library: picks up after a few px, RTL-aware, swallows the click that ends a
+  drag, `touch-action: none` only while editing.
+
+**Reasoning:** Arranging is a personal view preference, not data, so it lives
+where pinning already lives; the same long-press that opens #75 is the natural
+door into arranging.

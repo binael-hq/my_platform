@@ -29,7 +29,8 @@ import type { MySpace } from "@/lib/spaces-core";
 import { useLongPress } from "@/lib/use-long-press";
 import { CreateSpacePanel, NamePanel } from "./SpacePanel";
 
-export const MY_SPACES_KEY = ["my-spaces"] as const;
+import { MY_SPACES_KEY } from "@/lib/shell-layout";
+export { MY_SPACES_KEY };
 
 /** Where the fan grows from: Home's icon center, in viewport px. */
 export interface FanAnchor {
