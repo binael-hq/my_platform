@@ -397,9 +397,9 @@ function WeekGrid({ model }: { model: WeekModel }) {
                     {model.mine(mineShift.id)}
                   </span>
                 </>
-              ) : (
+              ) : count > 0 ? (
                 <span className="type-label">{count}</span>
-              )}
+              ) : null}
             </button>
           );
         }}

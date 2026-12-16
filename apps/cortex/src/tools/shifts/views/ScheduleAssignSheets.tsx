@@ -54,6 +54,21 @@ export interface PeopleIndex {
   active: ReadonlyArray<{ id: string }>;
   /** Position ids each employee holds. */
   positionsOf: (employeeId: string) => ReadonlySet<string>;
+  /** How many shifts they asked for in the week's SUBMITTED form; null = not
+   * submitted / left blank. */
+  request: (employeeId: string) => { min: number | null; max: number | null } | null;
+}
+
+/** "asked 4–8" / "asked at least 4" / "asked up to 8" / "asked 4". */
+function requestText(req: { min: number | null; max: number | null }, t: (k: MessageKey) => string): string {
+  const { min, max } = req;
+  if (min != null && max != null)
+    return min === max
+      ? t("shifts.requestedExact").replace("{n}", String(min))
+      : // Left-to-right isolate: in Hebrew "4–8" would otherwise show as "8–4".
+        t("shifts.requestedRange").replace("{min}–{max}", `\u2066${min}–${max}\u2069`);
+  if (min != null) return t("shifts.requestedMin").replace("{min}", String(min));
+  return t("shifts.requestedMax").replace("{max}", String(max));
 }
 
 const GROUP_LABEL: Record<Availability, MessageKey> = {
@@ -183,6 +198,7 @@ export function AssignSheet({
                 {members.map((e) => {
                   const count = perEmployee.get(e.id) ?? 0;
                   const name = people.name(e.id);
+                  const req = people.request(e.id);
                   return (
                     <li key={e.id} className="flex items-center gap-sm py-xs">
                       <span className="flex min-w-0 flex-1 flex-col">
@@ -198,6 +214,7 @@ export function AssignSheet({
                           {count === 1
                             ? t("shifts.shiftsThisWeekOne")
                             : t("shifts.shiftsThisWeek").replace("{n}", String(count))}
+                          {req ? ` · ${requestText(req, t)}` : ""}
                         </span>
                       </span>
                       <button
@@ -205,7 +222,10 @@ export function AssignSheet({
                         aria-label={t("shifts.assignPerson").replace("{name}", name)}
                         disabled={pending !== null}
                         onClick={() => void assign(e.id)}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-app-coral text-on-fill interactive motion-safe:active:scale-[0.97] disabled:opacity-60"
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full interactive motion-safe:active:scale-[0.97] disabled:opacity-60 ${
+                          // "Can't" stays possible, but never looks like the obvious pick.
+                          group === "cannot" ? "border border-danger bg-transparent text-danger" : "bg-app-coral text-on-fill"
+                        }`}
                       >
                         <PlusIcon width={18} height={18} />
                       </button>

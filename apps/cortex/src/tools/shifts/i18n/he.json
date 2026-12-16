@@ -309,5 +309,9 @@
   "noRequirementForShift": "לא הוגדר כמה צריך",
   "setNeedsToAssign": "קבע כמה צריך כדי לשבץ",
   "needsMissingWarning": "לחלק מהמשמרות לא הוגדר כמה אנשים צריך",
-  "setNeedsNow": "להגדרה"
+  "setNeedsNow": "להגדרה",
+  "requestedRange": "בקשה: {min}–{max}",
+  "requestedMin": "בקשה: לפחות {min}",
+  "requestedMax": "בקשה: עד {max}",
+  "requestedExact": "בקשה: {n}"
 }

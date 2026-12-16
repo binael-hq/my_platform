@@ -929,7 +929,10 @@ function ScheduleShiftCard({
                     aria-label={t("shifts.assignTo").replace("{position}", positionName)}
                     onClick={() => onAssign(p.positionId)}
                     disabled={people === null}
-                    className="flex min-h-9 items-center gap-2xs rounded-pill border border-dashed border-app-coral/50 px-sm type-label text-app-coral interactive motion-safe:active:scale-[0.97] disabled:opacity-60"
+                    className={`flex min-h-9 items-center gap-2xs rounded-pill border border-dashed px-sm type-label interactive motion-safe:active:scale-[0.97] disabled:opacity-60 ${
+                      // Full: still allowed (more than needed), just quieter.
+                      p.missing > 0 ? "border-app-coral/50 text-app-coral" : "border-hairline text-muted"
+                    }`}
                   >
                     <PlusIcon width={14} height={14} aria-hidden />
                     {t("shifts.assign")}
@@ -994,6 +997,13 @@ export function usePeopleIndex(weekKey: string | null): { people: PeopleIndex | 
       availabilityFor(id, templateId, overview.submissions, overview.marks),
     active: visibleEmployees(employeesQ.employees, membersQ.members, locale),
     positionsOf: (id) => positionsOf.get(id) ?? empty,
+    request: (id) => {
+      const s = overview.submissions.find((x) => x.employeeId === id && x.submittedAt != null);
+      // "At least 0" says nothing — treated as blank.
+      const min = s?.minShifts ? s.minShifts : null;
+      const max = s?.maxShifts ?? null;
+      return min != null || max != null ? { min, max } : null;
+    },
   };
   return { people, failed, retry };
 }

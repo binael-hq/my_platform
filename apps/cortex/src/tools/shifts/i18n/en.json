@@ -309,5 +309,9 @@
   "noRequirementForShift": "People needed not set",
   "setNeedsToAssign": "Set how many are needed to assign",
   "needsMissingWarning": "Some shifts have no number of people set",
-  "setNeedsNow": "Set it"
+  "setNeedsNow": "Set it",
+  "requestedRange": "asked {min}–{max}",
+  "requestedMin": "asked at least {min}",
+  "requestedMax": "asked up to {max}",
+  "requestedExact": "asked {n}"
 }
