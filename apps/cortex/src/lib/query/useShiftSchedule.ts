@@ -8,7 +8,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { runIntentAction } from "@/cortex/actions";
-import type { ScheduleBundle } from "@/tools/shifts/logic";
+import type { MySchedule, ScheduleBundle } from "@/tools/shifts/logic";
 
 export const scheduleKey = (weekStart: string) => ["shifts", "schedule", weekStart] as const;
 
@@ -40,4 +40,20 @@ export function usePositionsInSchedules() {
     },
   });
   return { ...query, positionIds: query.data ?? [] };
+}
+
+/** The EMPLOYEE's view of a week ("My schedule"): published only, names only. */
+export const myScheduleKey = (weekStart: string) => ["shifts", "mySchedule", weekStart] as const;
+
+export function useMySchedule(weekStart: string | null) {
+  const query = useQuery({
+    queryKey: myScheduleKey(weekStart ?? ""),
+    enabled: weekStart !== null,
+    queryFn: async (): Promise<MySchedule> => {
+      const res = await runIntentAction("shifts.my_schedule", { weekStart });
+      if (!res.ok) throw new Error(res.code);
+      return res.data as MySchedule;
+    },
+  });
+  return { ...query, mySchedule: query.data ?? null };
 }

@@ -13,7 +13,8 @@
  *                           and "Manage org members" → the staff tool
  *                           (employees are added to shifts only FROM the org's
  *                           members; a plain link, staff itself is not touched).
- *   EmployeeBar  (employee) My submission / Shifts (read-only). Future sections
+ *   EmployeeBar  (employee) My schedule (the default, stage 3) / My
+ *                           submission / Shifts (read-only). Future sections
  *                           (my schedule, hours, pay, history) are one entry
  *                           each in EMPLOYEE_SECTIONS + a case in FullScreen.
  *                           Menu: empty for now (staff is admin-only).
@@ -53,6 +54,7 @@ const MANAGER_SECTIONS: BarSection<ShiftsSection>[] = [
 
 /** The employee's sections, in bar order. Add future ones here. */
 const EMPLOYEE_SECTIONS: BarSection<EmployeeSection>[] = [
+  { key: "schedule", labelKey: "shifts.mySchedule" },
   { key: "mine", labelKey: "shifts.mySubmission" },
   { key: "week", labelKey: "shifts.tabShifts" },
 ];

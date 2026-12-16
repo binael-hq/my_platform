@@ -17,9 +17,10 @@
  *   ?view=schedule       → (manager) the week's schedule (stage 3); with
  *                          `week` and `day` (0-6, the day shown)
  *
- * An EMPLOYEE's sections (their own bar): (none) → "My submission";
- * ?view=week → the week's regular shifts, read-only. Future employee sections
- * (my schedule, hours, pay, history) are new EmployeeSection values here.
+ * An EMPLOYEE's sections (their own bar): (none) → "My schedule" (stage 3,
+ * the default — decision 2); ?view=mine → "My submission"; ?view=week → the
+ * week's regular shifts, read-only. Future employee sections (hours, pay,
+ * history) are new EmployeeSection values here.
  *   ?week=<YYYY-MM-DD>   → the chosen week (its Sunday) on the employee's screen /
  *                          the availability table; absent = the screen's default
  *                          (the old `?week=next` is still understood)
@@ -45,11 +46,13 @@ export type ShiftsSection =
   | "mine"
   | "questions";
 
-/** An employee's sections. "mine" (their submission) is the default. */
-export type EmployeeSection = "mine" | "week";
+/** An employee's sections. "schedule" (My schedule) is the default; "mine" is
+ * their submission. */
+export type EmployeeSection = "schedule" | "mine" | "week";
 
-function employeeHref(section: EmployeeSection): string {
-  return section === "mine" ? "" : `?view=${section}`;
+/** Exported: "My schedule"'s submission strip links to ?view=mine&week=… */
+export function employeeHref(section: EmployeeSection): string {
+  return section === "schedule" ? "" : `?view=${section}`;
 }
 
 /** The week asked for in the URL: a Sunday ("YYYY-MM-DD"), "next", or null =
@@ -97,7 +100,12 @@ export function useShiftsNav() {
 
   const go = useCallback((next: ShiftsSection) => push(shiftsHref(next)), [push]);
   const goEmployee = useCallback((next: EmployeeSection) => push(employeeHref(next)), [push]);
-  const employeeSection: EmployeeSection = view === "week" ? "week" : "mine";
+  /** "My schedule"'s submission strip → "My submission" on that week. */
+  const goMySubmission = useCallback(
+    (weekStart: string) => push(`${employeeHref("mine")}&week=${weekStart}`),
+    [push],
+  );
+  const employeeSection: EmployeeSection = view === "week" ? "week" : view === "mine" ? "mine" : "schedule";
 
   const setDay = useCallback((weekday: number) => {
     window.history.replaceState(null, "", `${window.location.pathname}?day=${weekday}`);
@@ -147,6 +155,7 @@ export function useShiftsNav() {
     employeeSection,
     go,
     goEmployee,
+    goMySubmission,
     setDay,
     setDayKeep,
     setWeek,

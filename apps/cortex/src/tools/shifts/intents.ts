@@ -572,6 +572,24 @@ export function createShiftsIntents(logic: ShiftsLogic) {
       handler: (input, ctx) => logic.createSchedule(input, ctx),
     }),
     defineIntent({
+      name: "shifts.my_schedule",
+      description:
+        "Employee: a week's PUBLISHED schedule (its Sunday as YYYY-MM-DD) — every dated shift, who is on it (names only) and in which position; published=false when not published yet",
+      input: scheduleWeekInput,
+      output: z.object({
+        weekStart: z.string(),
+        published: z.boolean(),
+        meId: z.string(),
+        shifts: z.array(
+          z.object({ id: z.string(), date: z.string(), name: z.string(), startTime: z.string(), endTime: z.string() }),
+        ),
+        assignments: z.array(z.object({ shiftId: z.string(), employeeId: z.string(), positionId: z.string() })),
+        positions: z.array(z.object({ id: z.string(), name: z.string(), position: z.number() })),
+        people: z.array(z.object({ employeeId: z.string(), name: z.string().nullable(), former: z.boolean() })),
+      }),
+      handler: (input, ctx) => logic.mySchedule(input, ctx),
+    }),
+    defineIntent({
       name: "shifts.publish_schedule",
       description:
         "Manager: publish a week's schedule to the employees (they can read it from now on; later changes show at once)",

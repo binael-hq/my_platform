@@ -276,6 +276,29 @@ export interface OpenWeeks {
   weeks: string[];
 }
 
+/** One person on the employee's published schedule. `name` is the user's
+ * display name (null/"" → the screen says "no name"); `former` = no longer a
+ * member of the business (their name is not readable any more). Never an email. */
+export interface MySchedulePerson {
+  employeeId: string;
+  name: string | null;
+  former: boolean;
+}
+
+/** The EMPLOYEE's view of a week's schedule ("My schedule", stage 3 part 6).
+ * Only a PUBLISHED schedule — a draft comes back as `published: false` with
+ * nothing else (also for a manager who is in the tool). */
+export interface MySchedule {
+  weekStart: string;
+  published: boolean;
+  /** The acting user's shift_employees id. */
+  meId: string;
+  shifts: Array<{ id: string; date: string; name: string; startTime: string; endTime: string }>;
+  assignments: Array<{ shiftId: string; employeeId: string; positionId: string }>;
+  positions: Array<{ id: string; name: string; position: number }>;
+  people: MySchedulePerson[];
+}
+
 /** The acting user's standing in the tool (stage 2, part 1: who sees what). */
 export interface MyAccess {
   /** Org admin in the active org (from ctx — the shell's convenience flag). */
@@ -447,6 +470,8 @@ export interface ShiftsLogic {
   assign(input: AssignInput, ctx: Ctx): Promise<ScheduleBundle>;
   unassign(input: IdInput, ctx: Ctx): Promise<ScheduleBundle>;
   changeAssignmentPosition(input: ChangeAssignmentPositionInput, ctx: Ctx): Promise<ScheduleBundle>;
+  /** Employee: the week's PUBLISHED schedule, names only ("My schedule"). */
+  mySchedule(input: WeekInput, ctx: Ctx): Promise<MySchedule>;
   /** Manager: publish the week's schedule — from now on employees can read it. */
   publishSchedule(input: WeekInput, ctx: Ctx): Promise<ScheduleBundle>;
 }
@@ -1534,6 +1559,78 @@ export function createShiftsLogic({
       });
       if (!shift) throw new Error("shifts: denied");
       return loadSchedule(isoDay(shift.week_start), ctx);
+    },
+
+    async mySchedule(input, ctx) {
+      // Runs as the employee (RLS: a draft is unreadable to them anyway); the
+      // status check below also keeps a DRAFT away from a manager who opens
+      // their own "My schedule". Names: ONLY users(id, display_name) through
+      // the caller's own RLS client (a co-member may read just that) — never
+      // the manager's member list, never the service key, never an email.
+      const me = await myEmployeeRow(ctx);
+      const empty: MySchedule = {
+        weekStart: input.weekStart,
+        published: false,
+        meId: me.id,
+        shifts: [],
+        assignments: [],
+        positions: [],
+        people: [],
+      };
+      const [row] = await db.select(SCHEDULES_TABLE, { org_id: ctx.orgId, week_start: input.weekStart });
+      if (!row || row.status !== "published") return empty;
+      const scheduleId = String(row.id);
+      const shifts = (await db.select(SCHEDULE_SHIFTS_TABLE, { org_id: ctx.orgId, schedule_id: scheduleId })).map(
+        (r) => ({
+          id: String(r.id),
+          date: isoDay(r.shift_date),
+          name: String(r.name),
+          startTime: hhmm(r.start_time),
+          endTime: hhmm(r.end_time),
+        }),
+      );
+      const assignments = (await db.select(ASSIGNMENTS_TABLE, { org_id: ctx.orgId, schedule_id: scheduleId })).map(
+        (r) => ({
+          shiftId: String(r.schedule_shift_id),
+          employeeId: String(r.employee_id),
+          positionId: String(r.position_id),
+        }),
+      );
+      const positions = (await db.select(POSITIONS_TABLE, { org_id: ctx.orgId })).map(toPosition);
+
+      const employeeIds = [...new Set(assignments.map((a) => a.employeeId))];
+      const employees = (await db.select(EMPLOYEES_TABLE, { org_id: ctx.orgId })).filter((e) =>
+        employeeIds.includes(String(e.id)),
+      );
+      const userOf = new Map(employees.map((e) => [String(e.id), String(e.user_id)]));
+      const userIds = [...new Set(userOf.values())];
+      // "Former" = no longer an ACTIVE member of THIS business — the manager's
+      // rule (the memberships policy hides soft-deleted rows). Not "the users
+      // row is unreadable": that row stays readable while the two still share
+      // any other org (a family list). Names are read for active members only.
+      const names = new Map<string, string | null>();
+      if (userIds.length > 0) {
+        const rls = await getRls();
+        const mem = await rls
+          .from("memberships")
+          .select("user_id")
+          .eq("organization_id", ctx.orgId)
+          .in("user_id", userIds);
+        if (mem.error) throw new Error(`shifts.my_schedule (memberships): ${mem.error.message}`);
+        const active = [...new Set(((mem.data ?? []) as Array<{ user_id: string }>).map((m) => m.user_id))];
+        if (active.length > 0) {
+          const res = await rls.from("users").select("id, display_name").in("id", active);
+          if (res.error) throw new Error(`shifts.my_schedule (users): ${res.error.message}`);
+          for (const u of (res.data ?? []) as Array<{ id: string; display_name: string | null }>)
+            names.set(u.id, u.display_name);
+        }
+      }
+      const people: MySchedulePerson[] = employeeIds.map((id) => {
+        const userId = userOf.get(id);
+        const member = userId !== undefined && names.has(userId);
+        return { employeeId: id, name: member ? (names.get(userId) ?? null) : null, former: !member };
+      });
+      return { ...empty, published: true, shifts, assignments, positions, people };
     },
 
     async publishSchedule(input, ctx) {

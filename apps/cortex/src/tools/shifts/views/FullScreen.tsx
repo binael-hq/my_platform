@@ -11,9 +11,10 @@
  *                              manager who is ALSO in the tool gets "My
  *                              submission" too (their own week, counted in
  *                              the table like everyone else).
- *   employee in the tool     → their own bar (EmployeeBar): "My submission"
- *                              (EmployeeWeekScreen, the default) and "Shifts"
- *                              (the regular shifts, read-only).
+ *   employee in the tool     → their own bar (EmployeeBar): "My schedule"
+ *                              (MyScheduleScreen, the default — stage 3),
+ *                              "My submission" (EmployeeWeekScreen) and
+ *                              "Shifts" (the regular shifts, read-only).
  *   neither                  → "you're not in the shifts tool".
  *   personal space (any)     → "the tool works inside a business" + create
  *                              one (stage 3) — checked first.
@@ -37,6 +38,7 @@ import { NotInToolScreen } from "./NotInToolScreen";
 import { PersonalSpaceScreen } from "./PersonalSpaceScreen";
 import { AvailabilityScreen } from "./AvailabilityScreen";
 import { ScheduleScreen } from "./ScheduleScreen";
+import { MyScheduleScreen } from "./MyScheduleScreen";
 
 // userId/orgId arrive as props but are NOT sent to the action — the server
 // derives identity from the session cookie. The two flags are widened LOCALLY
@@ -56,6 +58,7 @@ export function FullScreen({
     week,
     go,
     goEmployee,
+    goMySubmission,
     setDay,
     setDayKeep,
     setWeek,
@@ -76,8 +79,10 @@ export function FullScreen({
         <div key={employeeSection} className="contents">
           {employeeSection === "week" ? (
             <EmployeeShiftsScreen />
-          ) : (
+          ) : employeeSection === "mine" ? (
             <EmployeeWeekScreen week={week} onWeekChange={setWeek} />
+          ) : (
+            <MyScheduleScreen onGoSubmit={goMySubmission} />
           )}
         </div>
         <EmployeeBar section={employeeSection} onChange={goEmployee} />
