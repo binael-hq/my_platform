@@ -2207,9 +2207,11 @@ window does nothing, so nothing navigates by accident.
 - **Pins still lead:** the saved row order applies first, then pinned tools
   are pulled to the front, so pinning moves a word even after a drag.
 - **Drag** is a small pointer-based sortable (`lib/use-sortable.ts`), no
-  library. Mouse: picks up after a few px. Touch: hold for a moment, then
-  move; a quick swipe stays a scroll, so a long Home still scrolls in edit
-  mode, and the page / row scrolls when a drag nears its edge. The press is
+  library. Mouse: picks up after a few px. Touch: a tool word drags at once;
+  a Home window drags at once from its ⠿ handle (next to the eye), and from
+  anywhere else on it only after a short hold, so a swipe on a window still
+  scrolls Home in edit mode. Near the edge, the list's own scroll container
+  scrolls (never the page: that carried the whole shell off screen). The press is
   followed on the window (a live reorder moves the node and would drop
   pointer capture). RTL-aware; swallows only the click that ends a drag.
 - **Keyboard:** hide / show (the eye) and "Done" work by keyboard; reordering

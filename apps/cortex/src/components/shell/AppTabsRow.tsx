@@ -139,6 +139,8 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     ids: tools.filter((tab) => !tab.system).map((tab) => tab.id),
     axis: "x",
     enabled: editing,
+    // A word is small and the row short: a finger on it drags at once.
+    touchNow: true,
     onCommit: (next) => updateLayout((prev) => ({ ...prev, tabs: next })),
   });
   // Picking a word up closes its panel.
@@ -190,6 +192,7 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
               if (active) activeRef.current = el;
               sort?.ref(el);
             }}
+            style={sort?.style}
             onClickCapture={sort?.onClickCapture}
             onDragStart={sort?.onDragStart}
             href={tab.route}
