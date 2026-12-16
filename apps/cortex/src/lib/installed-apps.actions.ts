@@ -2,6 +2,8 @@
 
 import { requireSession } from "@/lib/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getApp } from "@platform/cortex-core";
+import { getServerRuntime } from "@/cortex/server-runtime";
 import { installAppFor, uninstallAppFor } from "@/lib/installed-apps-core";
 
 // SECURITY: identity ALWAYS comes from requireSession() (the session cookie),
@@ -40,7 +42,13 @@ export async function listInstalledApps(): Promise<string[]> {
 
 /** Install an app for the current user in their active org. Idempotent. */
 export async function installApp(appKey: string): Promise<void> {
-  const { userId, orgId } = await requireSession();
+  const { userId, orgId, isAdmin } = await requireSession();
+  // An admin-only tool is added only by an admin of the active org (#75) — the
+  // catalog already hides the toggle; this makes the server agree.
+  if (!isAdmin) {
+    await getServerRuntime();
+    if (getApp(appKey)?.manifest.requiresAdmin) return;
+  }
   // The write itself lives in a server-only module (it takes user + org as
   // parameters, so it must never be a server action of its own).
   await installAppFor(userId, orgId, appKey);

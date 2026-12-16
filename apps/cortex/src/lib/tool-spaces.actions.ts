@@ -11,10 +11,12 @@
  *
  * WHO MAY: identity from requireSession() only. The target must be one of the
  * caller's own spaces (re-read under RLS, never trusted from the browser). A
- * tool marked `requiresAdmin` (staff, orders, candidates…) may be turned on or
- * off only where the caller is an admin — the catalog's rule (#51), now enforced
- * on the server. Every other tool: any member, for themselves, as today. An
- * unknown or unavailable tool is refused.
+ * tool marked `requiresAdmin` (staff, orders, candidates…) may be ADDED only
+ * where the caller is an admin — the catalog's rule (#51), now enforced on the
+ * server. REMOVING is always allowed: it deletes only the caller's own install
+ * row (a demoted manager must still be able to clear it from their bar). Every
+ * other tool: any member, for themselves, as today. An unknown or unavailable
+ * tool is refused.
  */
 import { getApp } from "@platform/cortex-core";
 import { requireSession } from "@/lib/session";
@@ -29,8 +31,11 @@ export interface ToolSpace {
   personal: boolean;
   /** The tool is installed for the caller in this space. */
   installed: boolean;
-  /** The caller may not change it here (admin-only tool, not an admin). */
+  /** The caller may not ADD it here (admin-only tool, not an admin, not
+   * installed). An installed tool can always be removed. */
   locked: boolean;
+  /** This is the caller's active space. */
+  active: boolean;
 }
 
 /** The tool's manifest, or null if it is unknown or can't be added anywhere. */
@@ -42,13 +47,14 @@ async function usableTool(appKey: unknown) {
   return manifest;
 }
 
-const lockedFor = (requiresAdmin: boolean | undefined, space: MySpace) =>
+/** May not ADD an admin-only tool here. */
+const mayNotAdd = (requiresAdmin: boolean | undefined, space: MySpace) =>
   Boolean(requiresAdmin) && !space.isAdmin;
 
 /** Every space of the caller, with whether this tool is in it and whether
  * they may change that. Unknown tool → []. */
 export async function listToolSpaces(appKey: string): Promise<ToolSpace[]> {
-  const { userId } = await requireSession();
+  const { userId, orgId } = await requireSession();
   const manifest = await usableTool(appKey);
   if (!manifest) return [];
   const spaces = await readMySpaces(userId);
@@ -78,7 +84,8 @@ export async function listToolSpaces(appKey: string): Promise<ToolSpace[]> {
     name: s.name,
     personal: s.personal,
     installed: installedIn.has(s.id),
-    locked: lockedFor(manifest.requiresAdmin, s),
+    locked: !installedIn.has(s.id) && mayNotAdd(manifest.requiresAdmin, s),
+    active: s.id === orgId,
   }));
 }
 
@@ -96,7 +103,9 @@ export async function setToolInSpace(
   if (!manifest) return { ok: false, error: "notAllowed" };
   const spaces = await readMySpaces(userId);
   const space = spaces.find((s) => s.id === orgId);
-  if (!space || lockedFor(manifest.requiresAdmin, space)) return { ok: false, error: "notAllowed" };
+  if (!space || (on === true && mayNotAdd(manifest.requiresAdmin, space))) {
+    return { ok: false, error: "notAllowed" };
+  }
   try {
     if (on === true) await installAppFor(userId, space.id, manifest.id);
     else await uninstallAppFor(userId, space.id, manifest.id);

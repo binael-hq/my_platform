@@ -105,6 +105,8 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
     setMenuPath(pathname);
     setMenu(null);
   }
+  // Its word left the row (removed from the active space): close the panel.
+  if (menu && !tools.some((tool) => tool.id === menu.id)) setMenu(null);
 
   // Cancel a pending long-press timer if the row unmounts mid-press (e.g. a chip
   // held while the shell navigates to a full-bleed route) so it can't fire

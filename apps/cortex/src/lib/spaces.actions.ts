@@ -23,12 +23,14 @@ export interface MySpaces {
   /** The personal space first, then the rest earliest-joined first. */
   spaces: MySpace[];
   activeOrgId: string;
+  /** The caller's own id — scopes their on-device arrangement (#76). */
+  userId: string;
 }
 
 /** The caller's spaces for the fan, and which one is active. */
 export async function listMySpaces(): Promise<MySpaces> {
   const { userId, orgId } = await requireSession();
-  return { spaces: await readMySpaces(userId), activeOrgId: orgId };
+  return { spaces: await readMySpaces(userId), activeOrgId: orgId, userId };
 }
 
 export type SwitchSpaceResult = { ok: true } | { ok: false };

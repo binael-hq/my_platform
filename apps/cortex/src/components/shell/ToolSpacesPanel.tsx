@@ -10,15 +10,13 @@
  *
  * Optimistic: the word flips at once and snaps back if the server refuses.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LockIcon, PinIcon } from "@/components/icons";
 import { useI18n } from "@/i18n";
 import { INSTALLED_APPS_KEY, isPinned, togglePin } from "@/lib/installed-apps";
 import { listToolSpaces, setToolInSpace, type ToolSpace } from "@/lib/tool-spaces.actions";
-import { listMySpaces } from "@/lib/spaces.actions";
-import { MY_SPACES_KEY } from "./SpaceFan";
 
 const WORD =
   "inline-flex min-h-9 items-center gap-2xs whitespace-nowrap rounded-pill border px-md type-label touch-manipulation interactive motion-safe:active:scale-[0.97]";
@@ -43,30 +41,40 @@ export function ToolSpacesPanel({
   const pathname = usePathname();
   const key = toolSpacesKey(appKey);
   const spacesQ = useQuery({ queryKey: key, queryFn: () => listToolSpaces(appKey) });
-  const mine = useQuery({ queryKey: MY_SPACES_KEY, queryFn: listMySpaces, staleTime: 30_000 });
-  const activeOrgId = mine.data?.activeOrgId;
   const [failed, setFailed] = useState(false);
+  // One toggle at a time: a quick second tap would send the opposite change
+  // computed from a stale state.
+  const [busy, setBusy] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Focus the first word once the list is there, so a keyboard user (Delete
+  // / context-menu key on a word) lands inside the panel.
+  const hasData = Boolean(spacesQ.data);
+  useEffect(() => {
+    if (hasData) rootRef.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [hasData]);
   const [pinned, setPinned] = useState(() => isPinned(appKey));
 
   const toggle = async (space: ToolSpace) => {
-    if (space.locked) return;
+    if (space.locked || busy) return;
     const on = !space.installed;
     setFailed(false);
+    setBusy(space.id);
     qc.setQueryData<ToolSpace[]>(key, (prev) =>
       (prev ?? []).map((s) => (s.id === space.id ? { ...s, installed: on } : s)),
     );
     const res = await setToolInSpace(appKey, space.id, on).catch(() => ({ ok: false as const }));
-    void qc.invalidateQueries({ queryKey: key });
+    await qc.invalidateQueries({ queryKey: key });
+    setBusy(null);
     if (!res.ok) {
       setFailed(true);
       return;
     }
-    if (space.id === activeOrgId) {
-      void qc.invalidateQueries({ queryKey: INSTALLED_APPS_KEY });
-      if (!on && pathname === route) {
-        onDone();
-        router.push("/");
-      }
+    // The top row shows the active space's tools: always refresh it (cheap).
+    void qc.invalidateQueries({ queryKey: INSTALLED_APPS_KEY });
+    if (space.active && !on && (pathname === route || pathname.startsWith(`${route}/`))) {
+      onDone();
+      router.push("/");
     }
   };
 
@@ -74,6 +82,7 @@ export function ToolSpacesPanel({
 
   return (
     <div
+      ref={rootRef}
       role="dialog"
       aria-label={title}
       className="ds-panel flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-xs rounded-lg border border-hairline bg-card p-sm shadow-lifted"
@@ -87,6 +96,7 @@ export function ToolSpacesPanel({
               type="button"
               aria-pressed={s.installed}
               aria-disabled={s.locked || undefined}
+              aria-busy={busy === s.id || undefined}
               title={s.locked ? t("toolSpaces.lockedHint") : undefined}
               onClick={() => void toggle(s)}
               className={`${WORD} ${
