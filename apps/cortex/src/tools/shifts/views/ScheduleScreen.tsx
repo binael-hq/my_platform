@@ -68,6 +68,7 @@ import {
   type PeopleIndex,
 } from "./ScheduleAssignSheets";
 import { whatsappLink } from "@/lib/israeli-phone";
+import { loginPathWithNext } from "@/lib/post-auth-next";
 import { useClockFormat } from "../clockFormat";
 import { SCHEDULE_POSITIONS_KEY, scheduleKey, useShiftSchedule } from "@/lib/query/useShiftSchedule";
 import { SHIFT_TEMPLATES_KEY, useShiftRequirements, useShiftTemplates } from "@/lib/query/useShiftTemplates";
@@ -360,7 +361,9 @@ export function PublishedBanner({ weekKey }: { weekKey: string }) {
   const canSend =
     thisWeek !== null && (weekKey === thisWeek || weekKey === isoDate(addDays(dateOf(thisWeek), 7)));
   const send = () => {
-    const link = `${window.location.origin}${window.location.pathname}?week=${weekKey}`;
+    // Through /login?next= (ARCHITECTURE.md #53): signed in → straight there;
+    // signed out (WhatsApp often opens a plain browser) → log in, then there.
+    const link = `${window.location.origin}${loginPathWithNext(`/tools/shifts?week=${weekKey}`)}`;
     const text = t("shifts.scheduleWhatsAppMessage")
       .replace("{date}", formatDayMonth(dateOf(weekKey), locale))
       .replace("{link}", link);

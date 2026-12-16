@@ -192,7 +192,9 @@ all through `runIntent`, the one door.
   (before creating: the regular shift's screen; on the board: its ✎ sheet).
   The assign sheet shows each person's submitted request ("בקשה: 4–8").
   A published week offers "Send to employees on WhatsApp" (`PublishedBanner`:
-  wa.me with a ready text and a link to "My schedule" on that week, `?week=`;
+  wa.me with a ready text and a link to "My schedule" on that week through
+  `/login?next=/tools/shifts?week=…` — signed out, the employee logs in and
+  lands there;
   in-app notifications wait for a shared notifications layer).
   On it:
   create a week as a DRAFT copy of the regular shifts and their requirements
