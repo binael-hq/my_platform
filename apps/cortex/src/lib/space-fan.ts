@@ -7,7 +7,8 @@
  * rest going down the arc toward the middle of the screen (left in RTL), the
  * last one low. Items are words of different widths, so they are not spread at
  * equal angles: each one moves down the arc until its box no longer touches any
- * item already placed. At most `perArc` items share an arc; the next one (or
+ * item already placed. Then each arc's words spread out to the arc's end, so
+ * the last one ("+") is low even when there are only two. At most `perArc` items share an arc; the next one (or
  * one that no longer fits before `maxAngle`) opens a wider arc above it.
  *
  * Offsets are in px from Home's icon center: `dx` toward the middle of the
@@ -58,7 +59,7 @@ function at(radius: number, degrees: number): { dx: number; dy: number } {
 /** `widths`: each item's width in px, in fan order (the first is straight up). */
 export function fanLayout(widths: readonly number[], options: FanOptions = {}): FanSlot[] {
   const o = { ...FAN_DEFAULTS, ...options };
-  const placed: Array<FanSlot & { w: number }> = [];
+  const placed: Array<FanSlot & { w: number; angle: number }> = [];
   const touches = (s: { dx: number; dy: number }, w: number) =>
     placed.some(
       (p) =>
@@ -80,8 +81,8 @@ export function fanLayout(widths: readonly number[], options: FanOptions = {}): 
       let a = angle;
       while (a <= o.maxAngle && touches(at(r, a), w)) a += 1;
       if (a <= o.maxAngle || arc >= MAX_ARCS - 1) {
-        const slot = { arc, ...at(r, Math.min(a, o.maxAngle)) };
-        placed.push({ ...slot, w });
+        const angle_ = Math.min(a, o.maxAngle);
+        placed.push({ arc, ...at(r, angle_), w, angle: angle_ });
         angle = a;
         onArc += 1;
         break;
@@ -92,5 +93,27 @@ export function fanLayout(widths: readonly number[], options: FanOptions = {}): 
       onArc = 0;
     }
   }
-  return placed.map(({ arc: a, dx, dy }) => ({ arc: a, dx, dy }));
+  // Spread each arc to its end: the k-th of n words moves down by k/(n-1) of
+  // the room left. Gaps only grow, but keep the packed layout if it would
+  // make two words touch.
+  const spread = placed.map((p) => ({ ...p }));
+  for (let arcNo = 0; arcNo <= MAX_ARCS; arcNo++) {
+    const onThis = spread.filter((p) => p.arc === arcNo);
+    if (onThis.length < 2) continue;
+    const room = o.maxAngle - onThis[onThis.length - 1]!.angle;
+    const r = o.radius + arcNo * o.arcGap;
+    onThis.forEach((p, k) => {
+      p.angle += (room * k) / (onThis.length - 1);
+      Object.assign(p, at(r, p.angle));
+    });
+  }
+  const clash = spread.some((a, i) =>
+    spread.some(
+      (b, j) =>
+        j > i &&
+        Math.abs(a.dx - b.dx) < (a.w + b.w) / 2 + o.gap &&
+        Math.abs(a.dy - b.dy) < o.itemHeight + o.gap,
+    ),
+  );
+  return (clash ? placed : spread).map(({ arc: a, dx, dy }) => ({ arc: a, dx, dy }));
 }

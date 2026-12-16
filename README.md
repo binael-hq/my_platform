@@ -14,6 +14,10 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
   profile (status tags from the tools, name edit, photo upload, business card
   with a public page + QR), settings (language, theme, version), PWA install and
   offline shell.
+- **Spaces fan (in progress):** long-press Home opens the user's spaces on an
+  arc around it: tap to switch, "+" to create, long-press a business to rename
+  it; "Open a business" in Organizations opens the same panel
+  (ARCHITECTURE.md #74). No migration.
 - **Invite link when the app is already open (in progress):** the manifest's
   `launch_handler` moves an already-open installed app to the tapped `/i/` link,
   and the WhatsApp invite message adds a long-press → Open in Chrome hint

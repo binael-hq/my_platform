@@ -82,4 +82,11 @@ check("twelve items: three arcs, none touching", () => {
   noTouching(slots, widths);
 });
 
+check("two items: '+' goes to the low end of the arc, not next to the first", () => {
+  const slots = fanLayout([56, 34]);
+  const r = FAN_DEFAULTS.radius;
+  const rad = (FAN_DEFAULTS.maxAngle * Math.PI) / 180;
+  assert.deepEqual(slots[1], { arc: 0, dx: Math.round(r * Math.sin(rad)), dy: -Math.round(r * Math.cos(rad)) });
+});
+
 console.log(`\n${passed} checks passed`);

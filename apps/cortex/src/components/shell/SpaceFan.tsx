@@ -38,7 +38,7 @@ export interface FanAnchor {
 
 const EDGE = 8;
 const WORD =
-  "fixed flex max-w-[9rem] items-center justify-center whitespace-nowrap rounded-pill border px-md type-label shadow-lifted touch-manipulation interactive motion-safe:active:scale-[0.97] select-none [-webkit-touch-callout:none]";
+  "flex max-w-[9rem] items-center justify-center whitespace-nowrap rounded-pill border px-md type-label shadow-lifted touch-manipulation interactive motion-safe:active:scale-[0.97] select-none [-webkit-touch-callout:none]";
 
 type Panel = { kind: "create" } | { kind: "rename"; space: MySpace } | null;
 
@@ -104,10 +104,12 @@ export function SpaceFan({ anchor, onClose }: { anchor: FanAnchor; onClose: () =
   const place = (i: number): CSSProperties => {
     const s = slots?.[i];
     const w = widths?.[i] ?? 0;
-    if (!s) return { left: 0, top: 0, visibility: "hidden" };
+    // `position` inline: `.interactive` sets `position: relative` from an
+    // unlayered rule, which beats Tailwind's layered `fixed` class.
+    if (!s) return { position: "fixed", left: 0, top: 0, visibility: "hidden" };
     const cx = anchor.x + toward * s.dx;
     const left = Math.min(Math.max(cx - w / 2, EDGE), vw - EDGE - w);
-    return { left, top: anchor.y + s.dy - FAN_DEFAULTS.itemHeight / 2, height: FAN_DEFAULTS.itemHeight };
+    return { position: "fixed", left, top: anchor.y + s.dy - FAN_DEFAULTS.itemHeight / 2, height: FAN_DEFAULTS.itemHeight };
   };
 
   const goTo = async (space: MySpace) => {
@@ -231,9 +233,10 @@ function FanWord({
   onTap: () => void;
   onLongPress?: () => void;
 }) {
-  const { handlers, guardClick } = useLongPress<HTMLButtonElement>(() => onLongPress?.(), {
-    enabled: Boolean(onLongPress),
-  });
+  // Always on: a long-press on a word that cannot be renamed ("כללי", a
+  // business the user does not manage) does nothing — and never counts as a
+  // tap, so lifting the finger does not switch spaces.
+  const { handlers, guardClick } = useLongPress<HTMLButtonElement>(() => onLongPress?.());
   return (
     <button
       ref={refCb}
