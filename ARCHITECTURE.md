@@ -2107,3 +2107,27 @@ who taps "Create" is sent to `/login`. No migration, no new permission.
 user who lands here once had no way forward but to wait or ask someone. A
 manual retry of the same mechanism, plus a way out, fixes that without a new
 door: it does nothing the safety net would not do on their next entry.
+
+---
+
+## 72. Shifts: "Left" Replaces Deleting an Employee, and Takes the Tool Off Their Home Screen
+
+**Decision:** In the shifts tool a manager no longer deletes an employee; they
+mark them **left** (`shifts.set_employee_left`, `shift_employees.left_at`), and
+**return** clears it. The row stays, so past schedules and submissions keep
+pointing at it. A left employee is not offered for assigning, is hidden from the
+active lists ("עזבו" section with "החזר"), and is "not in the tool" on their own
+screen. The home-screen tool follows the same safety rule as #51, now both
+ways: only after the RLS update really changed the row (the manager's own
+client; a caller without `shifts.manage` changes nothing and gets "denied"),
+the service client deletes that user's shifts `app_instances` row in that org
+(`install-logic.ts`, "uninstall") on "left", and installs it again on "return".
+A manager who is also on the rota keeps the tool when marked left (they still
+run it); if their admin role cannot be checked, the tool stays.
+
+**Reasoning:** Deleting an employee would erase their history (assignments,
+submissions) or be refused by the foreign keys once a schedule exists; "left"
+keeps the past intact and is reversible. Removing the tool from the home screen
+is the visible half of "left", and gating it on the RLS write keeps the decision
+in the database. `app_instances` has no client write policy, so the service
+client is needed, as in #51. No migration, no `packages` change.
