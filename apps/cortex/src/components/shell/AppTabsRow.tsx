@@ -4,7 +4,7 @@
  * The app "tabs" row — a YouTube-style horizontal chip strip rendered by the
  * shell directly under the Header, so it appears on EVERY screen. It shows only
  * the INSTALLED apps (passed in, already resolved from the registry): "הכל" →
- * Home, one chip per installed app → its page, and a trailing "+" → the catalog.
+ * Home, one chip per installed app → its page, and a trailing "+" → the store.
  * The selected (dark) chip is derived from the current route. Long-pressing (or
  * right-clicking / pressing Delete on) an installed chip makes every tool word
  * wiggle and opens a small floating panel under it, "<tool> appears in:", with
@@ -247,15 +247,17 @@ export function AppTabsRow({ tools }: { tools: ToolTab[] }) {
         );
       })}
 
-      {/* Trailing "+" pill — same chip design AND same route-active treatment. */}
+      {/* Trailing "+" pill → the store (#77), opened like a tool: the row
+          stays and "+" is marked while it is open. "כל הכלים" (the catalog)
+          stays in the bottom bar. */}
       <Link
-        href="/catalog"
+        href="/store"
         prefetch={true}
         role="tab"
-        aria-selected={isActive("/catalog")}
-        aria-label={t("catalog.title")}
+        aria-selected={isActive("/store")}
+        aria-label={t("store.title")}
         className={`${CHIP_BASE} ${
-          isActive("/catalog") ? "bg-accent text-on-fill type-heading" : "bg-hairline text-ink type-heading"
+          isActive("/store") ? "bg-accent text-on-fill type-heading" : "bg-hairline text-ink type-heading"
         }`}
       >
         <PlusIcon width={18} height={18} />
