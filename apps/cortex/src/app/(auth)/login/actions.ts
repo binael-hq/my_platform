@@ -13,6 +13,12 @@ import { startEmailConfirmation } from "@/lib/email-confirm-server";
 export interface LoginState {
   /** A `login.*` i18n key, or null. NEVER a raw server message — see below. */
   error: MessageKey | null;
+  /**
+   * After a successful sign-in: where to go, as a same-origin path built on the
+   * server (`landingAfterSignIn` over the sanitised `next`). The form goes there
+   * with a FULL page load — see loginAction.
+   */
+  to?: string;
 }
 
 /**
@@ -75,7 +81,14 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   // Land on `next` (default Home). requireSession() there decides what the user
   // actually sees — including the no-organization state. A "no password yet"
   // account with a real `next` goes to the forced set-password screen carrying it.
-  redirect(landingAfterSignIn(user, next));
+  //
+  // RETURNED, NOT redirect() (ARCHITECTURE.md #78): when the landing page itself
+  // redirects on the server (requireSession() → /no-organization, /set-password,
+  // /verify-email), Next 16's client router turns the action's redirect + that
+  // second redirect into a hard navigation thrown from inside its own render,
+  // which crashes with React error #310 ("This page couldn't load"). The form
+  // does a full page load instead, so the server's redirects are plain HTTP ones.
+  return { error: null, to: landingAfterSignIn(user, next) };
 }
 
 export interface SignupState {

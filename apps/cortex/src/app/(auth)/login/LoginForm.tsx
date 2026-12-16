@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { useI18n } from "@/i18n";
 import { InfoIcon } from "@/components/icons";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -45,6 +45,16 @@ const initialState: LoginState = { error: null };
 export function LoginForm({ next = "/" }: { next?: string }) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(loginAction, initialState);
+  // Signed in: go to the landing with a FULL page load, never a client
+  // navigation (ARCHITECTURE.md #78 — a landing that redirects again on the
+  // server crashed Next's client router). `to` is a same-origin path the server
+  // built from the sanitised `next`. `replace`, like the redirect it replaces:
+  // /login does not stay in history, and Back never shows a form stuck on
+  // "signing in…" from the back-forward cache.
+  const leaving = Boolean(state.to);
+  useEffect(() => {
+    if (state.to) window.location.replace(state.to);
+  }, [state.to]);
 
   const fieldClass =
     "min-h-11 w-full rounded-md bg-card px-sm py-xs type-body text-ink outline-none placeholder:text-muted interactive";
@@ -106,10 +116,10 @@ export function LoginForm({ next = "/" }: { next?: string }) {
 
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || leaving}
         className="min-h-11 w-full rounded-md bg-accent px-md py-xs type-heading text-on-fill interactive touch-manipulation motion-safe:active:scale-[0.97]"
       >
-        {pending ? t("login.signingIn") : t("login.submit")}
+        {pending || leaving ? t("login.signingIn") : t("login.submit")}
       </button>
 
       {/* Sign in with an already-linked Google identity (ARCHITECTURE.md #49).

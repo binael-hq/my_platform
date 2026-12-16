@@ -2298,3 +2298,33 @@ the bottom bar is unchanged.
 **Reasoning:** Adding a tool is the "+" next to the tools, and it should say
 where it adds. Reusing #75's checked write keeps one rule for "this tool is in
 that space".
+
+## 78. After Login, a Full Page Load — Not a Client Navigation
+
+**Decision:** Leaving `/login` for a signed-in user is a full page load
+(`window.location.replace`, so `/login` does not stay in history), never a
+server `redirect()`, in both places that did it:
+- `loginAction` returns the landing (`to`, built on the server by
+  `landingAfterSignIn` over the sanitised `next`) and `LoginForm` goes there;
+- the page's identity guard (an already-signed-in visitor) renders `LeaveTo`,
+  which does the same. This one matters most: the action sets the session
+  cookies, so Next re-renders `/login` on the client right after it, and the
+  guard's old `redirect("/")` started the double redirect by itself.
+
+Only the password login changed; signup, Google, passkeys and `/i/` are as they
+were. `landingAfterSignIn` never returns `/login` itself (a `next` of `/login`
+becomes `/`): a client-side `replace` to the same page would reload forever,
+where a server redirect loop was at least stopped by the browser.
+**Open:** `/set-password`'s action still ends with `redirect(next)`; an org-less
+user who sets a password and lands on `/` could hit the same crash. Not changed
+here — same fix when needed.
+
+**Reasoning:** When the landing page redirects again on the server
+(`requireSession()` → `/no-organization`, and likewise `/set-password` or
+`/verify-email`), Next 16's client router turns the first redirect (from
+`/login`) plus that second one into a hard navigation thrown from inside its
+own render (`app-router.js`, `pushRef.mpaNavigation`); the
+next render has a different number of hooks and React crashes with error #310
+("This page couldn't load"). A full page load makes every server redirect a
+plain HTTP one, needs no change to `requireSession()` or the proxy, and also
+starts the signed-in app with a fresh client cache.

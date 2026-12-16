@@ -58,6 +58,9 @@ permission-aware core. Built with Turborepo + pnpm, Next.js, and Supabase.
 - **"You have no organization" safety net (in progress):** the screen offers
   "Create personal space" (the same `ensurePersonalOrganization`, identity
   alone) and "Sign out". No migration, no new permission. ARCHITECTURE.md #71.
+- **Login lands with a full page load (in progress):** fixes "This page
+  couldn't load" (React #310) when the landing redirects again on the server
+  (e.g. a user with no org → `/no-organization`). ARCHITECTURE.md #78.
 - **Email confirmation enforced on the server (in progress):** with
   `NEXT_PUBLIC_EMAIL_CONFIRM_ENABLED=true`, an account past its 7 days without
   confirming is refused by every page and action (joining by invite link
